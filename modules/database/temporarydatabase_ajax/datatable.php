@@ -46,41 +46,79 @@ $columns = [
     7 => 'TEMP_UPLOAD_DATETIME'
 ];
 
-// Build WHERE
-$where = "WHERE 1=1";
-$params = [];
-if ($search !== '') {
-    $where .= " AND (CUST_MOBILE LIKE ? 
-                OR CUST_NAME LIKE ? 
-                OR CUST_COMPANY LIKE ? 
-                OR CUST_PACKAGE LIKE ? 
-                OR CUST_OTHER_INFO LIKE ?)";
-    $like = "%$search%";
-    $params = array_fill(0, 5, $like);
+$scopeParts = ['1=1'];
+$scopeParams = [];
+$scopeTypes = '';
+
+if (!isSuperAdmin()) {
+    if (isOfficer()) {
+        $scopeParts[] = 'CALL_DIALED_TELECALLER = ?';
+        $scopeParams[] = (int)USER_ID;
+        $scopeTypes .= 'i';
+    } else {
+        $accIds = getAccessibleUserIds($link);
+        if (!empty($accIds)) {
+            $inList = implode(',', array_map('intval', $accIds));
+            $scopeParts[] = "(CALL_DIALED_TELECALLER IN ($inList) OR CALL_DIALED_TELECALLER IS NULL OR CALL_DIALED_TELECALLER = 0)";
+        } else {
+            $scopeParts[] = 'CALL_DIALED_TELECALLER = ?';
+            $scopeParams[] = (int)USER_ID;
+            $scopeTypes .= 'i';
+        }
+    }
 }
-if ($status !== '') {
-    $where .= " AND TRIM(CALL_DIALED_STATUS) = ?";
-    $params[] = $status;
-}
+$scopeWhere = 'WHERE ' . implode(' AND ', $scopeParts);
 
 // ORDER BY
 $orderby = $columns[$col] ?? 'TEMP_UPLOAD_DATETIME';
 $orderby .= " " . ($dir === 'asc' ? 'ASC' : 'DESC');
 
-// Total records (without filter)
-$totalRes = mysqli_query($link, "SELECT COUNT(*) AS c FROM " . tn('TBL_TEMP'));
+// Total records within authorized scope
+$totalCountQuery = "SELECT COUNT(*) AS c FROM " . tn('TBL_TEMP') . " $scopeWhere";
+$tStmt = mysqli_prepare($link, $totalCountQuery);
+if ($scopeTypes !== '') {
+    mysqli_stmt_bind_param($tStmt, $scopeTypes, ...$scopeParams);
+}
+mysqli_stmt_execute($tStmt);
+$totalRes = mysqli_stmt_get_result($tStmt);
 $total = ($totalRes && $row = mysqli_fetch_assoc($totalRes)) ? (int)$row['c'] : 0;
+mysqli_stmt_close($tStmt);
+
+// Build Filtered WHERE
+$whereParts = $scopeParts;
+$params = $scopeParams;
+$types = $scopeTypes;
+
+if ($search !== '') {
+    $whereParts[] = "(CUST_MOBILE LIKE ? 
+                OR CUST_NAME LIKE ? 
+                OR CUST_COMPANY LIKE ? 
+                OR CUST_PACKAGE LIKE ? 
+                OR CUST_OTHER_INFO LIKE ?)";
+    $like = "%$search%";
+    $params = array_merge($params, array_fill(0, 5, $like));
+    $types .= 'sssss';
+}
+if ($status !== '') {
+    $whereParts[] = "TRIM(CALL_DIALED_STATUS) = ?";
+    $params[] = $status;
+    $types .= 's';
+}
+$where = 'WHERE ' . implode(' AND ', $whereParts);
 
 // Filtered records count
 if ($search === '' && $status === '') {
     $filtered = $total;
 } else {
     $countQuery = "SELECT COUNT(*) AS c FROM " . tn('TBL_TEMP') . " $where";
-    $stmt = mysqli_prepare($link, $countQuery);
-    if ($params) mysqli_stmt_bind_param($stmt, str_repeat('s', count($params)), ...$params);
-    mysqli_stmt_execute($stmt);
-    $filteredRes = mysqli_stmt_get_result($stmt);
+    $cStmt = mysqli_prepare($link, $countQuery);
+    if ($types !== '') {
+        mysqli_stmt_bind_param($cStmt, $types, ...$params);
+    }
+    mysqli_stmt_execute($cStmt);
+    $filteredRes = mysqli_stmt_get_result($cStmt);
     $filtered = ($filteredRes && $row = mysqli_fetch_assoc($filteredRes)) ? (int)$row['c'] : 0;
+    mysqli_stmt_close($cStmt);
 }
 
 // Data query
@@ -93,10 +131,9 @@ $sql = "SELECT ID, CUST_NAME, CUST_MOBILE, CUST_COMPANY, CUST_PACKAGE,
         LIMIT ?, ?";
 
 $stmt = mysqli_prepare($link, $sql);
-$params[] = $start;
-$params[] = $length;
-$types = str_repeat('s', count($params)-2) . 'ii';
-mysqli_stmt_bind_param($stmt, $types, ...$params);
+$dataParams = array_merge($params, [$start, $length]);
+$dataTypes = $types . 'ii';
+mysqli_stmt_bind_param($stmt, $dataTypes, ...$dataParams);
 mysqli_stmt_execute($stmt);
 $result = mysqli_stmt_get_result($stmt);
 

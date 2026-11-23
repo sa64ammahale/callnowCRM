@@ -79,14 +79,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
                 $params = [$name, $mobile, $login_id, $login_id];
                 $types  = "ssss";
 
-                if (isset($_POST['daily_calling_limit']) && $_POST['daily_calling_limit'] !== '') {
+                if (isAdmin() && isset($_POST['daily_calling_limit']) && $_POST['daily_calling_limit'] !== '') {
                     $daily_limit = max(0, (int)$_POST['daily_calling_limit']);
                     $updateFields[] = "daily_calling_limit = ?";
                     $params[] = $daily_limit;
                     $types .= "i";
                 }
 
-                if (isset($_POST['monthly_disbursement_limit']) && $_POST['monthly_disbursement_limit'] !== '') {
+                if (isAdmin() && isset($_POST['monthly_disbursement_limit']) && $_POST['monthly_disbursement_limit'] !== '') {
                     $monthly_limit = max(0.0, (float)$_POST['monthly_disbursement_limit']);
                     $updateFields[] = "monthly_disbursement_limit = ?";
                     $params[] = $monthly_limit;
@@ -538,13 +538,16 @@ include __DIR__ . '/php_scripts/header.php';
                         </label>
                         <div class="input-group mb-2">
                             <span class="input-group-text bg-light border-end-0"><?= htmlspecialchars(!empty($userRow['EMAIL']) ? $userRow['EMAIL'] : $userRow['LOGIN_ID']) ?></span>
-                            <button type="button" class="btn btn-outline-primary" id="sendOtpBtn" onclick="toggleOtpForm()">
+                            <button type="button" class="btn btn-outline-primary" id="sendOtpBtn" onclick="sendOtpCode()">
                                 Send Code
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="toggleOtpForm()">
+                                Enter Code
                             </button>
                         </div>
                     </div>
 
-                    <div id="otpForm" style="display: none;" class="card bg-light p-3 rounded-3 mb-3 border">
+                    <div id="otpForm" style="display: <?= (isset($_POST['send_email_otp']) || isset($_POST['verify_email_otp'])) ? 'block' : 'none' ?>;" class="card bg-light p-3 rounded-3 mb-3 border">
                         <div class="form-label fw-semibold small text-uppercase mb-2">Verification Code &amp; New Password</div>
                         <div class="row g-2 mb-2">
                             <div class="col-12 col-md-4">
@@ -563,7 +566,7 @@ include __DIR__ . '/php_scripts/header.php';
                         <div class="form-text text-muted mt-2">Code sent to your email expires in 15 minutes.</div>
                     </div>
 
-                    <input type="hidden" name="otp_action" value="1">
+                    <input type="hidden" id="otp_action" name="otp_action" value="1">
                     <input type="hidden" id="fileInputHidden" name="fileInputHidden" value="">
 
                     <div class="d-flex align-items-center gap-2 pt-3 border-top">
@@ -655,17 +658,23 @@ if (fileInput) {
 // OTP form toggle
 function toggleOtpForm() {
     const form = document.getElementById('otpForm');
-    const btn = document.getElementById('sendOtpBtn');
     if (form.style.display === 'none') {
         form.style.display = 'block';
-        btn.textContent = 'Hide';
     } else {
         form.style.display = 'none';
-        btn.textContent = 'Send Code';
     }
 }
 
-// Submit OTP form via AJAX-ish: hijack a hidden submit
+function sendOtpCode() {
+    const form = document.querySelector('form');
+    const hidden = document.createElement('input');
+    hidden.type = 'hidden';
+    hidden.name = 'send_email_otp';
+    hidden.value = '1';
+    form.appendChild(hidden);
+    form.submit();
+}
+
 function submitOtpForm() {
     const otpCode = document.getElementById('otp_code').value.trim();
     const newPass = document.getElementById('otp_new_password').value;
@@ -675,9 +684,9 @@ function submitOtpForm() {
     if (newPass.length < 6) { alert('New password must be at least 6 characters.'); return; }
     if (newPass !== confirmPass) { alert('Passwords do not match.'); return; }
 
-    document.getElementById('otp_action').value = '1';
+    const otpActionEl = document.getElementById('otp_action');
+    if (otpActionEl) otpActionEl.value = '1';
     const form = document.querySelector('form');
-    // Append otp fields to main form and submit as verify_email_otp
     const hidden = document.createElement('input');
     hidden.type = 'hidden';
     hidden.name = 'verify_email_otp';

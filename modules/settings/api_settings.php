@@ -105,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     
     if ($action === 'revoke_token') {
-        $tokenId = (int)$_POST['token_id'] ?? 0;
+        $tokenId = (int)($_POST['token_id'] ?? 0);
         if ($tokenId) {
             $stmt = $link->prepare("UPDATE " . tn('TBL_API_TOKENS') . " SET is_active = 0 WHERE id = ?");
             if ($stmt) {
@@ -120,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     
     if ($action === 'delete_token') {
-        $tokenId = (int)$_POST['token_id'] ?? 0;
+        $tokenId = (int)($_POST['token_id'] ?? 0);
         if ($tokenId) {
             $stmt = $link->prepare("DELETE FROM " . tn('TBL_API_TOKENS') . " WHERE id = ?");
             if ($stmt) {

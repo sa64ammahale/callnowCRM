@@ -13,22 +13,24 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+$rawInput = file_get_contents('php://input');
+$payload = json_decode($rawInput ?: '{}', true);
+
+$csrf = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($payload['csrf_token'] ?? '');
+if (!verifyCsrfToken($csrf)) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'message' => 'Invalid session token.']);
     exit;
 }
 
-ensureLeadModuleSchema($link);
-ensureLeadFilterPreferenceSchema($link);
-
-$rawInput = file_get_contents('php://input');
-$payload = json_decode($rawInput ?: '{}', true);
 if (!is_array($payload)) {
     http_response_code(400);
     echo json_encode(['ok' => false, 'message' => 'Invalid payload.']);
     exit;
 }
+
+ensureLeadModuleSchema($link);
+ensureLeadFilterPreferenceSchema($link);
 
 $sanitizeScalar = static function ($value): string {
     return trim(substr((string)$value, 0, 120));

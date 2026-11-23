@@ -193,8 +193,10 @@ if ($res) {
     while ($r = mysqli_fetch_assoc($res)) $sampleRows[] = $r;
 }
 
-$totalTempRecords = (int)mysqli_fetch_row(mysqli_query($link, "SELECT COUNT(*) FROM " . TBL_TEMP))[0];
-$todayInserts = (int)mysqli_fetch_row(mysqli_query($link, "SELECT COUNT(*) FROM " . TBL_TEMP . " WHERE TEMP_UPLOAD_DATETIME >= CURDATE() AND TEMP_UPLOAD_DATETIME < CURDATE() + INTERVAL 1 DAY"))[0];
+$totalTempRes = mysqli_query($link, "SELECT COUNT(*) FROM " . TBL_TEMP);
+$totalTempRecords = ($totalTempRes && ($r = mysqli_fetch_row($totalTempRes))) ? (int)$r[0] : 0;
+$todayInsertsRes = mysqli_query($link, "SELECT COUNT(*) FROM " . TBL_TEMP . " WHERE TEMP_UPLOAD_DATETIME >= CURDATE() AND TEMP_UPLOAD_DATETIME < CURDATE() + INTERVAL 1 DAY");
+$todayInserts = ($todayInsertsRes && ($r = mysqli_fetch_row($todayInsertsRes))) ? (int)$r[0] : 0;
 
 $pageTitle = 'Update Status • CallNow CRM';
 include __DIR__ . '/../../php_scripts/header.php';

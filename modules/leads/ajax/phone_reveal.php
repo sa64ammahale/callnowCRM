@@ -1,6 +1,6 @@
 <?php
-require_once __DIR__ . '/../../php_scripts/auth.php';
-require_once __DIR__ . '/../../php_scripts/phone_helper.php';
+require_once dirname(__DIR__, 3) . '/php_scripts/auth.php';
+require_once dirname(__DIR__, 3) . '/php_scripts/phone_helper.php';
 header('Content-Type: application/json');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -9,7 +9,11 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-verifyCsrfToken($_POST['csrf_token'] ?? '');
+if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'error' => 'Invalid session token']);
+    exit;
+}
 
 $recordId = (int)($_POST['record_id'] ?? 0);
 $source = strtoupper(trim($_POST['source'] ?? ''));

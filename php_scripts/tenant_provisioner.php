@@ -5,6 +5,7 @@ require_once __DIR__ . '/tenant.php';
 if (!function_exists('listTenantCompanies')) {
     function listTenantCompanies(): array {
         $master = getMasterConnection();
+        if (!$master) return [];
         $tbl = defined('TBL_MASTER_COMPANIES') ? TBL_MASTER_COMPANIES : 'callnow_telecalling_companys';
         $res = mysqli_query($master, "SELECT id, company_code, company_name, db_name, db_host, db_port, status, created_at, updated_at FROM `{$tbl}` ORDER BY id ASC");
         if (!$res) return [];
@@ -23,6 +24,7 @@ if (!function_exists('setTenantStatus')) {
             return false;
         }
         $master = getMasterConnection();
+        if (!$master) return false;
         $tbl = defined('TBL_MASTER_COMPANIES') ? TBL_MASTER_COMPANIES : 'callnow_telecalling_companys';
         $stmt = mysqli_prepare($master, "UPDATE `{$tbl}` SET status = ? WHERE company_code = ?");
         if (!$stmt) return false;
@@ -52,6 +54,9 @@ if (!function_exists('provisionTenantDatabase')) {
         }
 
         $master = getMasterConnection();
+        if (!$master) {
+            return ['success' => false, 'error' => 'Master database connection unavailable.'];
+        }
         $tbl = defined('TBL_MASTER_COMPANIES') ? TBL_MASTER_COMPANIES : 'callnow_telecalling_companys';
         $checkStmt = mysqli_prepare($master, "SELECT id FROM `{$tbl}` WHERE company_code = ? LIMIT 1");
         mysqli_stmt_bind_param($checkStmt, 's', $cleanCode);

@@ -222,65 +222,81 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                     $assignedManagerId = !empty($uRow['manager_id']) ? (int)$uRow['manager_id'] : (!empty($teamInfo['MANAGER_ID']) ? (int)$teamInfo['MANAGER_ID'] : null);
                 }
 
+                if ($teamInfo && empty($teamInfo['admin_id']) && $creatorAdminId) {
+                    @mysqli_query($link, "UPDATE " . tn('TBL_TEAMS') . " SET admin_id = " . (int)$creatorAdminId . " WHERE ID = $teamIdInt");
+                    $teamInfo['admin_id'] = $creatorAdminId;
+                }
+                if ($teamInfo && empty($teamInfo['MANAGER_ID']) && $assignedManagerId && (isAdmin() || isSuperAdmin())) {
+                    @mysqli_query($link, "UPDATE " . tn('TBL_TEAMS') . " SET MANAGER_ID = " . (int)$assignedManagerId . " WHERE ID = $teamIdInt");
+                    $teamInfo['MANAGER_ID'] = $assignedManagerId;
+                }
+
                 if (!$teamInfo) {
                     $Message = 'Selected team no longer exists.';
-                } elseif ($role !== 'Admin' && empty($teamInfo['admin_id'])) {
+                } elseif ($role !== 'Admin' && !isSuperAdmin() && empty($teamInfo['admin_id'])) {
                     $Message = 'Selected team does not have a valid Admin owner.';
-                } elseif ($role !== 'Admin' && $creatorAdminId !== (int)$teamInfo['admin_id']) {
+                } elseif ($role !== 'Admin' && !isSuperAdmin() && $creatorAdminId && !empty($teamInfo['admin_id']) && $creatorAdminId !== (int)$teamInfo['admin_id']) {
                     $Message = 'Selected team belongs to a different Admin hierarchy.';
-                } elseif ($role !== 'Manager' && $assignedManagerId !== (!empty($teamInfo['MANAGER_ID']) ? (int)$teamInfo['MANAGER_ID'] : null)) {
+                } elseif ($role !== 'Manager' && $role !== 'Admin' && !empty($teamInfo['MANAGER_ID']) && !empty($assignedManagerId) && $assignedManagerId !== (int)$teamInfo['MANAGER_ID']) {
                     $Message = 'Selected manager does not own the selected team.';
                 }
 
-                if (!$Message && $isEdit) {
-                    $sql = "UPDATE " . tn('TBL_USERS') . " SET NAME=?, MOBILE=?, LOGIN_ID=?, EMAIL=?, COMPANY_NAME=?, ROLE=?, TEAM_ID=?, supervisor_id=COALESCE(?, supervisor_id), manager_id=?, admin_id=?, PACKAGE=?, STATUS=?, COMPANY=?, daily_calling_limit=?, monthly_disbursement_limit=?";
-                    $params = [$name, $mobile, $login_id, $email_addr, $company_name_db, $role, $teamIdInt, $teamSupId, $assignedManagerId, $creatorAdminId, $package, $status, $company, $daily_calling_limit, $monthly_disbursement_limit];
-                    $types = "ssssssiiiisssid";
+                if (!$Message) {
+                    if ($isEdit) {
+                        $sql = "UPDATE " . tn('TBL_USERS') . " SET NAME=?, MOBILE=?, LOGIN_ID=?, EMAIL=?, COMPANY_NAME=?, ROLE=?, TEAM_ID=?, supervisor_id=COALESCE(?, supervisor_id), manager_id=?, admin_id=?, PACKAGE=?, STATUS=?, COMPANY=?, daily_calling_limit=?, monthly_disbursement_limit=?";
+                        $params = [$name, $mobile, $login_id, $email_addr, $company_name_db, $role, $teamIdInt, $teamSupId, $assignedManagerId, $creatorAdminId, $package, $status, $company, $daily_calling_limit, $monthly_disbursement_limit];
+                        $types = "ssssssiiiisssid";
 
-                    if (!empty($password)) {
-                        $sql .= ", PASSWORD=?";
-                        $params[] = password_hash($password, PASSWORD_DEFAULT);
-                        $types .= "s";
-                    }
-                    $sql .= " WHERE ID=?";
-                    $params[] = $userID;
-                    $types .= "i";
-                } elseif (!$Message) {
-                    $hashed = password_hash($password, PASSWORD_DEFAULT);
-                    $sql = "INSERT INTO " . tn('TBL_USERS') . " (NAME, MOBILE, LOGIN_ID, EMAIL, COMPANY_NAME, PASSWORD, ROLE, TEAM_ID, supervisor_id, manager_id, admin_id, PACKAGE, STATUS, COMPANY, daily_calling_limit, monthly_disbursement_limit, JOIN_DATE)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())";
-                    $params = [$name, $mobile, $login_id, $email_addr, $company_name_db, $hashed, $role, $teamIdInt, $teamSupId, $assignedManagerId, $creatorAdminId, $package, $status, $company, $daily_calling_limit, $monthly_disbursement_limit];
-                    $types = "sssssssiiiisssid";
-                }
-
-                $stmt = mysqli_prepare($link, $sql);
-                mysqli_stmt_bind_param($stmt, $types, ...$params);
-                if (mysqli_stmt_execute($stmt)) {
-                    $Message = $isEdit ? "User updated successfully!" : "New user created successfully!";
-                    $type = "success";
-                    if (!$isEdit) {
-                        $_POST = [];
-                        header("Location: users_view.php?created=1"); exit;
+                        if (!empty($password)) {
+                            $sql .= ", PASSWORD=?";
+                            $params[] = password_hash($password, PASSWORD_DEFAULT);
+                            $types .= "s";
+                        }
+                        $sql .= " WHERE ID=?";
+                        $params[] = $userID;
+                        $types .= "i";
                     } else {
-                        $refStmt = mysqli_prepare($link, "SELECT u.*, t.NAME as TEAM_NAME FROM " . tn('TBL_USERS') . " u LEFT JOIN " . tn('TBL_TEAMS') . " t ON u.TEAM_ID = t.ID WHERE u.ID = ?");
-                        mysqli_stmt_bind_param($refStmt, "i", $userID);
-                        mysqli_stmt_execute($refStmt);
-                        $refRes = mysqli_stmt_get_result($refStmt);
-                        $editUser = mysqli_fetch_assoc($refRes);
-                        mysqli_stmt_close($refStmt);
-                        $selectedTeamId = (string)($editUser['TEAM_ID'] ?? '');
+                        $hashed = password_hash($password, PASSWORD_DEFAULT);
+                        $sql = "INSERT INTO " . tn('TBL_USERS') . " (NAME, MOBILE, LOGIN_ID, EMAIL, COMPANY_NAME, PASSWORD, ROLE, TEAM_ID, supervisor_id, manager_id, admin_id, PACKAGE, STATUS, COMPANY, daily_calling_limit, monthly_disbursement_limit, JOIN_DATE)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())";
+                        $params = [$name, $mobile, $login_id, $email_addr, $company_name_db, $hashed, $role, $teamIdInt, $teamSupId, $assignedManagerId, $creatorAdminId, $package, $status, $company, $daily_calling_limit, $monthly_disbursement_limit];
+                        $types = "sssssssiiiisssid";
                     }
-                } else {
-                    $errno = mysqli_errno($link);
-                    if ($errno === 1062) {
-                        $Message = "A user with this mobile, login ID, or email already exists.";
-                        $type = "warning";
+
+                    $stmt = mysqli_prepare($link, $sql);
+                    if ($stmt) {
+                        mysqli_stmt_bind_param($stmt, $types, ...$params);
+                        if (mysqli_stmt_execute($stmt)) {
+                            $Message = $isEdit ? "User updated successfully!" : "New user created successfully!";
+                            $type = "success";
+                            if (!$isEdit) {
+                                $_POST = [];
+                                header("Location: users_view.php?created=1"); exit;
+                            } else {
+                                $refStmt = mysqli_prepare($link, "SELECT u.*, t.NAME as TEAM_NAME FROM " . tn('TBL_USERS') . " u LEFT JOIN " . tn('TBL_TEAMS') . " t ON u.TEAM_ID = t.ID WHERE u.ID = ?");
+                                mysqli_stmt_bind_param($refStmt, "i", $userID);
+                                mysqli_stmt_execute($refStmt);
+                                $refRes = mysqli_stmt_get_result($refStmt);
+                                $editUser = mysqli_fetch_assoc($refRes);
+                                mysqli_stmt_close($refStmt);
+                                $selectedTeamId = (string)($editUser['TEAM_ID'] ?? '');
+                            }
+                        } else {
+                            $errno = mysqli_errno($link);
+                            if ($errno === 1062) {
+                                $Message = "A user with this mobile, login ID, or email already exists.";
+                                $type = "warning";
+                            } else {
+                                $Message = "Database error: " . mysqli_error($link);
+                                $type = "danger";
+                            }
+                        }
+                        mysqli_stmt_close($stmt);
                     } else {
                         $Message = "Database error: " . mysqli_error($link);
                         $type = "danger";
                     }
                 }
-                if ($stmt) mysqli_stmt_close($stmt);
             }
         }
         if ($Message && $type !== "success") $type = $type ?: "danger";

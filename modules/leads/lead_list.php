@@ -489,7 +489,14 @@ document.addEventListener('DOMContentLoaded', () => {
         cacheState();
         clearTimeout(saveTimer);
         saveTimer = setTimeout(() => {
-            fetch(saveUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) }).catch(() => {});
+            fetch(saveUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify(Object.assign({}, state, { csrf_token: csrfToken }))
+            }).catch(() => {});
         }, 250);
     }
 

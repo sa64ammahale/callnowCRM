@@ -50,13 +50,30 @@ if (($_POST['action'] ?? '') === 'assign_member') {
                     }
                 }
                 if (empty($msg)) {
-                    $upd = $team_id === null
-                        ? $link->prepare("UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL WHERE ID = ?")
-                        : $link->prepare("UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = ? WHERE ID = ?");
-                    if ($team_id === null) $upd->bind_param("i", $user_id);
-                    else $upd->bind_param("ii", $team_id, $user_id);
-                    if ($upd->execute()) { $msg = "Member assignment updated successfully."; $msg_type = "success"; }
-                    else { $msg = "Failed to update team assignment."; $msg_type = "danger"; }
+                    if ($team_id === null) {
+                        $upd = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL, supervisor_id = CASE WHEN ROLE = 'Officer' THEN NULL ELSE supervisor_id END WHERE ID = ?");
+                        $upd->bind_param("i", $user_id);
+                    } else {
+                        $tStmt = $link->prepare("SELECT admin_id, MANAGER_ID, SUPERVISOR_ID FROM " . tn('TBL_TEAMS') . " WHERE ID = ? LIMIT 1");
+                        $tStmt->bind_param("i", $team_id);
+                        $tStmt->execute();
+                        $tInfo = $tStmt->get_result()->fetch_assoc();
+                        $tStmt->close();
+                        if ($tInfo) {
+                            $targetAdmin = !empty($tInfo['admin_id']) ? (int)$tInfo['admin_id'] : null;
+                            $targetManager = !empty($tInfo['MANAGER_ID']) ? (int)$tInfo['MANAGER_ID'] : null;
+                            $targetSupervisor = !empty($tInfo['SUPERVISOR_ID']) ? (int)$tInfo['SUPERVISOR_ID'] : null;
+                            $upd = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = ?, admin_id = ?, manager_id = ?, supervisor_id = CASE WHEN ROLE = 'Officer' THEN ? ELSE supervisor_id END WHERE ID = ?");
+                            $upd->bind_param("iiiii", $team_id, $targetAdmin, $targetManager, $targetSupervisor, $user_id);
+                        } else {
+                            $msg = "Team not found."; $msg_type = "danger";
+                        }
+                    }
+                    if (empty($msg) && isset($upd)) {
+                        if ($upd->execute()) { $msg = "Member assignment updated successfully."; $msg_type = "success"; }
+                        else { $msg = "Failed to update team assignment."; $msg_type = "danger"; }
+                        $upd->close();
+                    }
                 }
             }
         }

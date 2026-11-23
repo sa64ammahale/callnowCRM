@@ -156,8 +156,10 @@ $roleDesc = [];
 $rd = mysqli_query($link, "SELECT role_name, description FROM " . tn('TBL_ROLES'));
 if ($rd) while ($r = mysqli_fetch_assoc($rd)) $roleDesc[$r['role_name']] = $r['description'];
 
-$globalTotal = (int)mysqli_fetch_row(mysqli_query($link, "SELECT COUNT(*) FROM " . tn('TBL_USERS') . " u WHERE $userScopeSql"))[0];
-$totalActive = (int)mysqli_fetch_row(mysqli_query($link, "SELECT COUNT(*) FROM " . tn('TBL_USERS') . " u WHERE STATUS='Active' AND $userScopeSql"))[0];
+$gtRes = mysqli_query($link, "SELECT COUNT(*) FROM " . tn('TBL_USERS') . " u WHERE $userScopeSql");
+$globalTotal = ($gtRes && ($r = mysqli_fetch_row($gtRes))) ? (int)$r[0] : 0;
+$taRes = mysqli_query($link, "SELECT COUNT(*) FROM " . tn('TBL_USERS') . " u WHERE STATUS='Active' AND $userScopeSql");
+$totalActive = ($taRes && ($r = mysqli_fetch_row($taRes))) ? (int)$r[0] : 0;
 $totalInactive = max(0, $globalTotal - $totalActive);
 ?>
 <?php $pageTitle = 'User Management - CallNow CRM'; include __DIR__ . '/../../php_scripts/header.php'; ?>

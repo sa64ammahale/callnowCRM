@@ -171,7 +171,7 @@ while ($r = mysqli_fetch_assoc($result)) {
     }
 
     $rows[] = [
-        $r['name'] ?: '—',
+        htmlspecialchars($r['name'] ?: '—', ENT_QUOTES, 'UTF-8'),
         $mobHtml,
         htmlspecialchars($r['company'] ?: '—', ENT_QUOTES, 'UTF-8'),
         $r['source'],

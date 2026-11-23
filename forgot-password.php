@@ -22,36 +22,38 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $username = trim((string)($_POST['username'] ?? ''));
         $companyName = trim((string)($_POST['CompanyName'] ?? ''));
         $tenant = resolveTenant($companyName);
-        if ($tenant) {
-            $link = getTenantConnection($tenant['company_code']);
-        }
-        $rateLimitError = checkWebRateLimit($link, 'forgot_password', $username, 3, 900);
-        if ($rateLimitError) {
-            $ErrorMessage = $rateLimitError;
+        if (!$tenant) {
+            $ErrorMessage = 'Invalid company name. Please check your company credentials.';
         } else {
-            recordFailedAttemptWeb($link, 'forgot_password', $username);
-            require_once __DIR__ . '/php_scripts/password_reset.php';
-            ensurePasswordResetSchema($link);
-            $stmt = $link->prepare("SELECT ID, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE LOGIN_ID = ? AND STATUS = 'Active' LIMIT 1");
-            $stmt->bind_param('s', $username);
-            $stmt->execute(); $user = $stmt->get_result()->fetch_assoc(); $stmt->close();
-            if ($user && filter_var($user['LOGIN_ID'], FILTER_VALIDATE_EMAIL)) {
-                require_once __DIR__ . '/php_scripts/mailer.php';
-                $token = bin2hex(random_bytes(32));
-                $tokenHash = hash('sha256', $token);
-                $expiresAt = date('Y-m-d H:i:s', time() + 1800);
-                $stmt = $link->prepare('INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)');
-                $stmt->bind_param('iss', $user['ID'], $tokenHash, $expiresAt);
-                if ($stmt->execute()) {
-                    $resetUrl = url('reset-password') . '?token=' . rawurlencode($token);
-                    $sub = 'Reset your CallNow password';
-                    $body = "Hello,\n\nOpen this link within 30 minutes to choose a new password:\n" . $resetUrl . "\n\nIf you did not request this, please ignore this email.\n\n— CallNow Support Team";
-                    sendSystemEmail($user['LOGIN_ID'], $sub, $body);
+            $link = getTenantConnection($tenant['company_code']);
+            $rateLimitError = checkWebRateLimit($link, 'forgot_password', $username, 3, 900);
+            if ($rateLimitError) {
+                $ErrorMessage = $rateLimitError;
+            } else {
+                recordFailedAttemptWeb($link, 'forgot_password', $username);
+                require_once __DIR__ . '/php_scripts/password_reset.php';
+                ensurePasswordResetSchema($link);
+                $stmt = $link->prepare("SELECT ID, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE LOGIN_ID = ? AND STATUS = 'Active' LIMIT 1");
+                $stmt->bind_param('s', $username);
+                $stmt->execute(); $user = $stmt->get_result()->fetch_assoc(); $stmt->close();
+                if ($user && filter_var($user['LOGIN_ID'], FILTER_VALIDATE_EMAIL)) {
+                    require_once __DIR__ . '/php_scripts/mailer.php';
+                    $token = bin2hex(random_bytes(32));
+                    $tokenHash = hash('sha256', $token);
+                    $expiresAt = date('Y-m-d H:i:s', time() + 1800);
+                    $stmt = $link->prepare('INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)');
+                    $stmt->bind_param('iss', $user['ID'], $tokenHash, $expiresAt);
+                    if ($stmt->execute()) {
+                        $resetUrl = url('reset-password') . '?token=' . rawurlencode($token) . '&company=' . rawurlencode($tenant['company_code']);
+                        $sub = 'Reset your CallNow password';
+                        $body = "Hello,\n\nOpen this link within 30 minutes to choose a new password:\n" . $resetUrl . "\n\nIf you did not request this, please ignore this email.\n\n— CallNow Support Team";
+                        sendSystemEmail($user['LOGIN_ID'], $sub, $body);
+                    }
+                    $stmt->close();
                 }
-                $stmt->close();
+                $success = true;
+                $ErrorMessage = 'If an active account matches these details, a password reset link has been sent.';
             }
-            $success = true;
-            $ErrorMessage = 'If an active account matches these details, a password reset link has been sent.';
         }
     }
 }

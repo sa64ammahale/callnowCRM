@@ -76,7 +76,9 @@ if($_SERVER["REQUEST_METHOD"] == "POST"){
                 } else{
                     $mobile_err = "Error checking mobile number. Please try again.";
                 }
-                mysqli_stmt_close($stmt);
+                if ($stmt) {
+            mysqli_stmt_close($stmt);
+        }
             }
         }
     } else { 
@@ -105,7 +107,9 @@ if($_SERVER["REQUEST_METHOD"] == "POST"){
                 } else{
                     $login_id_err = "Error checking email. Please try again.";
                 }
-                mysqli_stmt_close($stmt);
+                if ($stmt) {
+            mysqli_stmt_close($stmt);
+        }
             }         
         }
     }
@@ -165,7 +169,9 @@ if($_SERVER["REQUEST_METHOD"] == "POST"){
             $error_message = "Database error. Please try again.";
             $success = false;
         }
-        mysqli_stmt_close($stmt);
+        if ($stmt) {
+            mysqli_stmt_close($stmt);
+        }
     }
     mysqli_close($link);
     }

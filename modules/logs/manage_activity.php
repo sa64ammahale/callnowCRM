@@ -279,7 +279,7 @@ $baseQuery = $_GET;
                 <i class="bi bi-download me-1"></i> Export CSV
             </a>
             <?php endif; ?>
-            <?php if ($userRole === 'Admin'): ?>
+            <?php if ($userRole === 'Admin' || $userRole === 'Super Admin'): ?>
                 <button type="button" class="btn btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#bulkDeleteConfirm">
                     <i class="bi bi-trash me-1"></i> Bulk Delete
                 </button>
@@ -447,7 +447,7 @@ $baseQuery = $_GET;
                                     <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-1" data-bs-toggle="modal" data-bs-target="#viewModal" data-log='<?= htmlspecialchars(json_encode($r), ENT_QUOTES, 'UTF-8'); ?>' title="View Record">
                                         <i class="bi bi-eye"></i>
                                     </button>
-                                    <?php if ($userRole === 'Admin'): ?>
+                                    <?php if ($userRole === 'Admin' || $userRole === 'Super Admin'): ?>
                                         <button type="button" class="btn btn-sm btn-outline-danger px-2 py-1 ms-1 single-delete-btn" data-id="<?= (int)$r['LOG_ID']; ?>" title="Delete Record">
                                             <i class="bi bi-trash"></i>
                                         </button>
@@ -463,7 +463,7 @@ $baseQuery = $_GET;
             <!-- Table Footer Toolbar -->
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-3 py-2 border-top bg-light">
                 <div class="d-flex align-items-center gap-2">
-                    <?php if ($userRole === 'Admin'): ?>
+                    <?php if ($userRole === 'Admin' || $userRole === 'Super Admin'): ?>
                         <button class="btn btn-sm btn-danger" type="button" id="bulkDeleteTriggerBtn">
                             <i class="bi bi-trash me-1"></i> Delete Selected
                         </button>
@@ -606,7 +606,7 @@ $baseQuery = $_GET;
 <script>
 const APP_BASE = <?= json_encode(APP_BASE) ?>;
 const CSRF_TOKEN = <?= json_encode($_SESSION['csrf_token'] ?? '') ?>;
-const IS_ADMIN = <?= ($userRole === 'Admin') ? 'true' : 'false' ?>;
+const IS_ADMIN = <?= ($userRole === 'Admin' || $userRole === 'Super Admin') ? 'true' : 'false' ?>;
 
 $(document).ready(function() {
     if ($.fn.dataTable.isDataTable('#activityLogTable')) {

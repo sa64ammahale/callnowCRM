@@ -65,21 +65,33 @@ if (!empty($dateCfg['sql']) && $dateCfg['sql'] !== '1=1') {
 $effectiveLoginMonthExpr = "COALESCE(DATE_FORMAT(l.login_date, '%Y-%m'), DATE_FORMAT(l.next_followup_at, '%Y-%m'), DATE_FORMAT(l.created_at, '%Y-%m'))";
 $followupMonthExpr = "DATE_FORMAT(l.next_followup_at, '%Y-%m')";
 
-$buildMonthCondition = static function (string $expr, string $value, string $currentMonth, string $previousMonth) use ($link): ?string {
+$queryParams = [];
+$queryTypes = '';
+
+$buildMonthCondition = static function (string $expr, string $value, string $currentMonth, string $previousMonth, array &$params, string &$types): ?string {
     if ($value === '') {
         return null;
     }
     if ($value === 'current_previous') {
-        return "({$expr} = '{$currentMonth}' OR {$expr} = '{$previousMonth}')";
+        $params[] = $currentMonth;
+        $params[] = $previousMonth;
+        $types .= 'ss';
+        return "({$expr} = ? OR {$expr} = ?)";
     }
     if ($value === 'current') {
-        return "{$expr} = '{$currentMonth}'";
+        $params[] = $currentMonth;
+        $types .= 's';
+        return "{$expr} = ?";
     }
     if ($value === 'previous') {
-        return "{$expr} = '{$previousMonth}'";
+        $params[] = $previousMonth;
+        $types .= 's';
+        return "{$expr} = ?";
     }
     if (preg_match('/^\d{4}-\d{2}$/', $value)) {
-        return "{$expr} = '" . mysqli_real_escape_string($link, $value) . "'";
+        $params[] = $value;
+        $types .= 's';
+        return "{$expr} = ?";
     }
     return null;
 };
@@ -87,27 +99,35 @@ $buildMonthCondition = static function (string $expr, string $value, string $cur
 if ($quickStatus === 'PIPELINE') {
     $conditions[] = "l.lead_status_new IN ('" . implode("','", $pipelineStatuses) . "')";
 } elseif ($quickStatus !== '' && in_array($quickStatus, $allowedStatuses, true)) {
-    $conditions[] = "l.lead_status_new = '" . mysqli_real_escape_string($link, $quickStatus) . "'";
+    $conditions[] = "l.lead_status_new = ?";
+    $queryParams[] = $quickStatus;
+    $queryTypes .= 's';
 }
 
-$loginMonthCondition = $buildMonthCondition($effectiveLoginMonthExpr, $loginMonth, $currentMonth, $previousMonth);
+$loginMonthCondition = $buildMonthCondition($effectiveLoginMonthExpr, $loginMonth, $currentMonth, $previousMonth, $queryParams, $queryTypes);
 if ($loginMonthCondition) {
     $conditions[] = $loginMonthCondition;
 }
 
-$followupMonthCondition = $buildMonthCondition($followupMonthExpr, $followupMonth, $currentMonth, $previousMonth);
+$followupMonthCondition = $buildMonthCondition($followupMonthExpr, $followupMonth, $currentMonth, $previousMonth, $queryParams, $queryTypes);
 if ($followupMonthCondition) {
     $conditions[] = $followupMonthCondition;
 }
 
 if ($quickLoginMode !== '' && in_array($quickLoginMode, $allowedLoginModes, true)) {
-    $conditions[] = "l.login_mode = '" . mysqli_real_escape_string($link, $quickLoginMode) . "'";
+    $conditions[] = "l.login_mode = ?";
+    $queryParams[] = $quickLoginMode;
+    $queryTypes .= 's';
 }
 if ($quickAssigned !== '') {
-    $conditions[] = "COALESCE(u.NAME, 'Unassigned') = '" . mysqli_real_escape_string($link, $quickAssigned) . "'";
+    $conditions[] = "COALESCE(u.NAME, 'Unassigned') = ?";
+    $queryParams[] = $quickAssigned;
+    $queryTypes .= 's';
 }
 if ($quickLoanType !== '') {
-    $conditions[] = "COALESCE(l.loan_type, '') = '" . mysqli_real_escape_string($link, $quickLoanType) . "'";
+    $conditions[] = "COALESCE(l.loan_type, '') = ?";
+    $queryParams[] = $quickLoanType;
+    $queryTypes .= 's';
 }
 if ($quickRework === 'YES') {
     $conditions[] = "l.rework_flag = 1";
@@ -118,26 +138,37 @@ if ($quickRework === 'YES') {
 }
 
 if ($search !== '') {
-    $like = '%' . escapeLikeValue($link, $search) . '%';
+    $like = '%' . $search . '%';
     $conditions[] = "("
-        . "COALESCE(m.MAINDATABASE_NAME, '') LIKE '{$like}'"
-        . " OR COALESCE(m.MAINDATABASE_MOBILE, '') LIKE '{$like}'"
-        . " OR COALESCE(m.MAINDATABASE_COMPANY, '') LIKE '{$like}'"
-        . " OR COALESCE(l.loan_type, '') LIKE '{$like}'"
-        . " OR COALESCE(l.loan_app_no, '') LIKE '{$like}'"
-        . " OR COALESCE(l.promo_code, '') LIKE '{$like}'"
-        . " OR COALESCE(u.NAME, '') LIKE '{$like}'"
-        . " OR COALESCE(l.login_bank_name, '') LIKE '{$like}'"
-        . " OR COALESCE(l.remarks, '') LIKE '{$like}'"
-        . " OR COALESCE(l.login_location, '') LIKE '{$like}'"
-        . " OR COALESCE(l.dsa_name, '') LIKE '{$like}'"
+        . "COALESCE(m.MAINDATABASE_NAME, '') LIKE ?"
+        . " OR COALESCE(m.MAINDATABASE_MOBILE, '') LIKE ?"
+        . " OR COALESCE(m.MAINDATABASE_COMPANY, '') LIKE ?"
+        . " OR COALESCE(l.loan_type, '') LIKE ?"
+        . " OR COALESCE(l.loan_app_no, '') LIKE ?"
+        . " OR COALESCE(l.promo_code, '') LIKE ?"
+        . " OR COALESCE(u.NAME, '') LIKE ?"
+        . " OR COALESCE(l.login_bank_name, '') LIKE ?"
+        . " OR COALESCE(l.remarks, '') LIKE ?"
+        . " OR COALESCE(l.login_location, '') LIKE ?"
+        . " OR COALESCE(l.dsa_name, '') LIKE ?"
         . ")";
+    for ($i = 0; $i < 11; $i++) {
+        $queryParams[] = $like;
+        $queryTypes .= 's';
+    }
 }
 
 $whereSql = $conditions ? (' WHERE ' . implode(' AND ', $conditions)) : '';
 $totalSql = "SELECT COUNT(*) {$baseFrom} {$whereSql}";
-$totalRes = mysqli_query($link, $totalSql);
+$totalStmt = mysqli_prepare($link, $totalSql);
+if ($queryTypes !== '') {
+    mysqli_stmt_bind_param($totalStmt, $queryTypes, ...$queryParams);
+}
+mysqli_stmt_execute($totalStmt);
+$totalRes = mysqli_stmt_get_result($totalStmt);
 $totalRow = $totalRes ? mysqli_fetch_row($totalRes) : null;
+mysqli_stmt_close($totalStmt);
+
 $totalRecords = (int)($totalRow[0] ?? 0);
 $totalPages = max(1, (int)ceil($totalRecords / $perPage));
 if ($page > $totalPages) {
@@ -181,10 +212,16 @@ $dataSql = "
     {$baseFrom}
     {$whereSql}
     ORDER BY COALESCE(l.login_date, l.created_at) DESC, l.updated_at DESC, l.lead_id DESC
-    LIMIT {$offset}, {$perPage}
+    LIMIT ?, ?
 ";
-$result = mysqli_query($link, $dataSql);
+$dataStmt = mysqli_prepare($link, $dataSql);
+$dataTypes = $queryTypes . 'ii';
+$dataParams = array_merge($queryParams, [$offset, $perPage]);
+mysqli_stmt_bind_param($dataStmt, $dataTypes, ...$dataParams);
+mysqli_stmt_execute($dataStmt);
+$result = mysqli_stmt_get_result($dataStmt);
 $rows = $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
+mysqli_stmt_close($dataStmt);
 
 $statusMeta = leadStatusMeta();
 $cards = [];

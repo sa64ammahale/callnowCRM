@@ -148,6 +148,9 @@ $filteredSql = "
     SELECT COUNT(*) AS c
     FROM " . tn('TBL_CALL_LOGS') . " cl
     JOIN " . tn('TBL_USERS') . " u ON cl.user_id = u.ID
+    LEFT JOIN " . tn('TBL_TEMP') . " t ON cl.source = 'TEMP' AND cl.record_id = t.ID
+    LEFT JOIN " . tn('TBL_MAIN') . " m ON cl.source = 'MAIN' AND cl.record_id = m.ID
+    LEFT JOIN " . tn('TBL_LEADS') . " l ON cl.source = 'LEADS' AND cl.record_id = l.lead_id
     $whereSql
 ";
 $filteredStmt = mysqli_prepare($link, $filteredSql);

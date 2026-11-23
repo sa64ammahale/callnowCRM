@@ -36,9 +36,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['save_targets'
     if (!$isSuperAdmin) {
         $_SESSION['error_message'] = "Unauthorized: Only Super Admin can configure targets.";
     } else {
-        verifyCsrfToken($_POST['csrf_token'] ?? '');
+        if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error_message'] = "Invalid session token. Please refresh and try again.";
+        } else {
         saveReportingTargets($link, $_POST, 'Officer');
         $_SESSION['success_message'] = "Reporting targets and performance thresholds updated successfully.";
+        }
     }
     header("Location: " . $_SERVER['PHP_SELF'] . (!empty($_SERVER['QUERY_STRING']) ? '?' . $_SERVER['QUERY_STRING'] : ''));
     exit;

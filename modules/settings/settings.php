@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Upload / remove application logo
         if ($action === 'upload_logo') {
-            $uploadDir = __DIR__ . '/../../uploads/logo/';
+            $uploadDir = function_exists('getTenantUploadDir') ? getTenantUploadDir('logo') : (__DIR__ . '/../../uploads/logo/');
             if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
 
             if (isset($_POST['remove_logo']) && $_POST['remove_logo'] === '1') {
@@ -62,7 +62,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $saved = move_uploaded_file($_FILES['logo_file']['tmp_name'], $target)
                         || copy($_FILES['logo_file']['tmp_name'], $target);
                     if ($saved) {
-                        $rel = 'uploads/logo/app_logo.' . $ext;
+                        $companyCode = $_SESSION['company_code'] ?? ($_SERVER['HTTP_X_COMPANY_CODE'] ?? 'incredit');
+                        $clean = function_exists('sanitizeCompanyCode') ? (sanitizeCompanyCode($companyCode) ?: 'incredit') : 'incredit';
+                        $rel = 'uploads/' . $clean . '/logo/app_logo.' . $ext;
                         $stmt = $link->prepare("INSERT INTO " . tn('TBL_APP_SETTINGS') . " (setting_key, setting_value) VALUES ('logo_path', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = ?, updated_at = NOW()");
                         $actorId = USER_ID;
                         $stmt->bind_param('si', $rel, $actorId);

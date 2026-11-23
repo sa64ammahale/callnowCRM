@@ -89,8 +89,7 @@ if (isset($_POST['submit'])) {
                     MAINDATABASE_COMPANY = ?, 
                     MAINDATABASE_PACKAGE = ?, 
                     MAINDATABASE_OTHER_INFO = ?,
-                    MAINDATABASE_CALL_DIALED_USER = ?,
-                    MAINDATABASE_CALL_DIAL_TIME = NOW()
+                    MAINDATABASE_CALL_DIALED_USER = ?
                     WHERE ID = ?";
 
                 if ($stmt = mysqli_prepare($link, $sql_update)) {
@@ -148,7 +147,7 @@ if (isset($_POST['submit'])) {
                     if (!$error) {
                         $ins_main_sql = "INSERT INTO " . tn('TBL_MAIN') . " 
                             (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_PACKAGE, MAINDATABASE_OTHER_INFO, MAINDATABASE_CALL_DIALED_USER, MAINDATABASE_CALL_DIAL_TIME)
-                            VALUES (?, ?, ?, ?, ?, ?, NOW())";
+                            VALUES (?, ?, ?, ?, ?, ?, NULL)";
                         if ($stmtMain = mysqli_prepare($link, $ins_main_sql)) {
                             mysqli_stmt_bind_param($stmtMain, "sssssi", $name, $mobile, $company, $package, $other_info, $userId);
                             if (mysqli_stmt_execute($stmtMain)) {

@@ -1,5 +1,20 @@
 <?php
 require_once __DIR__ . '/config.php';
+if (php_sapi_name() !== 'cli') {
+    require_once __DIR__ . '/auth.php';
+    if (!isSuperAdmin()) {
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['error' => 'Unauthorized']);
+        exit;
+    }
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['error' => 'Invalid CSRF token']);
+        exit;
+    }
+}
 require_once __DIR__ . '/lead_distribution_engine.php';
 
 ensureLeadEngineSchema($link);

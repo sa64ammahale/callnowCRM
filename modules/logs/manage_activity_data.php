@@ -14,7 +14,7 @@ $orderDir = strtoupper($_GET['order'][0]['dir'] ?? 'DESC') === 'ASC' ? 'ASC' : '
 $filter_user = $_GET['filter_user'] ?? '';
 $filter_action = $_GET['filter_action'] ?? '';
 $filter_table = $_GET['filter_table'] ?? '';
-$q = trim($_GET['q'] ?? '');
+$q = trim($_GET['q'] ?? ($_GET['search']['value'] ?? ''));
 $date_from = $_GET['date_from'] ?? '';
 $date_to = $_GET['date_to'] ?? '';
 
