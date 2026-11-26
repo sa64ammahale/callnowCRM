@@ -438,6 +438,7 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
                     loan_type = CASE WHEN ? != '' AND ? IS NOT NULL THEN ? ELSE loan_type END,
                     remarks = CASE WHEN ? != '' THEN CONCAT(COALESCE(remarks, ''), '\n', ?) ELSE remarks END, 
                     next_followup_at = COALESCE(?, next_followup_at), 
+                    converted_at = COALESCE(converted_at, NOW()),
                     last_contacted_at = NOW(), 
                     updated_by = ?,
                     updated_at = NOW() 

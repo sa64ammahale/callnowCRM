@@ -118,9 +118,12 @@ function computeRange(string $preset, string &$from, string &$to): void {
 }
 
 if ($range === 'custom') {
-    if (!$from || !$to) {
-        $from = date('Y-m-d');
-        $to   = date('Y-m-d');
+    $dFrom = DateTime::createFromFormat('Y-m-d', (string)$from);
+    $dTo   = DateTime::createFromFormat('Y-m-d', (string)$to);
+    $from  = ($dFrom && $dFrom->format('Y-m-d') === $from) ? $from : date('Y-m-d');
+    $to    = ($dTo && $dTo->format('Y-m-d') === $to) ? $to : date('Y-m-d');
+    if ($from > $to) {
+        [$from, $to] = [$to, $from];
     }
 } else {
     computeRange($range, $from, $to);
@@ -275,7 +278,7 @@ $cSql = "
         l.lead_id, l.lead_status_new as pipeline_stage, l.converted_at
     FROM " . tn('TBL_MAIN') . " m
     LEFT JOIN " . tn('TBL_USERS') . " u ON m.MAINDATABASE_CALL_DIALED_USER = u.ID
-    LEFT JOIN " . tn('TBL_LEADS') . " l ON m.ID = l.cust_id
+    LEFT JOIN (SELECT l1.cust_id, l1.lead_id, l1.lead_status_new, l1.converted_at FROM " . tn('TBL_LEADS') . " l1 INNER JOIN (SELECT cust_id, MAX(lead_id) AS max_lead_id FROM " . tn('TBL_LEADS') . " WHERE cust_id IS NOT NULL GROUP BY cust_id) lm ON l1.lead_id = lm.max_lead_id) l ON m.ID = l.cust_id
     $cWhereSql
     ORDER BY m.LAST_DIALED_DATE_TIME DESC, m.ID DESC
     LIMIT 100
@@ -288,7 +291,7 @@ $cStmt->close();
 
 // Converted Leads Table Data (Filtered)
 $leadTableRows = [];
-$lWhere = ["l.created_at >= ? AND l.created_at < ? + INTERVAL 1 DAY"];
+$lWhere = ["COALESCE(l.converted_at, l.created_at) >= ? AND COALESCE(l.converted_at, l.created_at) < ? + INTERVAL 1 DAY"];
 $lParams = [$from, $to];
 $lTypes = 'ss';
 
@@ -338,7 +341,7 @@ $lSql = "
     LEFT JOIN " . tn('TBL_TEAMS') . " t ON u.TEAM_ID = t.ID
     LEFT JOIN " . tn('TBL_USERS') . " s ON t.SUPERVISOR_ID = s.ID
     $lWhereSql
-    ORDER BY l.created_at DESC
+    ORDER BY COALESCE(l.converted_at, l.created_at) DESC
     LIMIT 100
 ";
 $lStmt = $link->prepare($lSql);
@@ -612,7 +615,7 @@ if (isset($_GET['export']) && in_array($_GET['export'], ['csv', 'excel'])) {
         foreach ($detailRows as $dr) {
             fputcsv($out, [
                 $dr['id'],
-                $dr['call_time'] ? date('d-m-Y H:i:s', strtotime($dr['call_time'])) : '',
+                ($dr['call_time'] ?: $dr['created_at']) ? date('d-m-Y H:i:s', strtotime($dr['call_time'] ?: $dr['created_at'])) : '',
                 $dr['officer_name'] ?: 'Unknown',
                 $dr['cust_name'] ?: '—',
                 canViewFullPhone() ? ($dr['cust_mobile'] ?: '') : mask_phone($dr['cust_mobile'] ?: ''),

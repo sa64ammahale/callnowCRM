@@ -387,8 +387,8 @@ function getLeadConversionMetrics(mysqli $link, string $from, string $to, ?int $
     $superAdminIds = getSuperAdminUserIds($link);
 
     $where = [
-        "l.created_at >= '$from'",
-        "l.created_at < '$to' + INTERVAL 1 DAY",
+        "COALESCE(l.converted_at, l.created_at) >= '$from'",
+        "COALESCE(l.converted_at, l.created_at) < '$to' + INTERVAL 1 DAY",
         "l.assigned_to NOT IN (" . implode(',', $superAdminIds) . ")"
     ];
 
@@ -608,7 +608,7 @@ function getEmployeePerformanceRows(mysqli $link, string $from, string $to, ?int
                 SUM(CASE WHEN lead_status_new = 'DISBURSED' THEN 1 ELSE 0 END) AS disbursed_loans,
                 SUM(CASE WHEN lead_status_new = 'DISBURSED' THEN CAST(REPLACE(REPLACE(loan_amount, ',', ''), ' ', '') AS DECIMAL(15,2)) ELSE 0 END) AS disbursed_amount
             FROM " . tn('TBL_LEADS') . "
-            WHERE created_at >= '$from' AND created_at < '$to' + INTERVAL 1 DAY
+            WHERE COALESCE(converted_at, created_at) >= '$from' AND COALESCE(converted_at, created_at) < '$to' + INTERVAL 1 DAY
             GROUP BY assigned_to
         ) ld ON u.ID = ld.assigned_to
         LEFT JOIN (
@@ -749,7 +749,7 @@ function getSupervisorPerformanceRows(mysqli $link, string $from, string $to, ?i
                 SUM(CASE WHEN lead_status_new = 'DISBURSED' THEN 1 ELSE 0 END) AS disbursed_loans,
                 SUM(CASE WHEN lead_status_new = 'DISBURSED' THEN CAST(REPLACE(REPLACE(loan_amount, ',', ''), ' ', '') AS DECIMAL(15,2)) ELSE 0 END) AS disbursed_amount
             FROM " . tn('TBL_LEADS') . "
-            WHERE created_at >= '$from' AND created_at < '$to' + INTERVAL 1 DAY
+            WHERE COALESCE(converted_at, created_at) >= '$from' AND COALESCE(converted_at, created_at) < '$to' + INTERVAL 1 DAY
             GROUP BY assigned_to
         ) ld ON u.ID = ld.assigned_to
         LEFT JOIN (
@@ -888,7 +888,7 @@ function getAdminPerformanceRows(mysqli $link, string $from, string $to, ?int $s
                 SUM(CASE WHEN lead_status_new = 'DISBURSED' THEN CAST(REPLACE(REPLACE(loan_amount, ',', ''), ' ', '') AS DECIMAL(15,2)) ELSE 0 END) AS disbursed_amount
             FROM " . tn('TBL_LEADS') . "
             WHERE assigned_to IN ($inStaff)
-              AND created_at >= '$from' AND created_at < '$to' + INTERVAL 1 DAY
+              AND COALESCE(converted_at, created_at) >= '$from' AND COALESCE(converted_at, created_at) < '$to' + INTERVAL 1 DAY
         ";
         $ld = $link->query($ldSql)->fetch_assoc();
 

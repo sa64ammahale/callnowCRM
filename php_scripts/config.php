@@ -57,6 +57,7 @@ date_default_timezone_set('Asia/Kolkata');
             die("ERROR: Could not connect to the database. Please contact the administrator.");
         }
         mysqli_set_charset($link, 'utf8mb4');
+        @mysqli_query($link, "SET time_zone = '+05:30'");
         mysqli_report(MYSQLI_REPORT_OFF);
     } else {
         $link = getTenantConnection();

@@ -38,6 +38,7 @@ if (!function_exists('getMasterConnection')) {
         }
 
         mysqli_set_charset($masterLink, 'utf8mb4');
+        @mysqli_query($masterLink, "SET time_zone = '+05:30'");
         return $masterLink;
     }
 }
@@ -183,6 +184,7 @@ if (!function_exists('getTenantConnection')) {
         }
 
         mysqli_set_charset($link, 'utf8mb4');
+        @mysqli_query($link, "SET time_zone = '+05:30'");
 
         $tenantLinks[$resolvedCode] = $link;
         return $link;
