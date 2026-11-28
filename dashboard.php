@@ -1183,7 +1183,31 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
+
+    const planToastEl = document.getElementById('planValidityToast');
+    if (planToastEl && window.bootstrap && bootstrap.Toast) {
+        new bootstrap.Toast(planToastEl).show();
+    }
 });
 </script>
+
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1080;">
+    <div id="planValidityToast" class="toast border-0 shadow-lg" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="6000">
+        <div class="toast-header <?= $accountPlanStatus['is_expired'] ? 'bg-danger text-white' : (($daysRemaining !== null && $daysRemaining <= 7) ? 'bg-warning text-dark' : 'bg-primary text-white') ?>">
+            <i class="bi bi-clock-history me-2"></i>
+            <strong class="me-auto">Plan Validity</strong>
+            <small><?= $planNameSafe ?></small>
+            <button type="button" class="btn-close <?= ($daysRemaining !== null && $daysRemaining <= 7 && !$accountPlanStatus['is_expired']) ? '' : 'btn-close-white' ?> ms-2" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+        <div class="toast-body bg-white text-dark small">
+            <?= htmlspecialchars($planStatusText, ENT_QUOTES, 'UTF-8') ?>
+            <?php if (isSuperAdmin()): ?>
+                <div class="mt-1">
+                    <a href="<?= url('modules/settings/super_admin_panel.php') ?>" class="text-primary fw-semibold text-decoration-none">Manage Plan &rarr;</a>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
 
 <?php include 'php_scripts/footer.php'; ?>
