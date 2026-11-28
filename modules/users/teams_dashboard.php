@@ -22,24 +22,36 @@ function canManageTeamId(mysqli $link, int $teamId): bool {
 }
 
 function isValidTeamHierarchy(mysqli $link, ?int $adminId, ?int $managerId, ?int $supervisorId): bool {
-    if (!$adminId) return false;
-    $adminStmt = $link->prepare("SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Admin' AND STATUS = 'Active' LIMIT 1");
-    $adminStmt->bind_param('i', $adminId);
-    $adminStmt->execute();
-    $validAdmin = (bool)$adminStmt->get_result()->fetch_assoc();
-    $adminStmt->close();
-    if (!$validAdmin) return false;
+    if (!$adminId && !isSuperAdmin()) return false;
+    if ($adminId) {
+        $adminStmt = $link->prepare("SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE IN ('Admin', 'Super Admin') AND STATUS = 'Active' LIMIT 1");
+        $adminStmt->bind_param('i', $adminId);
+        $adminStmt->execute();
+        $validAdmin = (bool)$adminStmt->get_result()->fetch_assoc();
+        $adminStmt->close();
+        if (!$validAdmin) return false;
+    }
     if ($managerId) {
-        $stmt = $link->prepare("SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' AND admin_id = ? AND STATUS = 'Active' LIMIT 1");
-        $stmt->bind_param('ii', $managerId, $adminId);
+        if ($adminId) {
+            $stmt = $link->prepare("SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' AND (admin_id = ? OR admin_id IS NULL) AND STATUS = 'Active' LIMIT 1");
+            $stmt->bind_param('ii', $managerId, $adminId);
+        } else {
+            $stmt = $link->prepare("SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' AND STATUS = 'Active' LIMIT 1");
+            $stmt->bind_param('i', $managerId);
+        }
         $stmt->execute();
         $validManager = (bool)$stmt->get_result()->fetch_assoc();
         $stmt->close();
         if (!$validManager) return false;
     }
     if ($supervisorId) {
-        $stmt = $link->prepare("SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Supervisor' AND admin_id = ? AND STATUS = 'Active' AND (? IS NULL OR manager_id = ?) LIMIT 1");
-        $stmt->bind_param('iiii', $supervisorId, $adminId, $managerId, $managerId);
+        if ($adminId) {
+            $stmt = $link->prepare("SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Supervisor' AND (admin_id = ? OR admin_id IS NULL) AND STATUS = 'Active' AND (? IS NULL OR manager_id = ? OR manager_id IS NULL) LIMIT 1");
+            $stmt->bind_param('iiii', $supervisorId, $adminId, $managerId, $managerId);
+        } else {
+            $stmt = $link->prepare("SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Supervisor' AND STATUS = 'Active' AND (? IS NULL OR manager_id = ? OR manager_id IS NULL) LIMIT 1");
+            $stmt->bind_param('iii', $supervisorId, $managerId, $managerId);
+        }
         $stmt->execute();
         $validSupervisor = (bool)$stmt->get_result()->fetch_assoc();
         $stmt->close();

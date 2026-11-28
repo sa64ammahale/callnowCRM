@@ -134,6 +134,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
             $Message = 'You do not have permission to create or assign the role: ' . htmlspecialchars($role);
         }
 
+        $isTeamRequired = !in_array($role, ['Admin', 'Manager'], true);
+
         if (!preg_match("/^[a-zA-Z ]+$/", $name)) {
     $Message = "Invalid name (alphabetic characters only)";
     $fieldErrors['name'] = $Message;
@@ -142,9 +144,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
         elseif (!filter_var($login_id, FILTER_VALIDATE_EMAIL)) $Message = "Invalid login email";
         elseif ($email_addr !== null && !filter_var($email_addr, FILTER_VALIDATE_EMAIL)) $Message = "Invalid alternate email";
         elseif (!$isEdit && strlen($password) < 6) $Message = "Password must be at least 6 characters";
-        elseif (empty($role) || empty($team_id) || empty($package)) $Message = "All required fields must be filled";
+        elseif (empty($role) || ($isTeamRequired && empty($team_id)) || empty($package)) $Message = "All required fields must be filled";
         elseif (!in_array($role, $allowedRoles, true)) $Message = 'Invalid or unauthorized role';
-        elseif (!in_array((int)$team_id, $allowedTeams, true)) $Message = 'Invalid or unauthorized team';
+        elseif (!empty($team_id) && !in_array((int)$team_id, $allowedTeams, true)) $Message = 'Invalid or unauthorized team';
         elseif (!in_array($status, ['Active', 'Inactive', 'Suspended'], true)) $Message = 'Invalid account status';
         elseif ($isEdit && !isSuperAdmin() && getRoleHierarchyLevel((string)$editUser['ROLE']) >= getRoleHierarchyLevel(USER_ROLE) && (int)$userID !== (int)USER_ID) $Message = 'You cannot change the status or profile of a user at your own or a higher hierarchy level.';
         elseif ($isEdit && $password !== '' && strlen($password) < 6) $Message = 'Password must be at least 6 characters';
@@ -231,13 +233,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                     $teamInfo['MANAGER_ID'] = $assignedManagerId;
                 }
 
-                if (!$teamInfo) {
+                if ($isTeamRequired && !$teamInfo) {
                     $Message = 'Selected team no longer exists.';
-                } elseif ($role !== 'Admin' && !isSuperAdmin() && empty($teamInfo['admin_id'])) {
+                } elseif ($teamInfo && $role !== 'Admin' && !isSuperAdmin() && empty($teamInfo['admin_id'])) {
                     $Message = 'Selected team does not have a valid Admin owner.';
-                } elseif ($role !== 'Admin' && !isSuperAdmin() && $creatorAdminId && !empty($teamInfo['admin_id']) && $creatorAdminId !== (int)$teamInfo['admin_id']) {
+                } elseif ($teamInfo && $role !== 'Admin' && !isSuperAdmin() && $creatorAdminId && !empty($teamInfo['admin_id']) && $creatorAdminId !== (int)$teamInfo['admin_id']) {
                     $Message = 'Selected team belongs to a different Admin hierarchy.';
-                } elseif ($role !== 'Manager' && $role !== 'Admin' && !empty($teamInfo['MANAGER_ID']) && !empty($assignedManagerId) && $assignedManagerId !== (int)$teamInfo['MANAGER_ID']) {
+                } elseif ($teamInfo && $role !== 'Manager' && $role !== 'Admin' && !empty($teamInfo['MANAGER_ID']) && !empty($assignedManagerId) && $assignedManagerId !== (int)$teamInfo['MANAGER_ID']) {
                     $Message = 'Selected manager does not own the selected team.';
                 }
 
@@ -433,7 +435,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                                     <i class="bi bi-person-badge me-1 text-primary"></i>Officer (Telecalling Staff)
                                 </div>
                             <?php elseif (count($allRoles) > 1): ?>
-                                <select name="role" class="form-select form-select-sm" required>
+                                <select name="role" id="roleSelect" class="form-select form-select-sm" required>
                                     <option value="">-- Select Role --</option>
                                     <?php foreach ($allRoles as $r): ?>
                                         <?php $sel = ($editUser['ROLE'] ?? '') === $r['role_name'] ? 'selected' : ''; ?>
@@ -452,7 +454,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                             <?php endif; ?>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">Operational Team <span class="text-danger">*</span></label>
+                            <label class="form-label small text-muted mb-1">Operational Team <span class="text-danger" id="teamRequiredStar">*</span> <span class="text-muted d-none" id="teamOptionalHint">(Optional for Admin / Manager)</span></label>
                             <?php 
                             $selectedTeamId = $editUser['TEAM_ID'] ?? (!empty($allTeams) ? $allTeams[0]['ID'] : (defined('USER_TEAM_ID') ? USER_TEAM_ID : ''));
                             $isSupervisorSingleTeam = (isSupervisor() && count($allTeams) <= 1);
@@ -469,7 +471,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                                 </div>
                                 <div class="text-muted small mt-1">Assigned directly to your supervisor team</div>
                             <?php else: ?>
-                                <select name="team_id" class="form-select form-select-sm" required>
+                                <select name="team_id" id="teamSelect" class="form-select form-select-sm">
                                     <option value="">-- Select Team --</option>
                                     <?php foreach($allTeams as $t): ?>
                                         <option value="<?= (int)$t['ID'] ?>" <?= ((string)$selectedTeamId === (string)$t['ID']) ? 'selected' : '' ?>>
@@ -580,4 +582,17 @@ function togglePass() {
         t.innerHTML = '<i class="bi bi-eye"></i>';
     }
 }
+(function() {
+    var roleSel = document.getElementById('roleSelect');
+    var star = document.getElementById('teamRequiredStar');
+    var hint = document.getElementById('teamOptionalHint');
+    if (!roleSel || !star || !hint) return;
+    function syncTeamRequirement() {
+        var optional = roleSel.value === 'Admin' || roleSel.value === 'Manager';
+        star.classList.toggle('d-none', optional);
+        hint.classList.toggle('d-none', !optional);
+    }
+    roleSel.addEventListener('change', syncTeamRequirement);
+    syncTeamRequirement();
+})();
 </script>
