@@ -2,6 +2,7 @@
 define('API_SKIP_AUTO_AUTH', true);
 require_once __DIR__ . '/../../../php_scripts/api_auth.php';
 require_once __DIR__ . '/../../../php_scripts/banks_helper.php';
+require_once __DIR__ . '/../../../php_scripts/super_admin.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -105,6 +106,13 @@ if ($endpoint === '/login') {
     
     if ($user['STATUS'] !== 'Active') {
         apiError(403, 'Account is not active');
+    }
+
+    if ($user['ROLE'] !== 'Super Admin' && (int)$user['ID'] !== 1) {
+        $planStatus = getAccountPlanStatus($link);
+        if (!empty($planStatus['is_expired'])) {
+            apiError(403, $planStatus['message'], ['code' => 'PLAN_EXPIRED']);
+        }
     }
 
     $userId = (int)$user['ID'];

@@ -32,9 +32,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $maxApiCallsPerHour = (int)($_POST['max_api_calls_per_hour'] ?? 1000);
             $maxDbRecords = (int)($_POST['max_db_records'] ?? 50000);
             $maxStorageMb = (int)($_POST['max_storage_mb'] ?? 500);
+            $validityDays = max(0, (int)($_POST['validity_days'] ?? 30));
 
-            $stmt = mysqli_prepare($link, "UPDATE `super_admin_plans` SET max_users=?, max_api_tokens=?, max_api_calls_per_minute=?, max_api_calls_per_hour=?, max_db_records=?, max_storage_mb=? WHERE id=?");
-            mysqli_stmt_bind_param($stmt, "iiiiiii", $maxUsers, $maxApiTokens, $maxApiCallsPerMin, $maxApiCallsPerHour, $maxDbRecords, $maxStorageMb, $planId);
+            $stmt = mysqli_prepare($link, "UPDATE `super_admin_plans` SET max_users=?, max_api_tokens=?, max_api_calls_per_minute=?, max_api_calls_per_hour=?, max_db_records=?, max_storage_mb=?, validity_days=? WHERE id=?");
+            mysqli_stmt_bind_param($stmt, "iiiiiiii", $maxUsers, $maxApiTokens, $maxApiCallsPerMin, $maxApiCallsPerHour, $maxDbRecords, $maxStorageMb, $validityDays, $planId);
             if (mysqli_stmt_execute($stmt)) {
                 $msg = 'Plan limits updated successfully!';
                 $msg_type = 'success';
@@ -46,22 +47,131 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_stmt_close($stmt);
         }
 
+        if ($action === 'update_validity') {
+            if (isset($_POST['lifetime']) && $_POST['lifetime'] === '1') {
+                $statusActive = 'active';
+                $stmt = mysqli_prepare($link, "UPDATE `super_admin_account` SET payment_status=?, current_period_ends_at=NULL, trial_ends_at=NULL WHERE id=1");
+                mysqli_stmt_bind_param($stmt, "s", $statusActive);
+                if (mysqli_stmt_execute($stmt)) {
+                    $msg = 'Account plan validity set to Lifetime.';
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'UPDATE', 'Set super admin account plan validity to Lifetime');
+                } else {
+                    $msg = 'Database error: ' . mysqli_stmt_error($stmt);
+                    $msg_type = 'danger';
+                }
+                mysqli_stmt_close($stmt);
+            } elseif (isset($_POST['extend_days']) && (int)$_POST['extend_days'] > 0) {
+                $extendDays = (int)$_POST['extend_days'];
+                $statusActive = 'active';
+                $stmt = mysqli_prepare($link, "UPDATE `super_admin_account` SET payment_status=?, current_period_ends_at=DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id=1");
+                mysqli_stmt_bind_param($stmt, "si", $statusActive, $extendDays);
+                if (mysqli_stmt_execute($stmt)) {
+                    $msg = 'Plan validity extended by ' . $extendDays . ' days.';
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'UPDATE', 'Extended super admin plan validity by ' . $extendDays . ' days');
+                } else {
+                    $msg = 'Database error: ' . mysqli_stmt_error($stmt);
+                    $msg_type = 'danger';
+                }
+                mysqli_stmt_close($stmt);
+            } else {
+                $paymentStatus = trim($_POST['payment_status'] ?? 'trial');
+                if (!in_array($paymentStatus, ['trial', 'active', 'overdue', 'cancelled'], true)) {
+                    $paymentStatus = 'trial';
+                }
+                $expiryDateRaw = trim($_POST['expiry_date'] ?? '');
+                $expiryDatetime = null;
+                if ($expiryDateRaw !== '') {
+                    $dt = DateTime::createFromFormat('Y-m-d', $expiryDateRaw);
+                    if ($dt && $dt->format('Y-m-d') === $expiryDateRaw) {
+                        $expiryDatetime = $expiryDateRaw . ' 23:59:59';
+                    }
+                }
+
+                if ($paymentStatus === 'trial') {
+                    if ($expiryDatetime !== null) {
+                        $stmt = mysqli_prepare($link, "UPDATE `super_admin_account` SET payment_status=?, trial_ends_at=? WHERE id=1");
+                        mysqli_stmt_bind_param($stmt, "ss", $paymentStatus, $expiryDatetime);
+                    } else {
+                        $stmt = mysqli_prepare($link, "UPDATE `super_admin_account` SET payment_status=?, trial_ends_at=NULL WHERE id=1");
+                        mysqli_stmt_bind_param($stmt, "s", $paymentStatus);
+                    }
+                } else {
+                    if ($expiryDatetime !== null) {
+                        $stmt = mysqli_prepare($link, "UPDATE `super_admin_account` SET payment_status=?, current_period_ends_at=? WHERE id=1");
+                        mysqli_stmt_bind_param($stmt, "ss", $paymentStatus, $expiryDatetime);
+                    } else {
+                        $stmt = mysqli_prepare($link, "UPDATE `super_admin_account` SET payment_status=?, current_period_ends_at=NULL WHERE id=1");
+                        mysqli_stmt_bind_param($stmt, "s", $paymentStatus);
+                    }
+                }
+
+                if (mysqli_stmt_execute($stmt)) {
+                    $msg = 'Plan validity and status updated successfully!';
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'UPDATE', 'Updated super admin status to ' . $paymentStatus . ($expiryDatetime ? ' (expires ' . $expiryDateRaw . ')' : ' (Lifetime)'));
+                } else {
+                    $msg = 'Database error: ' . mysqli_stmt_error($stmt);
+                    $msg_type = 'danger';
+                }
+                mysqli_stmt_close($stmt);
+            }
+        }
+
         if ($action === 'switch_plan') {
             $planId = (int)($_POST['plan_id'] ?? 0);
             $companyName = trim($_POST['company_name'] ?? 'CallNow');
             $billingEmail = trim($_POST['billing_email'] ?? '');
-            $paymentStatus = trim($_POST['payment_status'] ?? 'trial');
-            $stmt = mysqli_prepare($link, "UPDATE `super_admin_account` SET current_plan_id=?, company_name=?, billing_email=?, payment_status=? WHERE id=1");
-            mysqli_stmt_bind_param($stmt, "isss", $planId, $companyName, $billingEmail, $paymentStatus);
-            if (mysqli_stmt_execute($stmt)) {
-                $msg = 'Subscription plan switched successfully!';
-                $msg_type = 'success';
-                logActivity($link, USER_ID, 'UPDATE', 'Switched super admin plan to #' . $planId);
-            } else {
-                $msg = 'Database error: ' . mysqli_stmt_error($stmt);
-                $msg_type = 'danger';
+
+            $chosenPlan = null;
+            $planStmt = mysqli_prepare($link, "SELECT plan_slug, validity_days FROM `super_admin_plans` WHERE id=? LIMIT 1");
+            if ($planStmt) {
+                mysqli_stmt_bind_param($planStmt, "i", $planId);
+                mysqli_stmt_execute($planStmt);
+                $planRes = mysqli_stmt_get_result($planStmt);
+                if ($planRes) {
+                    $chosenPlan = mysqli_fetch_assoc($planRes) ?: null;
+                }
+                mysqli_stmt_close($planStmt);
             }
-            mysqli_stmt_close($stmt);
+
+            if (!$chosenPlan) {
+                $msg = 'Selected plan not found.';
+                $msg_type = 'danger';
+            } else {
+                $planSlug = (string)$chosenPlan['plan_slug'];
+                $validityDays = max(0, (int)($chosenPlan['validity_days'] ?? 30));
+                $paymentStatus = ($planSlug === 'trial') ? 'trial' : 'active';
+
+                if ($paymentStatus === 'trial') {
+                    if ($validityDays > 0) {
+                        $stmt = mysqli_prepare($link, "UPDATE `super_admin_account` SET current_plan_id=?, company_name=?, billing_email=?, payment_status=?, trial_ends_at=DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id=1");
+                        mysqli_stmt_bind_param($stmt, "isssi", $planId, $companyName, $billingEmail, $paymentStatus, $validityDays);
+                    } else {
+                        $stmt = mysqli_prepare($link, "UPDATE `super_admin_account` SET current_plan_id=?, company_name=?, billing_email=?, payment_status=?, trial_ends_at=NULL WHERE id=1");
+                        mysqli_stmt_bind_param($stmt, "isss", $planId, $companyName, $billingEmail, $paymentStatus);
+                    }
+                } else {
+                    if ($validityDays > 0) {
+                        $stmt = mysqli_prepare($link, "UPDATE `super_admin_account` SET current_plan_id=?, company_name=?, billing_email=?, payment_status=?, current_period_ends_at=DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id=1");
+                        mysqli_stmt_bind_param($stmt, "isssi", $planId, $companyName, $billingEmail, $paymentStatus, $validityDays);
+                    } else {
+                        $stmt = mysqli_prepare($link, "UPDATE `super_admin_account` SET current_plan_id=?, company_name=?, billing_email=?, payment_status=?, current_period_ends_at=NULL WHERE id=1");
+                        mysqli_stmt_bind_param($stmt, "isss", $planId, $companyName, $billingEmail, $paymentStatus);
+                    }
+                }
+
+                if (mysqli_stmt_execute($stmt)) {
+                    $msg = 'Subscription plan switched successfully!';
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'UPDATE', 'Switched super admin plan to #' . $planId);
+                } else {
+                    $msg = 'Database error: ' . mysqli_stmt_error($stmt);
+                    $msg_type = 'danger';
+                }
+                mysqli_stmt_close($stmt);
+            }
         }
 
         if ($action === 'create_plan') {
@@ -75,11 +185,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $maxStorageMb = (int)($_POST['max_storage_mb'] ?? 500);
             $priceMonthly = !empty($_POST['price_monthly']) ? (float)$_POST['price_monthly'] : null;
             $priceYearly = !empty($_POST['price_yearly']) ? (float)$_POST['price_yearly'] : null;
+            $validityDays = max(0, (int)($_POST['validity_days'] ?? 30));
             $isActive = isset($_POST['is_active']) ? 1 : 0;
 
             if ($planName && $planSlug) {
-                $stmt = mysqli_prepare($link, "INSERT INTO `super_admin_plans` (plan_name, plan_slug, max_users, max_api_tokens, max_api_calls_per_minute, max_api_calls_per_hour, max_db_records, max_storage_mb, price_monthly, price_yearly, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                mysqli_stmt_bind_param($stmt, "ssiiiiidddi", $planName, $planSlug, $maxUsers, $maxApiTokens, $maxApiCallsPerMin, $maxApiCallsPerHour, $maxDbRecords, $maxStorageMb, $priceMonthly, $priceYearly, $isActive);
+                $stmt = mysqli_prepare($link, "INSERT INTO `super_admin_plans` (plan_name, plan_slug, max_users, max_api_tokens, max_api_calls_per_minute, max_api_calls_per_hour, max_db_records, max_storage_mb, price_monthly, price_yearly, validity_days, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                mysqli_stmt_bind_param($stmt, "ssiiiiiddiii", $planName, $planSlug, $maxUsers, $maxApiTokens, $maxApiCallsPerMin, $maxApiCallsPerHour, $maxDbRecords, $maxStorageMb, $priceMonthly, $priceYearly, $validityDays, $isActive);
                 if (mysqli_stmt_execute($stmt)) {
                     $msg = 'Subscription plan created successfully!';
                     $msg_type = 'success';
@@ -163,6 +274,7 @@ $currentPlan = getCurrentPlan($link) ?: getDefaultPlan($link);
 $account = [];
 $res = mysqli_query($link, "SELECT * FROM `super_admin_account` WHERE id = 1 LIMIT 1");
 if ($res && $row = mysqli_fetch_assoc($res)) $account = $row;
+$planStatus = getAccountPlanStatus($link);
 
 $recentLogs = [];
 $res = mysqli_query($link, "SELECT l.*, u.NAME as user_name FROM `super_admin_limit_logs` l LEFT JOIN `users` u ON l.user_id = u.ID ORDER BY l.created_at DESC LIMIT 20");
@@ -338,14 +450,29 @@ $featureFlags = [
                                 </tr>
                                 <tr>
                                     <th class="text-muted">Active Plan</th>
-                                    <td><span class="badge bg-primary-subtle text-primary border"><?= htmlspecialchars($currentPlan['plan_name'] ?? 'Free') ?></span></td>
+                                    <td><span class="badge bg-primary-subtle text-primary border"><?= htmlspecialchars($currentPlan['plan_name'] ?? $planStatus['plan_name'] ?? 'Free', ENT_QUOTES, 'UTF-8') ?></span></td>
                                 </tr>
-                                <?php if ($account['trial_ends_at']): ?>
                                 <tr>
-                                    <th class="text-muted">Trial Expiry</th>
-                                    <td class="small text-muted"><?= date('d M Y', strtotime($account['trial_ends_at'])) ?></td>
+                                    <th class="text-muted">Plan Validity / Expiry Date</th>
+                                    <td class="small text-dark fw-medium"><?= $planStatus['expires_at'] ? htmlspecialchars(date('d M Y H:i', strtotime($planStatus['expires_at'])), ENT_QUOTES, 'UTF-8') : 'Lifetime' ?></td>
                                 </tr>
-                                <?php endif; ?>
+                                <tr>
+                                    <th class="text-muted">Remaining Days</th>
+                                    <td>
+                                        <?php if ($planStatus['is_expired']): ?>
+                                            <span class="badge bg-danger-subtle text-danger border">Expired</span>
+                                        <?php elseif ($planStatus['days_remaining'] === null): ?>
+                                            <span class="badge bg-success-subtle text-success border">Lifetime</span>
+                                        <?php elseif ((int)$planStatus['days_remaining'] === 0): ?>
+                                            <span class="badge bg-warning-subtle text-warning border">Expires today</span>
+                                        <?php else: ?>
+                                            <?php $remDays = (int)$planStatus['days_remaining']; ?>
+                                            <span class="badge <?= $remDays <= 7 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' ?> border">
+                                                <?= $remDays ?> <?= $remDays === 1 ? 'day' : 'days' ?> remaining
+                                            </span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -375,6 +502,42 @@ $featureFlags = [
                         </table>
                     </div>
                 </div>
+            </div>
+
+            <div class="p-3 border rounded bg-light mt-3">
+                <h6 class="fw-bold text-dark small mb-3"><i class="bi bi-calendar-check text-primary me-2"></i>Manage Plan Validity &amp; Status</h6>
+                <form method="POST" class="row g-3 align-items-end">
+                    <input type="hidden" name="sa_action" value="update_validity">
+                    <?= csrfField() ?>
+                    <div class="col-md-3">
+                        <label class="form-label small text-muted mb-1">Payment Status</label>
+                        <select name="payment_status" class="form-select form-select-sm">
+                            <?php $currPs = $account['payment_status'] ?? 'trial'; ?>
+                            <option value="trial" <?= $currPs === 'trial' ? 'selected' : '' ?>>Trial</option>
+                            <option value="active" <?= $currPs === 'active' ? 'selected' : '' ?>>Active</option>
+                            <option value="overdue" <?= $currPs === 'overdue' ? 'selected' : '' ?>>Overdue</option>
+                            <option value="cancelled" <?= $currPs === 'cancelled' ? 'selected' : '' ?>>Cancelled</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-muted mb-1">Exact Expiry Date (blank = Lifetime)</label>
+                        <input type="date" name="expiry_date" class="form-control form-control-sm" value="<?= $planStatus['expires_at'] ? htmlspecialchars(date('Y-m-d', strtotime($planStatus['expires_at'])), ENT_QUOTES, 'UTF-8') : '' ?>">
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary btn-sm w-100">
+                            <i class="bi bi-check-lg me-1"></i> Save Validity
+                        </button>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1 d-block">Quick Extend (sets Active)</label>
+                        <div class="btn-group btn-group-sm w-100" role="group">
+                            <button type="submit" name="extend_days" value="30" class="btn btn-outline-success">+30d</button>
+                            <button type="submit" name="extend_days" value="90" class="btn btn-outline-success">+90d</button>
+                            <button type="submit" name="extend_days" value="365" class="btn btn-outline-success">+365d</button>
+                            <button type="submit" name="lifetime" value="1" class="btn btn-outline-primary">Lifetime</button>
+                        </div>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -406,13 +569,14 @@ $featureFlags = [
                         </div>
                         <div class="text-muted font-monospace small mb-2"><?= htmlspecialchars($p['plan_slug']) ?></div>
                         <div class="fw-bold fs-5 text-dark mb-3">
-                            <?php if ($p['price_monthly'] > 0): ?>
-                                $<?= number_format($p['price_monthly'], 2) ?><small class="text-muted fs-6">/mo</small>
+                            <?php if ((float)$p['price_monthly'] > 0): ?>
+                                ₹<?= number_format((float)$p['price_monthly'], 0) ?><small class="text-muted fs-6 fw-normal">/mo + GST</small>
                             <?php else: ?>
-                                Free
+                                Free <small class="text-muted fs-6 fw-normal">(<?= ((int)($p['validity_days'] ?? 30) > 0) ? (int)$p['validity_days'] . ' Days' : 'Lifetime' ?>)</small>
                             <?php endif; ?>
                         </div>
                         <ul class="list-unstyled small text-muted mb-3 d-flex flex-column gap-1">
+                            <li><i class="bi bi-calendar-check text-primary me-1"></i> <?= ((int)($p['validity_days'] ?? 30) > 0) ? (int)$p['validity_days'] . ' Days Validity' : 'Lifetime Validity' ?></li>
                             <li><i class="bi bi-check2 text-primary me-1"></i> <?= number_format($p['max_users']) ?> Users</li>
                             <li><i class="bi bi-check2 text-primary me-1"></i> <?= number_format($p['max_api_tokens']) ?> API Tokens</li>
                             <li><i class="bi bi-check2 text-primary me-1"></i> <?= number_format($p['max_db_records']) ?> Records</li>
@@ -491,13 +655,17 @@ $featureFlags = [
                                 <label class="form-label small text-muted mb-1">Max Storage (MB)</label>
                                 <input type="number" name="max_storage_mb" class="form-control form-control-sm" value="500" min="0">
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label small text-muted mb-1">Monthly Price ($)</label>
+                            <div class="col-md-4">
+                                <label class="form-label small text-muted mb-1">Monthly Price (₹)</label>
                                 <input type="number" step="0.01" name="price_monthly" class="form-control form-control-sm" placeholder="0.00">
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label small text-muted mb-1">Yearly Price ($)</label>
+                            <div class="col-md-4">
+                                <label class="form-label small text-muted mb-1">Yearly Price (₹)</label>
                                 <input type="number" step="0.01" name="price_yearly" class="form-control form-control-sm" placeholder="0.00">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small text-muted mb-1">Validity Days (0 = Lifetime)</label>
+                                <input type="number" name="validity_days" class="form-control form-control-sm" value="30" min="0">
                             </div>
                             <div class="col-md-12">
                                 <div class="form-check">
@@ -559,6 +727,11 @@ $featureFlags = [
                     <div class="col-md-6">
                         <label class="form-label small text-muted mb-1">Maximum Database Storage (MB)</label>
                         <input type="number" name="max_storage_mb" class="form-control form-control-sm" value="<?= (int)($currentPlan['max_storage_mb'] ?? 500) ?>" min="0" max="999999">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted mb-1">Plan Validity (Days)</label>
+                        <input type="number" name="validity_days" class="form-control form-control-sm" value="<?= (int)($currentPlan['validity_days'] ?? 30) ?>" min="0" max="36500">
+                        <div class="text-muted small mt-1">Duration in days when activated (0 = Lifetime)</div>
                     </div>
                 </div>
 

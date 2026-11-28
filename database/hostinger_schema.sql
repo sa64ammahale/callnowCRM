@@ -624,6 +624,7 @@ CREATE TABLE IF NOT EXISTS `super_admin_plans` (
   `max_storage_mb` INT(11) NOT NULL DEFAULT 500,
   `price_monthly` DECIMAL(10,2) DEFAULT NULL,
   `price_yearly` DECIMAL(10,2) DEFAULT NULL,
+  `validity_days` INT(11) NOT NULL DEFAULT 30,
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `is_default` TINYINT(1) NOT NULL DEFAULT 0,
   `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -633,11 +634,11 @@ CREATE TABLE IF NOT EXISTS `super_admin_plans` (
   KEY `idx_is_active` (`is_active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-INSERT IGNORE INTO `super_admin_plans` (`id`, `plan_name`, `plan_slug`, `max_users`, `max_api_tokens`, `max_api_calls_per_minute`, `max_api_calls_per_hour`, `max_db_records`, `max_storage_mb`, `price_monthly`, `price_yearly`, `is_active`, `is_default`) VALUES
-(1, 'Starter',    'starter',    10,  5,  60,  1000,  50000,  500,  0.00,  0.00, 1, 1),
-(2, 'Growth',     'growth',     50,  20, 120, 5000, 200000, 2000, 49.00, 490.00, 1, 0),
-(3, 'Business',   'business',  200,  50, 300, 15000, 500000, 5000, 149.00, 1490.00, 1, 0),
-(4, 'Enterprise', 'enterprise', 9999, 9999, 9999, 99999, 9999999, 50000, 499.00, 4990.00, 1, 0);
+INSERT IGNORE INTO `super_admin_plans` (`id`, `plan_name`, `plan_slug`, `max_users`, `max_api_tokens`, `max_api_calls_per_minute`, `max_api_calls_per_hour`, `max_db_records`, `max_storage_mb`, `price_monthly`, `price_yearly`, `validity_days`, `is_active`, `is_default`) VALUES
+(1, 'Trial',    'trial',    10,  5,   60,  1000,  50000,   500,   0.00,     0.00,      30, 1, 1),
+(2, 'Starter',  'starter',  25,  10,  120, 3000,  150000,  1500,  3000.00,  36000.00,  30, 1, 0),
+(3, 'Growth',   'growth',   100, 30,  240, 8000,  500000,  5000,  6000.00,  72000.00,  30, 1, 0),
+(4, 'Business', 'business', 500, 100, 600, 20000, 2000000, 20000, 10000.00, 120000.00, 30, 1, 0);
 
 -- ============================================================
 -- 23. SUPER_ADMIN_ACCOUNT

@@ -7,6 +7,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/hierarchy_engine.php';
+require_once __DIR__ . '/super_admin.php';
 
 function appRedirect(string $path): void {
     $base = defined('APP_BASE') ? APP_BASE : '';
@@ -43,6 +44,7 @@ if (!defined('CURRENT_USER')) define('CURRENT_USER', $user);
 if (!defined('USER_ROLE')) define('USER_ROLE', $user['ROLE']);
 if (!defined('USER_ID'))   define('USER_ID',   (int)$user['ID']);
 if (!defined('USER_TEAM_ID')) define('USER_TEAM_ID', $user['TEAM_ID']);
+enforcePlanValidity($link, USER_ROLE, USER_ID, false);
 if (!defined('THEME')) define('THEME', 'light');
 
 

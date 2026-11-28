@@ -18,6 +18,7 @@ function ensureSuperAdminSchema(mysqli $link): void {
         `max_storage_mb` INT(11) NOT NULL DEFAULT 500,
         `price_monthly` DECIMAL(10,2) DEFAULT NULL,
         `price_yearly` DECIMAL(10,2) DEFAULT NULL,
+        `validity_days` INT(11) NOT NULL DEFAULT 30,
         `is_active` TINYINT(1) NOT NULL DEFAULT 1,
         `is_default` TINYINT(1) NOT NULL DEFAULT 0,
         `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -57,6 +58,11 @@ function ensureSuperAdminSchema(mysqli $link): void {
         KEY `idx_user_id` (`user_id`),
         KEY `idx_created_at` (`created_at`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+    $colRes = mysqli_query($link, "SHOW COLUMNS FROM `super_admin_plans` LIKE 'validity_days'");
+    if ($colRes && mysqli_num_rows($colRes) === 0) {
+        mysqli_query($link, "ALTER TABLE `super_admin_plans` ADD COLUMN `validity_days` INT(11) NOT NULL DEFAULT 30 AFTER `price_yearly`");
+    }
 
     $done = true;
 }
@@ -221,13 +227,140 @@ function getLimitUsageSummary(mysqli $link): array {
 }
 
 function seedDefaultPlan(mysqli $link): void {
+    static $done = [];
+    $key = spl_object_id($link);
+    if (isset($done[$key])) return;
+    $done[$key] = true;
     ensureSuperAdminSchema($link);
-    $stmt = mysqli_prepare($link, "INSERT IGNORE INTO `super_admin_plans` (`id`, `plan_name`, `plan_slug`, `max_users`, `max_api_tokens`, `max_api_calls_per_minute`, `max_api_calls_per_hour`, `max_db_records`, `max_storage_mb`, `is_active`, `is_default`) VALUES (1, 'Starter', 'starter', 10, 5, 60, 1000, 50000, 500, 1, 1)");
-    mysqli_stmt_execute($stmt);
-    mysqli_stmt_close($stmt);
+    $plans = [
+        [1, 'Trial', 'trial', 10, 5, 60, 1000, 50000, 500, 0.00, 0.00, 30, 1, 1],
+        [2, 'Starter', 'starter', 25, 10, 120, 3000, 150000, 1500, 3000.00, 36000.00, 30, 1, 0],
+        [3, 'Growth', 'growth', 100, 30, 240, 8000, 500000, 5000, 6000.00, 72000.00, 30, 1, 0],
+        [4, 'Business', 'business', 500, 100, 600, 20000, 2000000, 20000, 10000.00, 120000.00, 30, 1, 0],
+    ];
+    $stmt = mysqli_prepare(
+        $link,
+        "INSERT IGNORE INTO `super_admin_plans` (`id`, `plan_name`, `plan_slug`, `max_users`, `max_api_tokens`, `max_api_calls_per_minute`, `max_api_calls_per_hour`, `max_db_records`, `max_storage_mb`, `price_monthly`, `price_yearly`, `validity_days`, `is_active`, `is_default`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    );
+    if ($stmt) {
+        foreach ($plans as $p) {
+            mysqli_stmt_bind_param(
+                $stmt,
+                'issiiiiiiddiii',
+                $p[0], $p[1], $p[2], $p[3], $p[4], $p[5], $p[6], $p[7], $p[8], $p[9], $p[10], $p[11], $p[12], $p[13]
+            );
+            mysqli_stmt_execute($stmt);
+        }
+        mysqli_stmt_close($stmt);
+    }
+
     $stmt2 = mysqli_prepare($link, "INSERT IGNORE INTO `super_admin_account` (`id`, `current_plan_id`, `company_name`, `payment_status`, `trial_ends_at`) VALUES (1, 1, 'CallNow', 'trial', DATE_ADD(NOW(), INTERVAL 30 DAY))");
-    mysqli_stmt_execute($stmt2);
-    mysqli_stmt_close($stmt2);
+    if ($stmt2) {
+        mysqli_stmt_execute($stmt2);
+        mysqli_stmt_close($stmt2);
+    }
+}
+
+function getAccountPlanStatus(mysqli $link): array {
+    ensureSuperAdminSchema($link);
+    seedDefaultPlan($link);
+
+    $row = null;
+    $stmt = mysqli_prepare(
+        $link,
+        "SELECT a.payment_status, a.trial_ends_at, a.current_period_ends_at, p.plan_name, p.plan_slug, p.validity_days
+         FROM `super_admin_account` a
+         LEFT JOIN `super_admin_plans` p ON a.current_plan_id = p.id
+         WHERE a.id = 1
+         LIMIT 1"
+    );
+    if ($stmt) {
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        if ($res) {
+            $row = mysqli_fetch_assoc($res) ?: null;
+        }
+        mysqli_stmt_close($stmt);
+    }
+
+    $paymentStatus = (string)($row['payment_status'] ?? 'trial');
+    $planName = (string)($row['plan_name'] ?? 'Trial');
+    $planSlug = (string)($row['plan_slug'] ?? 'trial');
+    $validityDays = (int)($row['validity_days'] ?? 30);
+    $rawExpiresAt = $paymentStatus === 'trial'
+        ? ($row['trial_ends_at'] ?? null)
+        : ($row['current_period_ends_at'] ?? null);
+    $expiresAt = ($rawExpiresAt !== null && $rawExpiresAt !== '') ? (string)$rawExpiresAt : null;
+
+    $now = time();
+    $expiresTs = $expiresAt !== null ? strtotime($expiresAt) : false;
+    $isDateExpired = ($expiresTs !== false && $expiresTs <= $now);
+    $isStatusBlocked = ($paymentStatus === 'overdue' || $paymentStatus === 'cancelled');
+    $isExpired = $isStatusBlocked || $isDateExpired;
+
+    $daysRemaining = null;
+    if ($expiresTs !== false) {
+        $daysRemaining = $isExpired ? 0 : (int)ceil(($expiresTs - $now) / 86400);
+    }
+
+    $reason = 'active';
+    $message = '';
+    if ($paymentStatus === 'cancelled') {
+        $reason = 'cancelled';
+        $message = "Your organization's subscription plan ({$planName}) has been cancelled. Please contact your Super Administrator to renew.";
+    } elseif ($paymentStatus === 'overdue') {
+        $reason = 'overdue';
+        $message = "Your organization's subscription plan ({$planName}) is overdue. Please contact your Super Administrator to renew.";
+    } elseif ($isDateExpired) {
+        $reason = 'expired';
+        $message = "Your organization's subscription plan ({$planName}) has expired. Please contact your Super Administrator to renew.";
+    }
+
+    return [
+        'is_expired' => $isExpired,
+        'reason' => $reason,
+        'message' => $message,
+        'expires_at' => $expiresAt,
+        'days_remaining' => $daysRemaining,
+        'payment_status' => $paymentStatus,
+        'plan_name' => $planName,
+        'plan_slug' => $planSlug,
+        'validity_days' => $validityDays,
+    ];
+}
+
+function enforcePlanValidity(mysqli $link, string $actorRole, int $actorId, bool $isApi = false): void {
+    if ($actorRole === 'Super Admin' || $actorId === 1) {
+        return;
+    }
+
+    $status = getAccountPlanStatus($link);
+    if (!$status['is_expired']) {
+        return;
+    }
+
+    if ($isApi) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'success' => false,
+            'error' => $status['message'],
+            'code' => 'PLAN_EXPIRED',
+        ]);
+        exit;
+    }
+
+    $_SESSION['loggedin'] = false;
+    http_response_code(403);
+    $escapedMessage = htmlspecialchars($status['message'], ENT_QUOTES, 'UTF-8');
+    $loginUrl = htmlspecialchars(url('index'), ENT_QUOTES, 'UTF-8');
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Subscription Plan Expired</title>';
+    echo '<style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f8fafc;color:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;}';
+    echo '.card{max-width:480px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:32px;box-shadow:0 4px 20px rgba(15,23,42,.06);text-align:center;}';
+    echo 'h1{font-size:1.35rem;margin:0 0 12px;color:#b91c1c;}p{font-size:.95rem;line-height:1.5;color:#475569;margin:0 0 24px;}';
+    echo 'a{display:inline-block;background:#0f172a;color:#fff;text-decoration:none;padding:10px 20px;border-radius:8px;font-size:.9rem;font-weight:500;}a:hover{background:#1e293b;}</style></head>';
+    echo '<body><div class="card"><h1>Subscription Plan Expired</h1><p>' . $escapedMessage . '</p><a href="' . $loginUrl . '">Return to Login</a></div></body></html>';
+    exit;
 }
 
 function seedDefaultSuperAdmin(mysqli $link): void {

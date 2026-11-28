@@ -1,6 +1,9 @@
 <?php
 require_once "php_scripts/auth.php";
+require_once __DIR__ . '/php_scripts/super_admin.php';
 require_once "php_scripts/hierarchy_engine.php";
+
+$accountPlanStatus = getAccountPlanStatus($link);
 
 $pageTitle = 'Dashboard';
 include 'php_scripts/header.php';
@@ -249,6 +252,34 @@ $maxHourlyCall = max(1, max($hourlyCalls));
                 <?= htmlspecialchars($greeting, ENT_QUOTES, 'UTF-8') ?>, <span class="dash-welcome-user"><?= htmlspecialchars($_SESSION['name'] ?? 'System Administrator', ENT_QUOTES, 'UTF-8') ?></span>
             </h2>
             <p class="dash-welcome-desc">Welcome to your operational telecalling hub. Today is <?= $todayDateFormatted ?>.</p>
+            <?php
+            $planNameSafe = htmlspecialchars($accountPlanStatus['plan_name'], ENT_QUOTES, 'UTF-8');
+            $daysRemaining = $accountPlanStatus['days_remaining'];
+            $expiresAt = $accountPlanStatus['expires_at'];
+            if ($accountPlanStatus['is_expired']) {
+                $planBadgeClass = 'bg-danger text-white';
+                $planStatusText = 'Expired';
+            } elseif ($daysRemaining === null) {
+                $planBadgeClass = 'bg-success text-white';
+                $planStatusText = 'Lifetime';
+            } elseif ($daysRemaining === 0) {
+                $planBadgeClass = 'bg-warning text-dark';
+                $planStatusText = 'Expires today';
+            } else {
+                $planBadgeClass = $daysRemaining <= 7 ? 'bg-warning text-dark' : 'bg-success text-white';
+                $expiryFormatted = $expiresAt !== null ? date('d M Y', strtotime($expiresAt)) : '';
+                $planStatusText = "{$daysRemaining} day(s) remaining" . ($expiryFormatted !== '' ? " (Expires {$expiryFormatted})" : '');
+            }
+            ?>
+            <div class="d-inline-flex flex-wrap align-items-center gap-2 mt-2">
+                <span class="badge rounded-pill <?= $planBadgeClass ?> px-3 py-2 fw-medium" style="font-size: 0.78rem;">
+                    <i class="bi bi-shield-check me-1"></i>
+                    <?= $planNameSafe ?> &bull; <?= htmlspecialchars($planStatusText, ENT_QUOTES, 'UTF-8') ?>
+                </span>
+                <?php if (isSuperAdmin()): ?>
+                <a href="<?= url('modules/settings/super_admin_panel.php') ?>" class="small text-decoration-none fw-medium">Manage Plan</a>
+                <?php endif; ?>
+            </div>
         </div>
         <div class="dash-quick-actions">
             <a href="<?= url('modules/leads/lead_pipeline.php') ?>" class="dash-action-btn">

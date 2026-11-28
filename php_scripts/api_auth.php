@@ -4,6 +4,7 @@
  * Validates Bearer tokens for API requests
  */
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/super_admin.php';
 foreach ($_GET as $queryKey => $queryValue) {
     if (is_array($queryValue)) apiError(400, 'Invalid query parameter: ' . $queryKey);
 }
@@ -79,6 +80,7 @@ function apiRequireAuth(): array {
     if ($tokenData['user_status'] !== 'Active') {
         apiError(403, 'User account is inactive');
     }
+    enforcePlanValidity($link, (string)$tokenData['user_role'], (int)$tokenData['user_id'], true);
     if (str_contains($_SERVER['REQUEST_URI'] ?? '', '/telecaller') && !(getApiSettings()['api_enabled'] ?? true)) {
         apiError(503, 'Mobile API is temporarily disabled');
     }

@@ -3,6 +3,7 @@ error_reporting(E_ALL);
 
 require_once __DIR__ . '/php_scripts/config.php';
 require_once __DIR__ . '/php_scripts/rate_limiter.php';
+require_once __DIR__ . '/php_scripts/super_admin.php';
 
 // Show errors on POST so login failures don't produce a blank 500
 ini_set('display_errors', APP_DEBUG ? '1' : '0');
@@ -61,29 +62,37 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                     if (mysqli_stmt_fetch($stmt)) {
                                         if ($status == 'Active') {
                                             if (password_verify($password, $hashed_password)) {
-                                                clearWebRateLimit($link, 'login', $username);
-                                                session_regenerate_id(true);
-                                                $_SESSION["loggedin"]     = true;
-                                                $_SESSION["id"]           = $id;
-                                                $_SESSION["name"]         = $name;
-                                                $_SESSION["mobile"]       = $mobile;
-                                                $_SESSION["company"]      = $company;
-                                                $_SESSION["company_code"] = $tenant['company_code'];
-                                                $_SESSION["company_name"] = $tenant['company_name'];
-                                                $_SESSION["company_db"]   = $tenant['db_name'];
-                                                $_SESSION["package"]      = $package;
-                                                $_SESSION["status"]       = $status;
-                                                $_SESSION["join_date"]    = $join_date;
-                                                $_SESSION["role"]         = $role;
-                                                $_SESSION["team_id"]      = $team;
-                                                $_SESSION["login_id"]     = $login_id;
-                                                $_SESSION["device_id"]    = $device_id;
-                                                $_SESSION['LAST_ACTIVITY'] = time();
+                                                if ($role !== 'Super Admin' && (int)$id !== 1) {
+                                                    $planStatus = getAccountPlanStatus($link);
+                                                    if (!empty($planStatus['is_expired'])) {
+                                                        $ErrorMessage = $planStatus['message'];
+                                                    }
+                                                }
+                                                if ($ErrorMessage === '') {
+                                                    clearWebRateLimit($link, 'login', $username);
+                                                    session_regenerate_id(true);
+                                                    $_SESSION["loggedin"]     = true;
+                                                    $_SESSION["id"]           = $id;
+                                                    $_SESSION["name"]         = $name;
+                                                    $_SESSION["mobile"]       = $mobile;
+                                                    $_SESSION["company"]      = $company;
+                                                    $_SESSION["company_code"] = $tenant['company_code'];
+                                                    $_SESSION["company_name"] = $tenant['company_name'];
+                                                    $_SESSION["company_db"]   = $tenant['db_name'];
+                                                    $_SESSION["package"]      = $package;
+                                                    $_SESSION["status"]       = $status;
+                                                    $_SESSION["join_date"]    = $join_date;
+                                                    $_SESSION["role"]         = $role;
+                                                    $_SESSION["team_id"]      = $team;
+                                                    $_SESSION["login_id"]     = $login_id;
+                                                    $_SESSION["device_id"]    = $device_id;
+                                                    $_SESSION['LAST_ACTIVITY'] = time();
 
-                                                setTenantCookie($tenant['company_code']);
+                                                    setTenantCookie($tenant['company_code']);
 
-                                                header("Location: dashboard");
-                                                exit;
+                                                    header("Location: dashboard");
+                                                    exit;
+                                                }
                                             } else {
                                                 recordFailedAttemptWeb($link, 'login', $username);
                                                 $ErrorMessage = "Error: The password you entered is not valid.";
