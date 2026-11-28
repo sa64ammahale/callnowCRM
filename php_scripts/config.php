@@ -152,6 +152,7 @@ date_default_timezone_set('Asia/Kolkata');
         define('TBL_CONTACT_LEAD_CONVERSIONS', 'contact_lead_conversions');
         define('TBL_REPORTING_TARGETS',  'reporting_targets');
         define('TBL_TELECALLER_ENGAGEMENT', 'telecaller_engagement');
+        define('TBL_BANKS',              'banks');
     }
 
     // ── Self-heal guard (defense against a stale/deployed config or

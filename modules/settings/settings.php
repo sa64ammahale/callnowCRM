@@ -1,7 +1,10 @@
 <?php
 require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/../../php_scripts/team_auth.php';
+require_once __DIR__ . '/../../php_scripts/banks_helper.php';
 requirePermission('manage_settings');
+
+ensureBanksSchema($link);
 
 $msg = '';
 $msg_type = '';
@@ -82,8 +85,87 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $msg_type = 'danger';
             }
         }
+
+        if ($action === 'add_bank') {
+            $tab = 'banks';
+            $bankName = trim((string)($_POST['bank_name'] ?? ''));
+            $sortOrder = (int)($_POST['sort_order'] ?? 0);
+            if ($bankName === '' || mb_strlen($bankName) > 120) {
+                $msg = 'Please enter a valid bank name (1-120 characters).';
+                $msg_type = 'danger';
+            } else {
+                $stmt = $link->prepare("INSERT INTO " . tn('TBL_BANKS') . " (name, is_active, sort_order, created_by) VALUES (?, 1, ?, ?)");
+                $uid = (int)USER_ID;
+                $stmt->bind_param('sii', $bankName, $sortOrder, $uid);
+                if ($stmt->execute()) {
+                    $msg = 'Bank "' . $bankName . '" added successfully.';
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'CREATE', 'Added bank: ' . $bankName);
+                } else {
+                    $msg = (mysqli_errno($link) === 1062) ? 'A bank with this name already exists.' : 'Failed to add bank.';
+                    $msg_type = (mysqli_errno($link) === 1062) ? 'warning' : 'danger';
+                }
+                $stmt->close();
+            }
+        }
+
+        if ($action === 'edit_bank') {
+            $tab = 'banks';
+            $bankId = (int)($_POST['bank_id'] ?? 0);
+            $bankName = trim((string)($_POST['bank_name'] ?? ''));
+            $sortOrder = (int)($_POST['sort_order'] ?? 0);
+            if ($bankId <= 0 || $bankName === '' || mb_strlen($bankName) > 120) {
+                $msg = 'Please provide a valid bank ID and name.';
+                $msg_type = 'danger';
+            } else {
+                $stmt = $link->prepare("UPDATE " . tn('TBL_BANKS') . " SET name = ?, sort_order = ? WHERE id = ?");
+                $stmt->bind_param('sii', $bankName, $sortOrder, $bankId);
+                if ($stmt->execute()) {
+                    $msg = 'Bank updated successfully.';
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'UPDATE', 'Updated bank #' . $bankId . ' to ' . $bankName);
+                } else {
+                    $msg = (mysqli_errno($link) === 1062) ? 'Another bank with this name already exists.' : 'Failed to update bank.';
+                    $msg_type = (mysqli_errno($link) === 1062) ? 'warning' : 'danger';
+                }
+                $stmt->close();
+            }
+        }
+
+        if ($action === 'toggle_bank') {
+            $tab = 'banks';
+            $bankId = (int)($_POST['bank_id'] ?? 0);
+            $newState = ((int)($_POST['new_state'] ?? 0) === 1) ? 1 : 0;
+            if ($bankId > 0) {
+                $stmt = $link->prepare("UPDATE " . tn('TBL_BANKS') . " SET is_active = ? WHERE id = ?");
+                $stmt->bind_param('ii', $newState, $bankId);
+                if ($stmt->execute()) {
+                    $msg = $newState ? 'Bank enabled.' : 'Bank disabled.';
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'UPDATE', ($newState ? 'Enabled' : 'Disabled') . ' bank #' . $bankId);
+                }
+                $stmt->close();
+            }
+        }
+
+        if ($action === 'delete_bank') {
+            $tab = 'banks';
+            $bankId = (int)($_POST['bank_id'] ?? 0);
+            if ($bankId > 0) {
+                $stmt = $link->prepare("DELETE FROM " . tn('TBL_BANKS') . " WHERE id = ?");
+                $stmt->bind_param('i', $bankId);
+                if ($stmt->execute()) {
+                    $msg = 'Bank removed.';
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'DELETE', 'Deleted bank #' . $bankId);
+                }
+                $stmt->close();
+            }
+        }
     }
 }
+
+$banksList = ($tab === 'banks') ? getAllBanks($link) : [];
 
 // ─── Fetch settings ───
 $settings = [];
@@ -152,6 +234,11 @@ if ($rc) while ($r = mysqli_fetch_assoc($rc)) $role_counts[$r['ROLE']] = $r['cnt
         <li class="nav-item">
             <a class="nav-link <?= $tab==='users'?'active fw-semibold text-primary':'' ?>" href="<?= url('modules/settings/settings.php') ?>?tab=users">
                 <i class="bi bi-people me-1"></i> User Statistics
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <?= $tab==='banks'?'active fw-semibold text-primary':'' ?>" href="<?= url('modules/settings/settings.php') ?>?tab=banks">
+                <i class="bi bi-bank me-1"></i> Bank Names
             </a>
         </li>
         <li class="nav-item">
@@ -325,6 +412,107 @@ if ($rc) while ($r = mysqli_fetch_assoc($rc)) $role_counts[$r['ROLE']] = $r['cnt
                 <a href="<?= url('modules/users/users_view.php') ?>" class="btn btn-outline-primary btn-sm">
                     Open Directory <i class="bi bi-arrow-right ms-1"></i>
                 </a>
+            </div>
+        </div>
+    </div>
+
+    <?php elseif ($tab === 'banks'): ?>
+    <div class="row g-3">
+        <div class="col-lg-4">
+            <div class="crm-card">
+                <div class="card-header bg-white py-2 px-3 border-bottom">
+                    <span class="fw-semibold text-dark"><i class="bi bi-plus-circle text-primary me-1"></i> Add Bank Name</span>
+                </div>
+                <div class="card-body p-3">
+                    <form method="POST">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
+                        <input type="hidden" name="settings_action" value="add_bank">
+                        <div class="mb-3">
+                            <label class="form-label small text-muted mb-1">Bank Name <span class="text-danger">*</span></label>
+                            <input type="text" name="bank_name" class="form-control form-control-sm" placeholder="e.g. Bajaj Finserv" maxlength="120" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small text-muted mb-1">Sort Order</label>
+                            <input type="number" name="sort_order" class="form-control form-control-sm" value="0" min="0" max="9999">
+                            <div class="text-muted small mt-1">Lower numbers appear first in dropdowns</div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm w-100">
+                            <i class="bi bi-plus-lg me-1"></i> Add Bank
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="crm-card">
+                <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold text-dark"><i class="bi bi-bank text-primary me-1"></i> Configured Banks</span>
+                    <span class="badge bg-secondary-subtle text-secondary border"><?= count($banksList) ?> Total</span>
+                </div>
+                <div class="card-body p-0">
+                    <?php if (!empty($banksList)): ?>
+                        <div class="table-responsive">
+                            <table class="table crm-table align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Bank Name</th>
+                                        <th style="width: 90px;" class="text-center">Order</th>
+                                        <th style="width: 100px;" class="text-center">Status</th>
+                                        <th style="width: 190px;" class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($banksList as $b): ?>
+                                        <tr>
+                                            <td>
+                                                <form method="POST" class="d-flex align-items-center gap-2" id="editBankForm<?= (int)$b['id'] ?>">
+                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
+                                                    <input type="hidden" name="settings_action" value="edit_bank">
+                                                    <input type="hidden" name="bank_id" value="<?= (int)$b['id'] ?>">
+                                                    <input type="text" name="bank_name" class="form-control form-control-sm" value="<?= htmlspecialchars($b['name']) ?>" maxlength="120" required>
+                                            </td>
+                                            <td class="text-center">
+                                                    <input type="number" name="sort_order" class="form-control form-control-sm text-center" value="<?= (int)$b['sort_order'] ?>" min="0" max="9999">
+                                                </form>
+                                            </td>
+                                            <td class="text-center">
+                                                <?php if ((int)$b['is_active'] === 1): ?>
+                                                    <span class="badge bg-success-subtle text-success border">Active</span>
+                                                <?php else: ?>
+                                                    <span class="badge bg-secondary-subtle text-secondary border">Inactive</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="text-end text-nowrap">
+                                                <button type="submit" form="editBankForm<?= (int)$b['id'] ?>" class="btn btn-sm btn-outline-primary px-2 py-1" title="Save changes">
+                                                    <i class="bi bi-check-lg"></i>
+                                                </button>
+                                                <form method="POST" class="d-inline">
+                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
+                                                    <input type="hidden" name="settings_action" value="toggle_bank">
+                                                    <input type="hidden" name="bank_id" value="<?= (int)$b['id'] ?>">
+                                                    <input type="hidden" name="new_state" value="<?= (int)$b['is_active'] === 1 ? 0 : 1 ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-secondary px-2 py-1" title="<?= (int)$b['is_active'] === 1 ? 'Disable' : 'Enable' ?>">
+                                                        <i class="bi <?= (int)$b['is_active'] === 1 ? 'bi-pause-circle' : 'bi-play-circle' ?>"></i>
+                                                    </button>
+                                                </form>
+                                                <form method="POST" class="d-inline" onsubmit="return confirm('Delete bank «<?= htmlspecialchars($b['name'], ENT_QUOTES) ?>»? Existing leads will keep their saved text.');">
+                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
+                                                    <input type="hidden" name="settings_action" value="delete_bank">
+                                                    <input type="hidden" name="bank_id" value="<?= (int)$b['id'] ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1" title="Delete bank">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php else: ?>
+                        <div class="text-center text-muted py-4">No banks configured yet.</div>
+                    <?php endif; ?>
+                </div>
             </div>
         </div>
     </div>

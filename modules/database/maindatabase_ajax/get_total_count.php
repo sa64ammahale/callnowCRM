@@ -11,7 +11,8 @@ try {
         exit;
     }
     
-    $result = mysqli_query($link, "SELECT COUNT(*) AS c FROM " . tn('TBL_MAIN'));
+    $contactScope = getHierarchyContactFilterSQL($link, (int)USER_ID, USER_ROLE, 'm', defined('USER_TEAM_ID') ? (int)USER_TEAM_ID : null);
+    $result = mysqli_query($link, "SELECT COUNT(*) AS c FROM " . tn('TBL_MAIN') . " m WHERE $contactScope");
     if (!$result) {
         echo json_encode(['error' => 'Query failed: ' . mysqli_error($link), 'count' => 0]);
         exit;

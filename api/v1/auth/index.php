@@ -1,6 +1,7 @@
 <?php
 define('API_SKIP_AUTO_AUTH', true);
 require_once __DIR__ . '/../../../php_scripts/api_auth.php';
+require_once __DIR__ . '/../../../php_scripts/banks_helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -158,6 +159,7 @@ if ($endpoint === '/login') {
         'profile' => $fullProfile,
         'database_access' => $dbAccess,
         'assigned_teams' => $teamIds,
+        'banks' => getActiveBankNames($link),
     ]));
     
 // -------------------------------------------------------------
@@ -201,6 +203,7 @@ if ($endpoint === '/login') {
         'profile' => $fullProfile,
         'database_access' => $dbAccess,
         'assigned_teams' => $teamIds,
+        'banks' => getActiveBankNames($link),
     ]));
     
 // -------------------------------------------------------------

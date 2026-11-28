@@ -17,6 +17,7 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../php_scripts/api_auth.php';
 require_once __DIR__ . '/../../../php_scripts/engagement_engine.php';
 require_once __DIR__ . '/../../../php_scripts/lead_distribution_engine.php';
+require_once __DIR__ . '/../../../php_scripts/banks_helper.php';
 
 // Ensure call_logs schema has required columns
 try {
@@ -316,6 +317,14 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         'monthly_disbursement_target' => $monthlyDisbLimit,
         'calling_limit_progress_pct' => $dailyCallingLimit > 0 ? round(($todayConnected / $dailyCallingLimit) * 100, 1) : 0,
         'engagement' => $engSummary,
+        'banks' => getActiveBankNames($link),
+    ]);
+
+} elseif ($relativePath === '/banks' || $relativePath === '/banks/') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'GET') apiError(405, 'Method not allowed');
+    apiSuccess([
+        'banks' => getActiveBankNames($link),
+        'items' => getActiveBankItems($link),
     ]);
 
 // -----------------------------------------------------------------------------

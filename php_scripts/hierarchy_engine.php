@@ -492,6 +492,7 @@ function getHierarchyUserFilterSQL(mysqli $link, int $actorId, string $actorRole
  */
 function getHierarchyContactFilterSQL(mysqli $link, int $actorId, string $actorRole, string $alias = 'm', ?int $userTeamId = null): string {
     $col = "{$alias}.MAINDATABASE_CALL_DIALED_USER";
+    $addedBy = "{$alias}.ADDED_BY";
     $normRole = getNormalizedRole($actorRole);
 
     if ($normRole === 'Super Admin' || $actorId === 1) {
@@ -499,15 +500,20 @@ function getHierarchyContactFilterSQL(mysqli $link, int $actorId, string $actorR
     }
 
     if ($normRole === 'Officer') {
-        return "$col = " . (int)$actorId;
+        return "($col = " . (int)$actorId . " OR (($col IS NULL OR $col = 0) AND $addedBy = " . (int)$actorId . "))";
     }
 
     $accessible = getAuthorizedUserIds($link, $actorId, $actorRole, $userTeamId);
     if (empty($accessible)) {
-        return "$col = " . (int)$actorId;
+        $accessible = [$actorId];
+    }
+    $idList = implode(',', array_map('intval', $accessible));
+
+    if (in_array($normRole, ['Admin', 'Manager'], true)) {
+        return "($col IN ($idList) OR (($col IS NULL OR $col = 0) AND ($addedBy IN ($idList) OR $addedBy IS NULL OR $addedBy = 0)))";
     }
 
-    return "$col IN (" . implode(',', array_map('intval', $accessible)) . ")";
+    return "($col IN ($idList) OR (($col IS NULL OR $col = 0) AND $addedBy IN ($idList)))";
 }
 
 /**

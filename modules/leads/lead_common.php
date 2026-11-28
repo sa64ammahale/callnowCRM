@@ -257,36 +257,12 @@ function loanTypeOptions(): array
 
 function indianBankOptions(): array
 {
-    return [
-        'State Bank of India',
-        'HDFC Bank',
-        'ICICI Bank',
-        'Axis Bank',
-        'Kotak Mahindra Bank',
-        'Punjab National Bank',
-        'Bank of Baroda',
-        'Canara Bank',
-        'Union Bank of India',
-        'Indian Bank',
-        'Bank of India',
-        'IndusInd Bank',
-        'IDFC FIRST Bank',
-        'Yes Bank',
-        'AU Small Finance Bank',
-        'Federal Bank',
-        'South Indian Bank',
-        'RBL Bank',
-        'Bandhan Bank',
-        'IDBI Bank',
-        'UCO Bank',
-        'Central Bank of India',
-        'Punjab and Sind Bank',
-        'Bank of Maharashtra',
-        'Karnataka Bank',
-        'Karur Vysya Bank',
-        'City Union Bank',
-        'Tamilnad Mercantile Bank'
-    ];
+    require_once __DIR__ . '/../../php_scripts/banks_helper.php';
+    global $link;
+    if (isset($link) && $link instanceof mysqli) {
+        return getActiveBankNames($link);
+    }
+    return defaultIndianBankNames();
 }
 
 function leadStatusBadgeClass(string $status): string
