@@ -144,7 +144,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
         elseif (!filter_var($login_id, FILTER_VALIDATE_EMAIL)) $Message = "Invalid login email";
         elseif ($email_addr !== null && !filter_var($email_addr, FILTER_VALIDATE_EMAIL)) $Message = "Invalid alternate email";
         elseif (!$isEdit && strlen($password) < 6) $Message = "Password must be at least 6 characters";
-        elseif (empty($role) || ($isTeamRequired && empty($team_id)) || empty($package)) $Message = "All required fields must be filled";
+        elseif (empty($role)) $Message = "Please select a system role";
+        elseif ($isTeamRequired && empty($team_id)) $Message = "Please select an operational team";
         elseif (!in_array($role, $allowedRoles, true)) $Message = 'Invalid or unauthorized role';
         elseif (!empty($team_id) && !in_array((int)$team_id, $allowedTeams, true)) $Message = 'Invalid or unauthorized team';
         elseif (!in_array($status, ['Active', 'Inactive', 'Suspended'], true)) $Message = 'Invalid account status';
@@ -520,8 +521,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                     </div>
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">Package Tier <span class="text-danger">*</span></label>
-                            <input type="text" name="package" class="form-control form-control-sm" placeholder="e.g. Standard, Premium, Enterprise" value="<?= htmlspecialchars($editUser['PACKAGE'] ?? '') ?>" required>
+                            <label class="form-label small text-muted mb-1">Package Tier <span class="text-muted">(Optional)</span></label>
+                            <input type="text" name="package" class="form-control form-control-sm" placeholder="e.g. Standard, Premium, Enterprise" value="<?= htmlspecialchars($editUser['PACKAGE'] ?? ($isEdit ? '' : 'Standard')) ?>">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small text-muted mb-1">Account Status</label>
