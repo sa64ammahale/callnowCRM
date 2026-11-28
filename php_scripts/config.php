@@ -63,23 +63,28 @@ date_default_timezone_set('Asia/Kolkata');
         $link = getTenantConnection();
     }
 
-    $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+        || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+        || (isset($_SERVER['HTTP_X_FORWARDED_SSL']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_SSL']) === 'on')
+        || (isset($_SERVER['REQUEST_SCHEME']) && strtolower((string)$_SERVER['REQUEST_SCHEME']) === 'https')
+        || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
+        || (!empty($_SERVER['HTTP_CF_VISITOR']) && strpos((string)$_SERVER['HTTP_CF_VISITOR'], '"https"') !== false);
+    $protocol = $isHttps ? 'https' : 'http';
     $rawHost = $_SERVER['HTTP_HOST'] ?? 'localhost';
     $host = preg_replace('/[^a-zA-Z0-9\.\-:]/', '', $rawHost);
     if ($host === '') $host = 'localhost';
 
-    // App install path relative to the document root.
-    // Derive it from THIS file's physical location (php_scripts/config.php lives
-    // in <approot>/php_scripts) so it is identical for every request — including
-    // pages served from subfolders like /modules/database. This keeps asset URLs
-    // anchored to the app root instead of the current script's directory.
-    $appRootReal = str_replace('\\', '/', dirname(dirname(__FILE__)));
-    $docRoot = rtrim(str_replace('\\', '/', $_SERVER['DOCUMENT_ROOT'] ?? ''), '/');
+    $appRootPath = str_replace('\\', '/', dirname(__DIR__));
+    $appRootReal = str_replace('\\', '/', realpath($appRootPath) ?: $appRootPath);
+    $rawDocRoot = $_SERVER['DOCUMENT_ROOT'] ?? '';
+    $docRootNorm = rtrim(str_replace('\\', '/', $rawDocRoot), '/');
+    $docRootReal = $rawDocRoot !== '' ? rtrim(str_replace('\\', '/', realpath($rawDocRoot) ?: $rawDocRoot), '/') : '';
     $appPath = '';
-    if ($docRoot !== '' && strpos($appRootReal, $docRoot) === 0) {
-        $appPath = rtrim(substr($appRootReal, strlen($docRoot)), '/');
+    if ($docRootReal !== '' && strpos($appRootReal, $docRootReal) === 0) {
+        $appPath = rtrim(substr($appRootReal, strlen($docRootReal)), '/');
+    } elseif ($docRootNorm !== '' && strpos($appRootPath, $docRootNorm) === 0) {
+        $appPath = rtrim(substr($appRootPath, strlen($docRootNorm)), '/');
     } else {
-        // Fallback: use the requested script's directory
         $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '/');
         $appPath = rtrim(dirname($scriptName), '/\\');
     }
@@ -87,7 +92,7 @@ date_default_timezone_set('Asia/Kolkata');
         $appPath = '/' . $appPath;
     }
 
-    $envAppBase = getenv('APP_URL') ?: getenv('APP_BASE');
+    $envAppBase = getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? (getenv('APP_BASE') ?: ($_ENV['APP_BASE'] ?? '')));
     if ($envAppBase) {
         define('APP_BASE', rtrim($envAppBase, '/'));
     } else {

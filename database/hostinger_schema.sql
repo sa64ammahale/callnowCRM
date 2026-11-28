@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `PASSWORD` varchar(255) NOT NULL,
   `LOGIN_ID` varchar(100) NOT NULL,
   `DEVICE_ID` varchar(255) DEFAULT NULL,
+  `session_epoch` int(11) NOT NULL DEFAULT 1,
   `LAST_LOGIN` datetime DEFAULT NULL,
   `CREATED_AT` datetime DEFAULT current_timestamp(),
   `UPDATED_AT` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
@@ -233,6 +234,7 @@ CREATE TABLE IF NOT EXISTS `main_database` (
   `archived_at` datetime DEFAULT NULL,
   `archived_by` int(11) DEFAULT NULL,
   `archive_reason` varchar(255) DEFAULT NULL,
+  `CLEAN_MOBILE` varchar(10) GENERATED ALWAYS AS (RIGHT(REGEXP_REPLACE(`MAINDATABASE_MOBILE`, '[^0-9]', ''), 10)) VIRTUAL,
   PRIMARY KEY (`ID`),
   UNIQUE KEY `idx_mobile` (`MAINDATABASE_MOBILE`),
   KEY `idx_status` (`MAINDATABASE_CALL_DIALED_STATUS`),
@@ -241,6 +243,11 @@ CREATE TABLE IF NOT EXISTS `main_database` (
   KEY `idx_called_at` (`MAINDATABASE_CALL_DIAL_TIME`),
   KEY `idx_upload_dt` (`MAINDATABASE_UPLOAD_DATETIME`),
   KEY `idx_main_concurrency_batch` (`MAINDATABASE_CALL_DIALED_STATUS`, `BATCH_ASSIGNED_AT`, `LAST_DIALED_DATE_TIME`, `ID`),
+  KEY `idx_main_clean_mobile` (`CLEAN_MOBILE`),
+  KEY `idx_main_p0_alloc_v2` (`LAST_DIALED_DATE_TIME`, `MAINDATABASE_CALL_DIALED_STATUS`, `BATCH_ASSIGNED_AT`, `ID`),
+  KEY `idx_main_p2_alloc_v2` (`MAINDATABASE_CALL_DIALED_STATUS`, `LAST_CONNECTED_PERIOD`, `LAST_DIALED_DATE_TIME`, `BATCH_ASSIGNED_AT`, `CALL_COUNT`),
+  KEY `idx_main_waterfall_p0` (`MAINDATABASE_CALL_DIALED_STATUS`, `CALL_COUNT`, `MAINDATABASE_UPLOAD_DATETIME`),
+  KEY `idx_main_waterfall_p2` (`CALL_COUNT`, `LAST_DIALED_DATE_TIME`, `MAINDATABASE_CALL_DIALED_STATUS`),
   FULLTEXT KEY `idx_search` (`MAINDATABASE_NAME`,`MAINDATABASE_MOBILE`,`MAINDATABASE_COMPANY`,`MAINDATABASE_OTHER_INFO`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -300,6 +307,8 @@ CREATE TABLE IF NOT EXISTS `temporary_database` (
   `LAST_CONNECTED_PERIOD` datetime DEFAULT NULL,
   `TEMP_UPLOAD_DATETIME` datetime DEFAULT current_timestamp(),
   `TEMP_LAST_CALLED_AT` datetime DEFAULT NULL,
+  `CALL_COUNT` int(11) NOT NULL DEFAULT 0,
+  `CLEAN_MOBILE` varchar(10) GENERATED ALWAYS AS (RIGHT(REGEXP_REPLACE(`CUST_MOBILE`, '[^0-9]', ''), 10)) VIRTUAL,
   PRIMARY KEY (`ID`),
   UNIQUE KEY `idx_cust_mobile` (`CUST_MOBILE`),
   KEY `idx_dial_status` (`CALL_DIALED_STATUS`),
@@ -308,6 +317,10 @@ CREATE TABLE IF NOT EXISTS `temporary_database` (
   KEY `idx_temp_status` (`CALL_DIALED_STATUS`),
   KEY `idx_temp_upload_dt` (`TEMP_UPLOAD_DATETIME`),
   KEY `idx_temp_concurrency_batch` (`CALL_DIALED_STATUS`, `BATCH_ASSIGNED_AT`, `LAST_DIALED_DATE_TIME`, `ID`),
+  KEY `idx_temp_clean_mobile` (`CLEAN_MOBILE`),
+  KEY `idx_temp_p0_alloc_v2` (`LAST_DIALED_DATE_TIME`, `CALL_DIALED_STATUS`, `BATCH_ASSIGNED_AT`, `ID`),
+  KEY `idx_temp_waterfall_p0` (`CALL_DIALED_STATUS`, `CALL_COUNT`, `TEMP_UPLOAD_DATETIME`),
+  KEY `idx_temp_waterfall_p2` (`CALL_COUNT`, `LAST_DIALED_DATE_TIME`, `CALL_DIALED_STATUS`),
   FULLTEXT KEY `idx_search` (`CUST_NAME`,`CUST_MOBILE`,`CUST_COMPANY`,`CUST_OTHER_INFO`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -424,7 +437,8 @@ CREATE TABLE IF NOT EXISTS `lead_followups` (
   KEY `idx_followup_contact` (`client_contact_id`),
   KEY `idx_followup_source_call` (`source_call_id`),
   KEY `idx_followup_at` (`followup_at`),
-  KEY `idx_status` (`status`)
+  KEY `idx_status` (`status`),
+  KEY `idx_followups_user_status_due` (`user_id`, `status`, `followup_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ============================================================
@@ -800,6 +814,120 @@ CREATE TABLE IF NOT EXISTS `telecaller_engagement` (
   KEY `idx_user_date` (`user_id`, `event_date`),
   KEY `idx_user_type_date` (`user_id`, `record_type`, `event_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 32. CALL_BUCKETS
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `call_buckets` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `bucket_uuid` varchar(64) NOT NULL,
+  `company_code` varchar(50) NOT NULL DEFAULT 'default',
+  `telecaller_id` int(11) NOT NULL,
+  `state` enum('active','closed','expired') NOT NULL DEFAULT 'active',
+  `assigned_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `expires_at` datetime NOT NULL,
+  `closed_at` datetime DEFAULT NULL,
+  `total_leads` int(11) NOT NULL DEFAULT 15,
+  `completed_calls` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_bucket_uuid` (`bucket_uuid`),
+  KEY `idx_telecaller_state` (`telecaller_id`, `state`, `expires_at`),
+  KEY `idx_expires` (`expires_at`, `state`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ============================================================
+-- 33. CALL_BUCKET_LEADS
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `call_bucket_leads` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `bucket_id` int(11) NOT NULL,
+  `bucket_uuid` varchar(64) NOT NULL,
+  `source` enum('TEMP','MAIN') NOT NULL DEFAULT 'TEMP',
+  `lead_id` int(11) NOT NULL,
+  `status` enum('pending','completed') NOT NULL DEFAULT 'pending',
+  `call_log_id` int(11) DEFAULT NULL,
+  `completed_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_bucket` (`bucket_id`),
+  KEY `idx_bucket_uuid` (`bucket_uuid`),
+  KEY `idx_bucket_lead` (`bucket_uuid`, `source`, `lead_id`),
+  KEY `idx_lead_source` (`source`, `lead_id`, `status`),
+  KEY `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ============================================================
+-- 34. LEAD_BATCHES (LEAD DISTRIBUTION ENGINE)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `lead_batches` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `batch_uuid` varchar(64) NOT NULL,
+  `claim_request_id` varchar(64) NOT NULL,
+  `company_code` varchar(50) NOT NULL DEFAULT 'default',
+  `telecaller_id` int(11) NOT NULL,
+  `device_id` varchar(100) NOT NULL,
+  `session_epoch` int(11) NOT NULL DEFAULT 1,
+  `allocated_count` int(11) NOT NULL DEFAULT 0,
+  `lease_duration_seconds` int(11) NOT NULL DEFAULT 1200,
+  `expires_at` datetime NOT NULL,
+  `status` enum('ACTIVE','EXPIRED','RELEASED','COMPLETED') NOT NULL DEFAULT 'ACTIVE',
+  `request_params_json` text DEFAULT NULL,
+  `request_hash` char(64) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_batch_uuid` (`batch_uuid`),
+  UNIQUE KEY `uniq_claim_request` (`company_code`, `telecaller_id`, `claim_request_id`),
+  KEY `idx_batch_caller_status` (`telecaller_id`, `status`, `expires_at`),
+  KEY `idx_batch_expiry` (`expires_at`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ============================================================
+-- 35. LEAD_RESERVATIONS (LEAD DISTRIBUTION ENGINE)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `lead_reservations` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `batch_id` int(11) NOT NULL,
+  `batch_uuid` varchar(64) NOT NULL,
+  `reservation_token` varchar(64) NOT NULL,
+  `call_lock_token` varchar(64) DEFAULT NULL,
+  `company_code` varchar(50) NOT NULL DEFAULT 'default',
+  `telecaller_id` int(11) NOT NULL,
+  `device_id` varchar(100) NOT NULL,
+  `session_epoch` int(11) NOT NULL DEFAULT 1,
+  `source` enum('TEMP','MAIN') NOT NULL,
+  `lead_id` int(11) NOT NULL,
+  `phone_number_10` varchar(15) NOT NULL,
+  `priority_tier` enum('P0','P1','P2','P3') NOT NULL,
+  `followup_id` int(11) DEFAULT NULL,
+  `state` enum('RESERVED','DIALING','COMPLETED','EXPIRED','RELEASED') NOT NULL DEFAULT 'RESERVED',
+  `reserved_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `dialing_started_at` datetime DEFAULT NULL,
+  `last_heartbeat_at` datetime DEFAULT NULL,
+  `expires_at` datetime NOT NULL,
+  `completed_at` datetime DEFAULT NULL,
+  `call_log_id` int(11) DEFAULT NULL,
+  `client_call_id` varchar(128) DEFAULT NULL,
+  `reconciliation_needed` tinyint(1) NOT NULL DEFAULT 0,
+  `active_phone_key` varchar(30) GENERATED ALWAYS AS (
+    CASE WHEN `state` IN ('RESERVED', 'DIALING') THEN `phone_number_10` ELSE NULL END
+  ) VIRTUAL,
+  `active_lead_key` varchar(32) GENERATED ALWAYS AS (
+    CASE WHEN `state` IN ('RESERVED', 'DIALING') THEN CONCAT(`source`, ':', `lead_id`) ELSE NULL END
+  ) VIRTUAL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_reservation_token` (`reservation_token`),
+  UNIQUE KEY `uniq_call_lock_token` (`call_lock_token`),
+  UNIQUE KEY `uniq_active_phone` (`active_phone_key`),
+  UNIQUE KEY `uniq_active_lead` (`active_lead_key`),
+  KEY `idx_res_batch` (`batch_id`),
+  KEY `idx_res_caller_state_exp` (`telecaller_id`, `state`, `expires_at`),
+  KEY `idx_res_lead_source` (`source`, `lead_id`, `state`),
+  KEY `idx_res_phone` (`phone_number_10`),
+  KEY `idx_res_dialing_reconciliation` (`state`, `dialing_started_at`, `reconciliation_needed`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ============================================================
 -- Done
