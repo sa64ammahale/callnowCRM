@@ -1,9 +1,46 @@
 <?php
+$isAjaxUploadRequest = isset($_POST['ajax_upload']) || isset($_POST['process_upload_batch']) || isset($_GET['upload_progress']);
+if ($isAjaxUploadRequest) {
+    ob_start();
+}
 require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/../../php_scripts/team_auth.php';
 require_once __DIR__ . '/../../php_scripts/super_admin.php';
 
+if ($isAjaxUploadRequest && function_exists('api_init')) {
+    api_init();
+}
+
 requirePermission('upload_data');
+
+if (!function_exists('uploadSendJson')) {
+    function uploadSendJson(array $payload, int $code = 200): void {
+        while (ob_get_level()) { ob_end_clean(); }
+        http_response_code($code);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        exit;
+    }
+}
+
+if (!function_exists('uploadNormalizeUtf8')) {
+    function uploadNormalizeUtf8(string $val, int $maxLen = 0): string {
+        $val = preg_replace('/^\xEF\xBB\xBF/', '', $val);
+        if ($val !== '' && function_exists('mb_check_encoding') && !mb_check_encoding($val, 'UTF-8')) {
+            $converted = @mb_convert_encoding($val, 'UTF-8', 'Windows-1252');
+            if ($converted !== false) $val = $converted;
+        }
+        $val = trim($val);
+        if ($maxLen > 0 && function_exists('mb_strlen') && mb_strlen($val, 'UTF-8') > $maxLen) {
+            $val = mb_substr($val, 0, $maxLen, 'UTF-8');
+        }
+        return $val;
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST) && empty($_FILES) && isset($_SERVER['CONTENT_LENGTH']) && (int)$_SERVER['CONTENT_LENGTH'] > 0) {
+    uploadSendJson(['success' => false, 'error' => 'Uploaded file exceeds server post_max_size limit.'], 413);
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['file']) && empty($_POST['import'])) {
     $_POST['import'] = '1';
@@ -96,19 +133,37 @@ if (isset($_POST['archive_action']) && isset($_POST['archive_months'])) {
 }
 
 /* --- UPLOAD / IMPORT ACTION --- */
-if (isset($_POST['import']) && isset($_FILES['file']) && isset($_FILES['file']['error']) && $_FILES['file']['error'] === UPLOAD_ERR_OK) {
+if (isset($_POST['import']) || isset($_POST['ajax_upload'])) {
+    $isAjax = !empty($_POST['ajax_upload']);
 
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
-        $summary = "Error: Invalid session token.";
+        $summary = "Error: Invalid session token. Please refresh the page and try again.";
         $summaryType = "danger";
+        if ($isAjax) {
+            uploadSendJson(['success' => false, 'error' => $summary], 403);
+        }
+    } elseif (empty($_FILES['file']) || !isset($_FILES['file']['error']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
+        $errCode = $_FILES['file']['error'] ?? UPLOAD_ERR_NO_FILE;
+        $uploadErrors = [
+            UPLOAD_ERR_INI_SIZE   => 'File exceeds server upload_max_filesize limit.',
+            UPLOAD_ERR_FORM_SIZE  => 'File exceeds form MAX_FILE_SIZE limit.',
+            UPLOAD_ERR_PARTIAL    => 'File was only partially uploaded. Please try again.',
+            UPLOAD_ERR_NO_FILE    => 'No file was uploaded. Please select a CSV file.',
+            UPLOAD_ERR_NO_TMP_DIR => 'Server error: missing temporary upload folder.',
+            UPLOAD_ERR_CANT_WRITE => 'Server error: failed to write uploaded file to disk.',
+            UPLOAD_ERR_EXTENSION  => 'Upload blocked by a server PHP extension.',
+        ];
+        $summary = $uploadErrors[$errCode] ?? ('File upload failed (error code ' . (int)$errCode . ').');
+        $summaryType = "danger";
+        if ($isAjax) {
+            uploadSendJson(['success' => false, 'error' => $summary], 400);
+        }
     } else {
 
-    // Server-side T&C check
     if (empty($_POST['terms_agreed'])) {
         $summary = "You must agree to the Terms & Conditions before uploading.";
         $summaryType = "danger";
-        echo json_encode(['success' => false, 'error' => $summary]);
-        exit;
+        uploadSendJson(['success' => false, 'error' => $summary]);
     }
 
     $target = $_POST['target_database'] ?? 'temporary';
@@ -121,20 +176,17 @@ if (isset($_POST['import']) && isset($_FILES['file']) && isset($_FILES['file']['
     if ($file['size'] > 10 * 1024 * 1024 || $ext !== 'csv') {
         $summary = "Invalid file: only CSV ≤ 10MB allowed.";
         $summaryType = "danger";
-        echo json_encode(['success' => false, 'error' => $summary]);
-        exit;
+        uploadSendJson(['success' => false, 'error' => $summary]);
     }
 
     $safe = time() . '_' . preg_replace('/[^a-zA-Z0-9._-]/', '', $file['name']);
     $path = __DIR__ . '/uploads/' . $safe;
     if (!move_uploaded_file($file['tmp_name'], $path)) {
-        echo json_encode(['success' => false, 'error' => 'Failed to save upload - check permissions.']);
-        exit;
+        uploadSendJson(['success' => false, 'error' => 'Failed to save upload - check permissions.']);
     }
 
     if (($handle = fopen($path, 'r')) === false) {
-        echo json_encode(['success' => false, 'error' => 'Cannot open CSV file for reading.']);
-        exit;
+        uploadSendJson(['success' => false, 'error' => 'Cannot open CSV file for reading.']);
     }
 
     $first = null;
@@ -143,9 +195,9 @@ if (isset($_POST['import']) && isset($_FILES['file']) && isset($_FILES['file']['
         if ($first === false) {
             fclose($handle);
             @unlink($path);
-            echo json_encode(['success' => false, 'error' => 'CSV seems empty or unreadable.']);
-            exit;
+            uploadSendJson(['success' => false, 'error' => 'CSV seems empty or unreadable.']);
         }
+        $first = array_map(function($h) { return uploadNormalizeUtf8((string)$h); }, $first);
         $detected_headers = array_map('canonicalHeader', $first);
     } else {
         rewind($handle);
@@ -173,25 +225,25 @@ if (isset($_POST['import']) && isset($_FILES['file']) && isset($_FILES['file']['
         if ($header_index_map['mobile'] === null) {
             fclose($handle);
             @unlink($path);
-            echo json_encode(['success' => false, 'error' => "CSV header missing required 'Mobile' column. Detected: " . implode(', ', $detected_headers)]);
-            exit;
+            uploadSendJson(['success' => false, 'error' => "CSV header missing required 'Mobile' column. Detected: " . implode(', ', $detected_headers)]);
         }
     } else {
         $header_index_map = ['name'=>0,'mobile'=>1,'company'=>2,'package'=>3,'other info'=>4];
     }
 
+    $dataStartOffset = ftell($handle);
     $estimatedRows = 0;
+    while (($cntRow = fgetcsv($handle, 20000, ",")) !== false) {
+        if ($cntRow === [null] || implode('', array_map('trim', $cntRow)) === '') continue;
+        $estimatedRows++;
+    }
+    fclose($handle);
+
     if (!$dryrun) {
-        rewind($handle);
-        while (fgetcsv($handle, 20000, ",") !== false) $estimatedRows++;
-        rewind($handle);
-        if ($has_header && $estimatedRows > 0) $estimatedRows--;
         $storageCheck = checkStorageLimit($link, max(1, $estimatedRows), USER_ID);
         if ($storageCheck) {
-            fclose($handle);
             @unlink($path);
-            echo json_encode(['success' => false, 'error' => $storageCheck]);
-            exit;
+            uploadSendJson(['success' => false, 'error' => $storageCheck]);
         }
     }
 
@@ -203,6 +255,7 @@ if (isset($_POST['import']) && isset($_FILES['file']) && isset($_FILES['file']['
         'status' => 'uploaded',
         'percent' => 0,
         'processed' => 0,
+        'offset' => $dataStartOffset,
         'total' => $estimatedRows,
         'message' => 'File uploaded. Starting import...',
         'path' => $path,
@@ -220,28 +273,28 @@ if (isset($_POST['import']) && isset($_FILES['file']) && isset($_FILES['file']['
         ],
         'logs' => []
     ];
-    file_put_contents($progress_file, json_encode($task_meta));
-    echo json_encode(['success' => true, 'task_id' => $task_id, 'total' => $estimatedRows]);
-    exit;
+    file_put_contents($progress_file, json_encode($task_meta, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    uploadSendJson(['success' => true, 'task_id' => $task_id, 'total' => $estimatedRows]);
 }
 }
 
 if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
-        api_error('Invalid session token', 403);
+        uploadSendJson(['success' => false, 'error' => 'Invalid session token'], 403);
     }
+    @set_time_limit(120);
     $task_id = $_POST['task_id'];
     $progress_file = sys_get_temp_dir() . '/callnow_upload_' . md5($task_id) . '.json';
     if (!file_exists($progress_file)) {
-        echo json_encode(['success' => false, 'error' => 'Task not found']);
-        exit;
+        uploadSendJson(['success' => false, 'error' => 'Task not found']);
     }
 
     $meta = json_decode(file_get_contents($progress_file), true);
-    if ((int)($meta['user_id'] ?? 0) !== USER_ID) api_error('Upload task access denied', 403);
+    if ((int)($meta['user_id'] ?? 0) !== USER_ID) {
+        uploadSendJson(['success' => false, 'error' => 'Upload task access denied'], 403);
+    }
     if (($meta['status'] ?? '') === 'complete' || ($meta['status'] ?? '') === 'error') {
-        echo json_encode(['status' => $meta['status'], 'percent' => $meta['percent'], 'result' => $meta]);
-        exit;
+        uploadSendJson(['status' => $meta['status'], 'percent' => $meta['percent'], 'result' => $meta]);
     }
 
     $path = $meta['path'];
@@ -256,20 +309,20 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
     if (!file_exists($path)) {
         $meta['status'] = 'error';
         $meta['message'] = 'Uploaded file not found.';
-        file_put_contents($progress_file, json_encode($meta));
-        echo json_encode(['status' => 'error', 'error' => 'Uploaded file not found.']);
-        exit;
+        file_put_contents($progress_file, json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+        uploadSendJson(['status' => 'error', 'error' => 'Uploaded file not found.']);
     }
 
     $handle = fopen($path, 'r');
-    if ($has_header) {
-        fgetcsv($handle, 20000, ",");
-        $meta['message'] = 'Importing data...';
+    if (isset($meta['offset'])) {
+        fseek($handle, (int)$meta['offset']);
+    } else {
+        if ($has_header) fgetcsv($handle, 20000, ",");
+        for ($i = 0; $i < $meta['processed']; $i++) {
+            fgetcsv($handle, 20000, ",");
+        }
     }
-
-    for ($i = 0; $i < $meta['processed']; $i++) {
-        fgetcsv($handle, 20000, ",");
-    }
+    $meta['message'] = 'Importing data...';
 
     $targets = [];
     if ($target === 'temporary' || $target === 'both') {
@@ -288,21 +341,18 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
     $batch_size = 500;
     $rows_processed = 0;
 
-    while (($row = fgetcsv($handle, 20000, ",")) !== false && $rows_processed < $batch_size) {
+    while ($rows_processed < $batch_size && ($row = fgetcsv($handle, 20000, ",")) !== false) {
+        if ($row === [null] || implode('', array_map('trim', $row)) === '') {
+            continue;
+        }
         $stats['rows_processed']++;
         $rownum = $stats['rows_processed'];
 
-        $name_raw   = (isset($header_index_map['name']) && $header_index_map['name'] !== null && isset($row[$header_index_map['name']])) ? $row[$header_index_map['name']] : '';
-        $mobile_raw = (isset($header_index_map['mobile']) && $header_index_map['mobile'] !== null && isset($row[$header_index_map['mobile']])) ? $row[$header_index_map['mobile']] : ($row[1] ?? '');
-        $company_raw = (isset($header_index_map['company']) && $header_index_map['company'] !== null && isset($row[$header_index_map['company']])) ? $row[$header_index_map['company']] : '';
-        $package_raw = (isset($header_index_map['package']) && $header_index_map['package'] !== null && isset($row[$header_index_map['package']])) ? $row[$header_index_map['package']] : '';
-        $other_raw   = (isset($header_index_map['other info']) && $header_index_map['other info'] !== null && isset($row[$header_index_map['other info']])) ? $row[$header_index_map['other info']] : '';
-
-        $name_raw = trim($name_raw);
-        $mobile_raw = trim($mobile_raw);
-        $company_raw = trim($company_raw);
-        $package_raw = trim($package_raw);
-        $other_raw = trim($other_raw);
+        $name_raw    = uploadNormalizeUtf8((string)((isset($header_index_map['name']) && $header_index_map['name'] !== null && isset($row[$header_index_map['name']])) ? $row[$header_index_map['name']] : ''), 100);
+        $mobile_raw  = uploadNormalizeUtf8((string)((isset($header_index_map['mobile']) && $header_index_map['mobile'] !== null && isset($row[$header_index_map['mobile']])) ? $row[$header_index_map['mobile']] : ($row[1] ?? '')));
+        $company_raw = uploadNormalizeUtf8((string)((isset($header_index_map['company']) && $header_index_map['company'] !== null && isset($row[$header_index_map['company']])) ? $row[$header_index_map['company']] : ''), 100);
+        $package_raw = uploadNormalizeUtf8((string)((isset($header_index_map['package']) && $header_index_map['package'] !== null && isset($row[$header_index_map['package']])) ? $row[$header_index_map['package']] : ''), 100);
+        $other_raw   = uploadNormalizeUtf8((string)((isset($header_index_map['other info']) && $header_index_map['other info'] !== null && isset($row[$header_index_map['other info']])) ? $row[$header_index_map['other info']] : ''));
 
         $digits = normalize_indian_phone($mobile_raw);
 
@@ -408,7 +458,16 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
         $rows_processed++;
     }
 
+    $meta['offset'] = ftell($handle);
+    $has_more = false;
+    while (($peek = fgetcsv($handle, 20000, ",")) !== false) {
+        if ($peek !== [null] && implode('', array_map('trim', $peek)) !== '') {
+            $has_more = true;
+            break;
+        }
+    }
     fclose($handle);
+
     $meta['processed'] += $rows_processed;
     $meta['stats'] = $stats;
     if (count($logs) > 100) {
@@ -422,26 +481,17 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
         $meta['percent'] = 100;
     }
 
-    $has_more = false;
-    $test_handle = fopen($path, 'r');
-    if ($test_handle) {
-        if ($has_header) fgetcsv($test_handle, 20000, ",");
-        for ($i = 0; $i < $meta['processed']; $i++) fgetcsv($test_handle, 20000, ",");
-        $peek = fgetcsv($test_handle, 20000, ",");
-        $has_more = ($peek !== false);
-        fclose($test_handle);
-    }
-
     if (!$has_more) {
         @unlink($path);
         $meta['status'] = 'complete';
+        $meta['percent'] = 100;
         $meta['message'] = "Import finished. Inserted: {$stats['inserted']} | Duplicates skipped: {$stats['duplicates']} | Invalid: {$stats['invalid']}";
     } else {
         $meta['message'] = "Processed {$meta['processed']} of {$meta['total']} rows...";
     }
 
-    file_put_contents($progress_file, json_encode($meta));
-    echo json_encode([
+    file_put_contents($progress_file, json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    uploadSendJson([
         'status' => $meta['status'],
         'percent' => $meta['percent'],
         'processed' => $meta['processed'],
@@ -451,21 +501,20 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
         'stats' => $stats,
         'logs' => $logs
     ]);
-    exit;
 }
 
 if (isset($_GET['upload_progress']) && !empty($_GET['task_id'])) {
     $task_id = $_GET['task_id'];
     $progress_file = sys_get_temp_dir() . '/callnow_upload_' . md5($task_id) . '.json';
     if (!file_exists($progress_file)) {
-        echo json_encode(['status' => 'error', 'error' => 'Task not found']);
-        exit;
+        uploadSendJson(['status' => 'error', 'error' => 'Task not found']);
     }
     $meta = json_decode(file_get_contents($progress_file), true);
-    if ((int)($meta['user_id'] ?? 0) !== USER_ID) api_error('Upload task access denied', 403);
+    if ((int)($meta['user_id'] ?? 0) !== USER_ID) {
+        uploadSendJson(['status' => 'error', 'error' => 'Upload task access denied'], 403);
+    }
     unset($meta['path']);
-    echo json_encode($meta);
-    exit;
+    uploadSendJson($meta);
 }
 ?>
 <?php 
@@ -2115,33 +2164,49 @@ document.getElementById('uploadForm').addEventListener('submit', function(e) {
         }
     });
 
+    function escapeUploadHtml(str) {
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function extractUploadError(resp, fallback) {
+        if (!resp) return fallback;
+        if (typeof resp.error === 'string' && resp.error) return resp.error;
+        if (typeof resp.message === 'string' && resp.message) return resp.message;
+        return fallback;
+    }
+
     xhr.onreadystatechange = function() {
         if (xhr.readyState === 4) {
-            if (xhr.status === 200) {
-                try {
-                    const resp = JSON.parse(xhr.responseText);
-                    if (resp.success && resp.task_id) {
-                        messageText.text('File uploaded. Processing records in batches...');
-                        updateSummaryProgress(10, 'Processing records in batches...');
-                        processUploadBatch(resp.task_id);
-                    } else {
-                        throw new Error(resp.error || 'Upload failed');
-                    }
-                } catch (err) {
-                    progressBar.addClass('bg-danger');
-                    messageText.text('Upload failed');
-                    resultDiv.show().addClass('alert-danger').html('<strong>Error:</strong> ' + (err.message || 'Failed to start upload.') + '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
-                    setModalClosable(true);
-                    showNotification('Error', err.message || 'Failed to start upload', 'danger');
-                    updateSummaryProgress(0, 'Upload failed: ' + (err.message || 'Failed to start'));
+            let resp = null;
+            try {
+                resp = JSON.parse(xhr.responseText);
+            } catch (parseErr) {
+                const raw = (xhr.responseText || '').trim();
+                let friendly = 'Unexpected server response. Please refresh the page and try again.';
+                if (raw.indexOf('login') !== -1 || raw.indexOf('index') !== -1 && raw.charAt(0) === '<') {
+                    friendly = 'Your session may have expired. Please refresh the page and log in again.';
                 }
-            } else {
                 progressBar.addClass('bg-danger');
-                messageText.text('Server error');
-                resultDiv.show().addClass('alert-danger').html('<strong>Error:</strong> Server error (HTTP ' + xhr.status + ').<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
+                messageText.text('Upload failed');
+                resultDiv.show().addClass('alert-danger').html('<strong>Error:</strong> ' + escapeUploadHtml(friendly) + '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
                 setModalClosable(true);
-                showNotification('Error', 'Server error during upload', 'danger');
-                updateSummaryProgress(0, 'Server error during upload');
+                showNotification('Error', friendly, 'danger');
+                updateSummaryProgress(0, 'Upload failed: ' + friendly);
+                return;
+            }
+
+            if (xhr.status === 200 && resp && resp.success && resp.task_id) {
+                messageText.text('File uploaded. Processing records in batches...');
+                updateSummaryProgress(10, 'Processing records in batches...');
+                processUploadBatch(resp.task_id);
+            } else {
+                const errText = extractUploadError(resp, xhr.status !== 200 ? ('Server error (HTTP ' + xhr.status + ').') : 'Upload failed');
+                progressBar.addClass('bg-danger');
+                messageText.text('Upload failed');
+                resultDiv.show().addClass('alert-danger').html('<strong>Error:</strong> ' + escapeUploadHtml(errText) + '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
+                setModalClosable(true);
+                showNotification('Error', errText, 'danger');
+                updateSummaryProgress(0, 'Upload failed: ' + errText);
             }
         }
     };
@@ -2238,7 +2303,8 @@ function processUploadBatch(task_id, retryCount = 0) {
             try {
                 if (xhr.responseText) {
                     const parsed = JSON.parse(xhr.responseText);
-                    if (parsed.error) errMsg = parsed.error;
+                    if (typeof parsed.error === 'string' && parsed.error) errMsg = parsed.error;
+                    else if (typeof parsed.message === 'string' && parsed.message) errMsg = parsed.message;
                 }
             } catch (e) {}
 
