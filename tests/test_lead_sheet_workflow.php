@@ -833,5 +833,180 @@ try {
     }
 }
 
+echo "\n=== Section 7: Unified Add/Edit, Role-Level Field Permissions & Finality Lock ===\n";
+
+assertTrue(function_exists('canEditBankLoginFields'), 'canEditBankLoginFields() exists');
+if (function_exists('canEditBankLoginFields')) {
+    assertTrue(canEditBankLoginFields('Back Office') === true, 'canEditBankLoginFields(Back Office) === true');
+    assertTrue(canEditBankLoginFields('Supervisor') === true, 'canEditBankLoginFields(Supervisor) === true');
+    assertTrue(canEditBankLoginFields('Manager') === true, 'canEditBankLoginFields(Manager) === true');
+    assertTrue(canEditBankLoginFields('Admin') === true, 'canEditBankLoginFields(Admin) === true');
+    assertTrue(canEditBankLoginFields('Super Admin') === true, 'canEditBankLoginFields(Super Admin) === true');
+    assertTrue(canEditBankLoginFields('Officer') === false, 'canEditBankLoginFields(Officer) === false');
+}
+
+assertTrue(function_exists('canEditLeadFields'), 'canEditLeadFields() exists');
+if (function_exists('canEditLeadFields')) {
+    $lockedLead = ['is_locked_final' => 1, 'login_case_status' => 'DISBURSED'];
+    $unlockedLead = ['is_locked_final' => 0, 'login_case_status' => 'LOGIN'];
+    assertTrue(canEditLeadFields($lockedLead, 'Officer') === false, 'canEditLeadFields(locked, Officer) === false');
+    assertTrue(canEditLeadFields($lockedLead, 'Back Office') === false, 'canEditLeadFields(locked, Back Office) === false');
+    assertTrue(canEditLeadFields($lockedLead, 'Supervisor') === false, 'canEditLeadFields(locked, Supervisor) === false');
+    assertTrue(canEditLeadFields($lockedLead, 'Manager') === false, 'canEditLeadFields(locked, Manager) === false');
+    assertTrue(canEditLeadFields($lockedLead, 'Admin') === true, 'canEditLeadFields(locked, Admin) === true');
+    assertTrue(canEditLeadFields($lockedLead, 'Super Admin') === true, 'canEditLeadFields(locked, Super Admin) === true');
+    assertTrue(canEditLeadFields($unlockedLead, 'Officer') === true, 'canEditLeadFields(unlocked, Officer) === true');
+}
+
+assertTrue(function_exists('createLeadFromPayload'), 'createLeadFromPayload() exists');
+if (function_exists('createLeadFromPayload')) {
+    $s7Mobile = '95555' . str_pad((string)random_int(10000, 99999), 5, '0', STR_PAD_LEFT);
+    $s7LeadId = 0;
+    $s7CustId = 0;
+    $s7OrigTrialRes = mysqli_query($link, "SELECT id, trial_ends_at FROM super_admin_account LIMIT 1");
+    $s7OrigTrialRow = $s7OrigTrialRes ? mysqli_fetch_assoc($s7OrigTrialRes) : null;
+    try {
+        if ($s7OrigTrialRow) {
+            mysqli_query($link, "UPDATE super_admin_account SET trial_ends_at = DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE id = " . (int)$s7OrigTrialRow['id']);
+        }
+        $officerRes7 = mysqli_query($link, "SELECT ID, TEAM_ID FROM " . tn('TBL_USERS') . " WHERE STATUS = 'Active' AND ROLE = 'Officer' LIMIT 1");
+        $officerRow7 = $officerRes7 ? mysqli_fetch_assoc($officerRes7) : null;
+        $s7OfficerId = $officerRow7 ? (int)$officerRow7['ID'] : 4;
+
+        $createRes = createLeadFromPayload($link, [
+            'customer_name' => 'S7 Unified Customer',
+            'mobile' => $s7Mobile,
+            'company_name' => 'S7 Corp',
+            'net_salary' => '65000',
+            'assigned_to' => $s7OfficerId,
+            'lead_stage_new' => 'DOC_PICKUP',
+            'login_bank_name' => 'Should Be Ignored For Officer',
+            'loan_app_no' => 'OFF-APP-999',
+            'bank_rm_name' => 'RM Ignored',
+            'dsa_name' => 'DSA Ignored',
+            'login_mode' => 'EXPRESS',
+            'login_location' => 'Mumbai',
+        ], $s7OfficerId, 'Officer');
+
+        assertTrue(($createRes['ok'] ?? false) === true, 'createLeadFromPayload succeeds for Officer');
+        $s7LeadId = (int)($createRes['lead_id'] ?? 0);
+        assertTrue($s7LeadId > 0, 'createLeadFromPayload returns lead_id');
+
+        if ($s7LeadId > 0) {
+            $st7 = mysqli_prepare($link, "SELECT * FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+            mysqli_stmt_bind_param($st7, 'i', $s7LeadId);
+            mysqli_stmt_execute($st7);
+            $row7 = mysqli_stmt_get_result($st7)->fetch_assoc();
+            mysqli_stmt_close($st7);
+            $s7CustId = (int)($row7['cust_id'] ?? 0);
+
+            assertSameValue('NEW', $row7['lead_stage_new'] ?? null, 'Officer createLeadFromPayload forces lead_stage_new = NEW');
+            assertSameValue('LEAD', $row7['lead_status_new'] ?? null, 'Officer createLeadFromPayload syncs lead_status_new = LEAD');
+            assertSameValue('', (string)($row7['login_bank_name'] ?? ''), 'Officer createLeadFromPayload does not set login_bank_name');
+            assertSameValue('', (string)($row7['loan_app_no'] ?? ''), 'Officer createLeadFromPayload does not set loan_app_no');
+
+            // Admin sets bank login fields via lead_update.php
+            $s7MgrId = 1;
+
+            $updMgr = $runEndpoint('modules/leads/lead_update.php', $s7MgrId, 'POST', [
+                'ajax' => '1',
+                'lead_id' => $s7LeadId,
+                'action' => 'save_lead',
+                'customer_name' => 'S7 Unified Customer',
+                'mobile' => $s7Mobile,
+                'company_name' => 'S7 Corp',
+                'net_salary' => '70000',
+                'assigned_to' => $s7OfficerId,
+                'lead_stage_new' => 'DOC_PICKUP',
+                'login_bank_name' => 'HDFC Bank',
+                'loan_app_no' => 'HDFC-777',
+                'bank_rm_name' => 'Ramesh RM',
+                'dsa_name' => 'DSA Partner',
+                'login_mode' => 'ONLINE',
+                'login_location' => 'Delhi',
+            ]);
+            assertTrue(($updMgr['success'] ?? false) === true, 'Manager/Admin lead_update.php succeeds');
+
+            // Officer tries to overwrite bank login fields via lead_update.php -> must be preserved
+            $updOff = $runEndpoint('modules/leads/lead_update.php', $s7OfficerId, 'POST', [
+                'ajax' => '1',
+                'lead_id' => $s7LeadId,
+                'action' => 'save_lead',
+                'customer_name' => 'S7 Unified Customer',
+                'mobile' => $s7Mobile,
+                'company_name' => 'S7 Corp Updated',
+                'net_salary' => '75000',
+                'assigned_to' => $s7OfficerId,
+                'lead_stage_new' => 'DOC_PICKUP',
+                'login_bank_name' => 'ICICI Bank',
+                'loan_app_no' => 'HACK-000',
+                'bank_rm_name' => 'Fake RM',
+                'dsa_name' => 'Fake DSA',
+                'login_mode' => 'PHYSICALLY',
+                'login_location' => 'Fake City',
+            ]);
+            assertTrue(($updOff['success'] ?? false) === true, 'Officer lead_update.php succeeds for allowed fields');
+
+            $st7b = mysqli_prepare($link, "SELECT l.*, m.MAINDATABASE_COMPANY FROM " . tn('TBL_LEADS') . " l LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id WHERE l.lead_id = ? LIMIT 1");
+            mysqli_stmt_bind_param($st7b, 'i', $s7LeadId);
+            mysqli_stmt_execute($st7b);
+            $row7b = mysqli_stmt_get_result($st7b)->fetch_assoc();
+            mysqli_stmt_close($st7b);
+
+            assertSameValue('75000', $row7b['net_salary'] ?? null, 'Officer CAN update net_salary');
+            assertSameValue('S7 Corp Updated', $row7b['MAINDATABASE_COMPANY'] ?? null, 'Officer CAN update company_name');
+            assertSameValue('HDFC Bank', $row7b['login_bank_name'] ?? null, 'Officer CANNOT overwrite login_bank_name');
+            assertSameValue('HDFC-777', $row7b['loan_app_no'] ?? null, 'Officer CANNOT overwrite loan_app_no');
+            assertSameValue('Ramesh RM', $row7b['bank_rm_name'] ?? null, 'Officer CANNOT overwrite bank_rm_name');
+            assertSameValue('DSA Partner', $row7b['dsa_name'] ?? null, 'Officer CANNOT overwrite dsa_name');
+            assertSameValue('ONLINE', $row7b['login_mode'] ?? null, 'Officer CANNOT overwrite login_mode');
+            assertSameValue('Delhi', $row7b['login_location'] ?? null, 'Officer CANNOT overwrite login_location');
+
+            // Lock lead (is_locked_final = 1) -> Non-Admin cannot edit ANY field
+            mysqli_query($link, "UPDATE " . tn('TBL_LEADS') . " SET is_locked_final = 1, login_case_status = 'DISBURSED', lead_status_new = 'DISBURSED' WHERE lead_id = " . (int)$s7LeadId);
+
+            $updLockedOff = $runEndpoint('modules/leads/lead_update.php', $s7OfficerId, 'POST', [
+                'ajax' => '1',
+                'lead_id' => $s7LeadId,
+                'action' => 'save_lead',
+                'customer_name' => 'S7 Unified Customer',
+                'mobile' => $s7Mobile,
+                'company_name' => 'Locked Hack Corp',
+                'net_salary' => '99999',
+                'assigned_to' => $s7OfficerId,
+                'lead_stage_new' => 'DOC_PICKUP',
+                'login_case_status' => 'DISBURSED',
+            ]);
+            assertTrue(($updLockedOff['error'] ?? false) === true && ($updLockedOff['success'] ?? false) === false, 'Officer blocked from editing ANY field on locked lead');
+
+            $updLockedAdmin = $runEndpoint('modules/leads/lead_update.php', 1, 'POST', [
+                'ajax' => '1',
+                'lead_id' => $s7LeadId,
+                'action' => 'save_lead',
+                'customer_name' => 'S7 Unified Customer',
+                'mobile' => $s7Mobile,
+                'company_name' => 'Admin Edited Locked Corp',
+                'net_salary' => '80000',
+                'assigned_to' => $s7OfficerId,
+                'lead_stage_new' => 'DOC_PICKUP',
+                'login_case_status' => 'DISBURSED',
+            ]);
+            assertTrue(($updLockedAdmin['success'] ?? false) === true, 'Admin/Super Admin CAN edit fields on locked lead');
+        }
+    } finally {
+        if ($s7OrigTrialRow) {
+            $s7OrigTrialVal = $s7OrigTrialRow['trial_ends_at'] !== null ? ("'" . mysqli_real_escape_string($link, $s7OrigTrialRow['trial_ends_at']) . "'") : 'NULL';
+            mysqli_query($link, "UPDATE super_admin_account SET trial_ends_at = {$s7OrigTrialVal} WHERE id = " . (int)$s7OrigTrialRow['id']);
+        }
+        if ($s7LeadId > 0) {
+            mysqli_query($link, "DELETE FROM " . tn('TBL_LEAD_NOTES') . " WHERE lead_id = " . (int)$s7LeadId);
+            mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id = " . (int)$s7LeadId);
+        }
+        if ($s7CustId > 0) {
+            mysqli_query($link, "DELETE FROM " . tn('TBL_MAIN') . " WHERE ID = " . (int)$s7CustId);
+        }
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);

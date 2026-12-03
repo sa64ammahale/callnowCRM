@@ -448,6 +448,23 @@ function isLeadLockedFinal(array $lead): bool
     return $salesStage === 'REJECT';
 }
 
+function canEditBankLoginFields(?string $role = null): bool
+{
+    if ($role !== null) {
+        $normalized = function_exists('getNormalizedRole') ? getNormalizedRole($role) : trim($role);
+        return in_array(strtolower($normalized), ['back office', 'supervisor', 'manager', 'admin', 'super admin'], true);
+    }
+    return isSuperAdmin() || isAdmin() || isManager() || isSupervisor() || (function_exists('isBackOffice') && isBackOffice());
+}
+
+function canEditLeadFields(array $lead, ?string $role = null): bool
+{
+    if (isLeadLockedFinal($lead)) {
+        return canChangeFinalLeadStatus($role);
+    }
+    return true;
+}
+
 function loanTypeOptions(): array
 {
     return [

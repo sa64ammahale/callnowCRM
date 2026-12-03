@@ -26,7 +26,9 @@ $accessCondition = getLeadAccessCondition($link, 'l');
 $accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
 
 $leadSql = "
-    SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status, l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE) AS MAINDATABASE_MOBILE
+    SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status,
+           l.login_bank_name, l.login_mode, l.loan_app_no, l.login_location, l.bank_rm_name, l.dsa_name, l.login_status,
+           l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE) AS MAINDATABASE_MOBILE
     FROM " . tn('TBL_LEADS') . " l
     LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
     WHERE l.lead_id = ?{$accessWhere}
@@ -57,6 +59,17 @@ if (!canEditLead($leadForCheck)) {
         api_error('This lead is not in your tray. Pull it into your tray first.', 403);
     }
     $_SESSION['success_message'] = 'This lead is not in your tray. Pull it into your tray first.';
+    $_SESSION['flash_class'] = 'danger';
+    header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId));
+    exit;
+}
+
+if (!canEditLeadFields($leadRow)) {
+    $lockMsg = 'This lead is finalized and locked. Only Admin or Super Admin can edit it.';
+    if ($isAjaxRequest) {
+        api_error($lockMsg, 403);
+    }
+    $_SESSION['success_message'] = $lockMsg;
     $_SESSION['flash_class'] = 'danger';
     header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId));
     exit;
@@ -121,6 +134,16 @@ try {
         'rework_stage' => trim((string)($_POST['rework_stage'] ?? ''))
     ];
 
+    if (!canEditBankLoginFields()) {
+        $payload['login_bank_name'] = (string)($leadRow['login_bank_name'] ?? '');
+        $payload['login_mode'] = (string)($leadRow['login_mode'] ?? '');
+        $payload['loan_app_no'] = (string)($leadRow['loan_app_no'] ?? '');
+        $payload['login_location'] = (string)($leadRow['login_location'] ?? '');
+        $payload['bank_rm_name'] = (string)($leadRow['bank_rm_name'] ?? '');
+        $payload['dsa_name'] = (string)($leadRow['dsa_name'] ?? '');
+        $payload['login_status'] = (string)($leadRow['login_status'] ?? '');
+    }
+
     if (($_POST['keep_existing_mobile'] ?? '') === '1' && !empty($leadRow['MAINDATABASE_MOBILE'])) {
         $payload['mobile'] = (string)$leadRow['MAINDATABASE_MOBILE'];
     }
@@ -143,9 +166,15 @@ try {
 
     $payload['team_id'] = 0;
     if ($payload['assigned_to'] > 0) {
-        $tu = mysqli_fetch_assoc(mysqli_query($link, "SELECT TEAM_ID FROM " . tn('TBL_USERS') . " WHERE ID = {$payload['assigned_to']}"));
-        if ($tu) {
-            $payload['team_id'] = (int)$tu['TEAM_ID'];
+        $tuStmt = mysqli_prepare($link, "SELECT TEAM_ID FROM " . tn('TBL_USERS') . " WHERE ID = ? LIMIT 1");
+        if ($tuStmt) {
+            mysqli_stmt_bind_param($tuStmt, 'i', $payload['assigned_to']);
+            mysqli_stmt_execute($tuStmt);
+            $tu = mysqli_stmt_get_result($tuStmt)->fetch_assoc();
+            mysqli_stmt_close($tuStmt);
+            if ($tu) {
+                $payload['team_id'] = (int)$tu['TEAM_ID'];
+            }
         }
     }
 

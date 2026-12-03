@@ -488,3 +488,228 @@ function cloneLeadToBank(mysqli $link, int $leadId, int $actorId, string $actorR
         'message' => "Lead cloned for another bank login (#{$newId})",
     ];
 }
+
+function createLeadFromPayload(mysqli $link, array $payload, int $actorId, string $actorRole): array
+{
+    $customerName = trim((string)($payload['customer_name'] ?? $payload['name'] ?? ''));
+    $rawMobile = trim((string)($payload['mobile'] ?? ''));
+    $companyName = trim((string)($payload['company_name'] ?? $payload['company'] ?? ''));
+    $otherInfo = trim((string)($payload['other_info'] ?? ''));
+    $otherInfo2 = trim((string)($payload['other_info_2'] ?? ''));
+
+    if ($customerName === '' || $rawMobile === '') {
+        return ['ok' => false, 'code' => 400, 'message' => 'Customer name and mobile number are required.'];
+    }
+
+    $cleanMobile = normalize_indian_phone($rawMobile);
+    if ($cleanMobile === null) {
+        return ['ok' => false, 'code' => 400, 'message' => 'Enter a valid 10-digit Indian mobile number (e.g. 9876543210 or +91 98765 43210).'];
+    }
+
+    $assignedTo = (int)($payload['assigned_to'] ?? $actorId);
+    if ($assignedTo <= 0) {
+        $assignedTo = $actorId;
+    }
+
+    $canMoveStage = canMoveLeadStage($actorRole);
+    $canEditBank = canEditBankLoginFields($actorRole);
+
+    $salesStage = strtoupper(trim((string)($payload['lead_stage_new'] ?? 'NEW')));
+    if (!$canMoveStage || !in_array($salesStage, leadSalesStageOptions(), true)) {
+        $salesStage = 'NEW';
+    }
+
+    $caseStatus = null;
+    if ($canEditBank && isset($payload['login_case_status'])) {
+        $postedCase = strtoupper(trim((string)$payload['login_case_status']));
+        if ($postedCase !== '' && in_array($postedCase, loginCaseStatusOptions(), true)) {
+            $caseStatus = $postedCase;
+        }
+    }
+
+    $leadStatusNew = syncLegacyLeadStatus($salesStage, $caseStatus);
+    $legacyStatus = mapLegacyLeadStatusFromNew($leadStatusNew);
+
+    $loginDate = normalizeLeadDate($payload['login_date'] ?? null);
+    $nextFollowupAt = normalizeFollowupDate($payload['next_followup_at'] ?? null);
+    $netSalary = trim((string)($payload['net_salary'] ?? ''));
+    $salaryAccount = trim((string)($payload['salary_account'] ?? ''));
+    $bankName = trim((string)($payload['bank_name'] ?? ''));
+    $loanAmount = trim((string)($payload['loan_amount'] ?? ''));
+    $loanTenure = trim((string)($payload['loan_tenure'] ?? ''));
+    $promoCode = trim((string)($payload['promo_code'] ?? ''));
+    $loanType = trim((string)($payload['loan_type'] ?? ''));
+    $btDetails = trim((string)($payload['bt_details'] ?? ''));
+    $remarks = trim((string)($payload['remarks'] ?? ''));
+
+    if ($canEditBank) {
+        $loginBankName = trim((string)($payload['login_bank_name'] ?? ''));
+        $loginMode = strtoupper(trim((string)($payload['login_mode'] ?? '')));
+        if ($loginMode !== '' && !in_array($loginMode, loginModeOptions(), true)) {
+            $loginMode = '';
+        }
+        $loanAppNo = trim((string)($payload['loan_app_no'] ?? ''));
+        $loginLocation = trim((string)($payload['login_location'] ?? ''));
+        $bankRmName = trim((string)($payload['bank_rm_name'] ?? ''));
+        $dsaName = trim((string)($payload['dsa_name'] ?? ''));
+        $loginStatus = strtoupper(trim((string)($payload['login_status'] ?? '')));
+        if ($loginStatus !== '' && !in_array($loginStatus, ['PENDING', 'SUCCESS', 'REWORK_PENDING', 'REJECTED'], true)) {
+            $loginStatus = '';
+        }
+    } else {
+        $loginBankName = '';
+        $loginMode = '';
+        $loanAppNo = '';
+        $loginLocation = '';
+        $bankRmName = '';
+        $dsaName = '';
+        $loginStatus = '';
+    }
+
+    $isFinal = ($salesStage === 'REJECT') || in_array((string)$caseStatus, ['DISBURSED', 'REJECT'], true);
+    $isLockedFinal = $isFinal ? 1 : 0;
+    $lockedAt = $isFinal ? date('Y-m-d H:i:s') : null;
+    $lockedBy = $isFinal ? $actorId : null;
+
+    $txStarted = false;
+    try {
+        mysqli_begin_transaction($link);
+        $txStarted = true;
+
+        $stmtDup = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE = ? LIMIT 1");
+        mysqli_stmt_bind_param($stmtDup, 's', $cleanMobile);
+        mysqli_stmt_execute($stmtDup);
+        $existingMain = mysqli_stmt_get_result($stmtDup)->fetch_assoc();
+        mysqli_stmt_close($stmtDup);
+
+        if ($existingMain) {
+            $custId = (int)$existingMain['ID'];
+            $stmtMainUpd = mysqli_prepare(
+                $link,
+                "UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_NAME = ?, MAINDATABASE_COMPANY = ?, MAINDATABASE_OTHER_INFO = ? WHERE ID = ?"
+            );
+            mysqli_stmt_bind_param($stmtMainUpd, 'sssi', $customerName, $companyName, $otherInfo, $custId);
+            mysqli_stmt_execute($stmtMainUpd);
+            mysqli_stmt_close($stmtMainUpd);
+        } else {
+            $stmtMainIns = mysqli_prepare(
+                $link,
+                "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_OTHER_INFO, MAINDATABASE_UPLOAD_DATETIME) VALUES (?, ?, ?, ?, NOW())"
+            );
+            mysqli_stmt_bind_param($stmtMainIns, 'ssss', $customerName, $cleanMobile, $companyName, $otherInfo);
+            mysqli_stmt_execute($stmtMainIns);
+            $custId = (int)mysqli_insert_id($link);
+            mysqli_stmt_close($stmtMainIns);
+        }
+
+        $dupLeadStmt = mysqli_prepare($link, "SELECT lead_id FROM " . tn('TBL_LEADS') . " WHERE cust_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($dupLeadStmt, 'i', $custId);
+        mysqli_stmt_execute($dupLeadStmt);
+        $existingLead = mysqli_stmt_get_result($dupLeadStmt)->fetch_assoc();
+        mysqli_stmt_close($dupLeadStmt);
+
+        if ($existingLead) {
+            mysqli_rollback($link);
+            return [
+                'ok' => false,
+                'code' => 409,
+                'existing_lead_id' => (int)$existingLead['lead_id'],
+                'message' => 'This mobile number already exists as a lead.',
+            ];
+        }
+
+        $teamId = 0;
+        $tuStmt = mysqli_prepare($link, "SELECT TEAM_ID FROM " . tn('TBL_USERS') . " WHERE ID = ? LIMIT 1");
+        if ($tuStmt) {
+            mysqli_stmt_bind_param($tuStmt, 'i', $assignedTo);
+            mysqli_stmt_execute($tuStmt);
+            $tuRow = mysqli_stmt_get_result($tuStmt)->fetch_assoc();
+            mysqli_stmt_close($tuStmt);
+            if ($tuRow && !empty($tuRow['TEAM_ID'])) {
+                $teamId = (int)$tuRow['TEAM_ID'];
+            }
+        }
+
+        $stmtLead = mysqli_prepare(
+            $link,
+            "INSERT INTO " . tn('TBL_LEADS') . " (
+                cust_id, assigned_to, team_id, assigned_by, lead_status, lead_stage, priority, created_by, updated_by,
+                login_date, net_salary, salary_account, bank_name, loan_amount, loan_tenure, promo_code,
+                login_bank_name, lead_stage_new, login_case_status, lead_status_new, login_mode, loan_type, loan_app_no, login_location,
+                bank_rm_name, bt_details, remarks, dsa_name, other_info_2, next_followup_at, login_status,
+                is_locked_final, locked_at, locked_by, created_at, updated_at
+            ) VALUES (
+                ?, ?, ?, ?, ?, 'Cold', 'Medium', ?, ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, NOW(), NOW()
+            )"
+        );
+        mysqli_stmt_bind_param(
+            $stmtLead,
+            'iiiisiissssssssssssssssssssssisi',
+            $custId,
+            $assignedTo,
+            $teamId,
+            $actorId,
+            $legacyStatus,
+            $actorId,
+            $actorId,
+            $loginDate,
+            $netSalary,
+            $salaryAccount,
+            $bankName,
+            $loanAmount,
+            $loanTenure,
+            $promoCode,
+            $loginBankName,
+            $salesStage,
+            $caseStatus,
+            $leadStatusNew,
+            $loginMode,
+            $loanType,
+            $loanAppNo,
+            $loginLocation,
+            $bankRmName,
+            $btDetails,
+            $remarks,
+            $dsaName,
+            $otherInfo2,
+            $nextFollowupAt,
+            $loginStatus,
+            $isLockedFinal,
+            $lockedAt,
+            $lockedBy
+        );
+        if (!mysqli_stmt_execute($stmtLead)) {
+            mysqli_stmt_close($stmtLead);
+            throw new RuntimeException('Failed to insert lead.');
+        }
+        $leadId = (int)mysqli_insert_id($link);
+        mysqli_stmt_close($stmtLead);
+
+        logActivity(
+            $link,
+            $actorId,
+            'INSERT',
+            "Created lead for {$customerName} ({$cleanMobile}) with status {$leadStatusNew}",
+            (string)$leadId,
+            tn('TBL_LEADS')
+        );
+
+        mysqli_commit($link);
+        return [
+            'ok' => true,
+            'lead_id' => $leadId,
+            'cust_id' => $custId,
+            'lead_stage_new' => $salesStage,
+            'login_case_status' => $caseStatus,
+            'lead_status_new' => $leadStatusNew,
+            'message' => 'Lead created successfully.',
+        ];
+    } catch (Throwable $e) {
+        if ($txStarted) {
+            mysqli_rollback($link);
+        }
+        return ['ok' => false, 'code' => 500, 'message' => $e->getMessage()];
+    }
+}
