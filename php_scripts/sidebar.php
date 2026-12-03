@@ -18,7 +18,7 @@ $isLeadsActive     = navActive(['lead_sheet.php', 'lead_pipeline.php', 'lead_vie
 $isDataActive      = navActive(['data_management_main.php', 'data_management_temporary.php', 'upload_data.php', 'add_single_number.php', 'add_update_status.php', 'ViewDND.php', 'download_bach.php']);
 $isReportsActive   = navActive(['call_history.php', 'Reports.php', 'manage_activity.php']);
 $isUsersActive     = navActive(['users_view.php', 'users_add.php', 'teams_dashboard.php', 'team_members.php']);
-$isSettingsActive  = navActive(['permissions_manager.php', 'settings.php', 'api_settings.php', 'super_admin_panel.php']);
+$isSettingsActive  = navActive(['permissions_manager.php', 'settings.php', 'leads_customizer.php', 'api_settings.php', 'super_admin_panel.php']);
 
 if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActive && !$isUsersActive && !$isSettingsActive) {
     $isWorkspaceActive = true;
@@ -232,6 +232,12 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                         <span class="link-text">API Access</span>
                     </a>
                     <?php endif; ?>
+                    <?php endif; ?>
+                    <?php if (can('manage_settings') || isSuperAdmin()): ?>
+                    <a class="app-sidebar-link <?= navActive(['leads_customizer.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/leads_customizer.php') ?>" title="Leads Customizer">
+                        <i class="bi bi-sliders"></i>
+                        <span class="link-text">Leads Customizer</span>
+                    </a>
                     <?php endif; ?>
                     <?php if (isSuperAdmin()): ?>
                     <a class="app-sidebar-link <?= navActive(['super_admin_panel.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/super_admin_panel.php') ?>" title="Super Admin Panel">
