@@ -1151,3 +1151,5 @@ function getLeadDateFilterConfig(?string $range = null, ?string $from = null, ?s
         'column' => $col,
     ];
 }
+
+require_once __DIR__ . '/lead_queue_service.php';

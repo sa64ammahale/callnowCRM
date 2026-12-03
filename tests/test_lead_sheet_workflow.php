@@ -186,5 +186,209 @@ assertTrue(($boRes['eIn'] ?? null) === true, 'canEditLead allows Back Office on 
 assertTrue(($boRes['eNull'] ?? null) === false, 'canEditLead denies Back Office on non-login lead');
 assertTrue(($boRes['eOut'] ?? null) === false, 'canEditLead denies Back Office on out-of-branch lead');
 
+echo "\n=== Section 3: Workflow Queue Transitions, Rework Loop, Finality Lock & Multi-Bank Clone ===\n";
+
+$serviceFile = __DIR__ . '/../modules/leads/lead_queue_service.php';
+assertTrue(file_exists($serviceFile), 'lead_queue_service.php exists');
+assertTrue(file_exists(__DIR__ . '/../modules/leads/php_scripts/lead_queue_action.php'), 'lead_queue_action.php exists');
+
+if (file_exists($serviceFile)) {
+    require_once $serviceFile;
+}
+
+$testMobile = '99999' . str_pad((string)random_int(10000, 99999), 5, '0', STR_PAD_LEFT);
+$testCustId = 0;
+$testLeadId = 0;
+$clonedLeadId = 0;
+
+try {
+    $stmtMain = mysqli_prepare($link, "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_UPLOAD_DATETIME) VALUES (?, ?, 'Test Corp', NOW())");
+    $tName = 'Workflow Test Customer';
+    mysqli_stmt_bind_param($stmtMain, 'ss', $tName, $testMobile);
+    mysqli_stmt_execute($stmtMain);
+    $testCustId = (int)mysqli_insert_id($link);
+    mysqli_stmt_close($stmtMain);
+
+    $stmtLead = mysqli_prepare(
+        $link,
+        "INSERT INTO " . tn('TBL_LEADS') . " (cust_id, assigned_to, team_id, assigned_by, lead_status, lead_stage, priority, created_by, updated_by, lead_stage_new, lead_status_new, login_mode, other_info_2, created_at, updated_at)
+         VALUES (?, ?, 0, ?, 'New', 'Cold', 'Medium', ?, ?, 'NEW', 'LEAD', 'EXPRESS', 'Extra Info 2', NOW(), NOW())"
+    );
+    $actorId = 1;
+    mysqli_stmt_bind_param($stmtLead, 'iiiii', $testCustId, $actorId, $actorId, $actorId, $actorId);
+    mysqli_stmt_execute($stmtLead);
+    $testLeadId = (int)mysqli_insert_id($link);
+    mysqli_stmt_close($stmtLead);
+
+    assertTrue($testLeadId > 0, 'Created test lead with lead_stage_new = NEW');
+
+    $fetchLead = static function (mysqli $link, int $id): ?array {
+        $st = mysqli_prepare($link, "SELECT * FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($st, 'i', $id);
+        mysqli_stmt_execute($st);
+        $row = mysqli_stmt_get_result($st)->fetch_assoc();
+        mysqli_stmt_close($st);
+        return $row ?: null;
+    };
+
+    $leadRow = $fetchLead($link, $testLeadId);
+    assertSameValue('NEW', $leadRow['lead_stage_new'] ?? null, 'Initial lead_stage_new is NEW');
+    assertSameValue('LEAD', $leadRow['lead_status_new'] ?? null, 'Initial lead_status_new is LEAD');
+    assertSameValue('EXPRESS', $leadRow['login_mode'] ?? null, 'login_mode EXPRESS persisted');
+    assertSameValue('Extra Info 2', $leadRow['other_info_2'] ?? null, 'other_info_2 persisted');
+
+    // 1. Sales stage transitions: NEW -> FOLLOWUP -> DOC_PICKUP
+    assertTrue(function_exists('updateLeadSalesStage'), 'updateLeadSalesStage() exists');
+    if (function_exists('updateLeadSalesStage')) {
+        $r1 = updateLeadSalesStage($link, $testLeadId, 'FOLLOWUP', $actorId, 'Officer');
+        assertTrue(($r1['ok'] ?? false) === true, 'updateLeadSalesStage NEW -> FOLLOWUP succeeds');
+        $leadRow = $fetchLead($link, $testLeadId);
+        assertSameValue('FOLLOWUP', $leadRow['lead_stage_new'] ?? null, 'lead_stage_new updated to FOLLOWUP');
+        assertSameValue('FOLLOWUP', $leadRow['lead_status_new'] ?? null, 'lead_status_new synced to FOLLOWUP');
+
+        $r2 = updateLeadSalesStage($link, $testLeadId, 'DOC_PICKUP', $actorId, 'Officer');
+        assertTrue(($r2['ok'] ?? false) === true, 'updateLeadSalesStage FOLLOWUP -> DOC_PICKUP succeeds');
+        $leadRow = $fetchLead($link, $testLeadId);
+        assertSameValue('DOC_PICKUP', $leadRow['lead_stage_new'] ?? null, 'lead_stage_new updated to DOC_PICKUP');
+        assertSameValue('INTERNAL_UNDERWRITING', $leadRow['lead_status_new'] ?? null, 'lead_status_new synced to INTERNAL_UNDERWRITING');
+    }
+
+    // 2. push_to_login_queue
+    assertTrue(function_exists('pushLeadToLoginQueue'), 'pushLeadToLoginQueue() exists');
+    if (function_exists('pushLeadToLoginQueue')) {
+        $rPush = pushLeadToLoginQueue($link, $testLeadId, $actorId, 'Officer');
+        assertTrue(($rPush['ok'] ?? false) === true, 'pushLeadToLoginQueue succeeds');
+        $leadRow = $fetchLead($link, $testLeadId);
+        assertSameValue('LOGIN_QUEUE', $leadRow['login_case_status'] ?? null, 'login_case_status is LOGIN_QUEUE');
+        assertTrue(!empty($leadRow['pushed_to_login_at']), 'pushed_to_login_at is set');
+        assertSameValue($actorId, (int)($leadRow['pushed_to_login_by'] ?? 0), 'pushed_to_login_by is set');
+        assertSameValue(0, (int)($leadRow['rework_flag'] ?? -1), 'rework_flag is 0');
+    }
+
+    // 3. back_office_rework (requires reason, increments rework_count, sets rework_flag = 1)
+    assertTrue(function_exists('sendLeadToRework'), 'sendLeadToRework() exists');
+    if (function_exists('sendLeadToRework')) {
+        $rEmpty = sendLeadToRework($link, $testLeadId, $actorId, 'Back Office', '   ');
+        assertTrue(($rEmpty['ok'] ?? true) === false, 'sendLeadToRework rejects empty rework_reason');
+
+        $rRework = sendLeadToRework($link, $testLeadId, $actorId, 'Back Office', 'PAN card blurred');
+        assertTrue(($rRework['ok'] ?? false) === true, 'sendLeadToRework LOGIN_QUEUE -> REWORK succeeds');
+        $leadRow = $fetchLead($link, $testLeadId);
+        assertSameValue('REWORK', $leadRow['login_case_status'] ?? null, 'login_case_status is REWORK');
+        assertSameValue(1, (int)($leadRow['rework_flag'] ?? 0), 'rework_flag is 1');
+        assertSameValue(1, (int)($leadRow['rework_count'] ?? 0), 'rework_count incremented to 1');
+        assertSameValue('PAN card blurred', $leadRow['rework_reason'] ?? null, 'rework_reason saved');
+
+        // Re-push REWORK -> LOGIN_QUEUE clears rework_flag
+        if (function_exists('pushLeadToLoginQueue')) {
+            $rRepush = pushLeadToLoginQueue($link, $testLeadId, $actorId, 'Officer');
+            assertTrue(($rRepush['ok'] ?? false) === true, 'Re-pushing REWORK -> LOGIN_QUEUE succeeds');
+            $leadRow = $fetchLead($link, $testLeadId);
+            assertSameValue('LOGIN_QUEUE', $leadRow['login_case_status'] ?? null, 'login_case_status back to LOGIN_QUEUE');
+            assertSameValue(0, (int)($leadRow['rework_flag'] ?? -1), 'rework_flag cleared on re-push');
+            assertSameValue(1, (int)($leadRow['rework_count'] ?? 0), 'rework_count preserved at 1');
+        }
+    }
+
+    // 4. back_office_push_login: LOGIN_QUEUE -> LOGIN
+    assertTrue(function_exists('pushLeadToBankLogin'), 'pushLeadToBankLogin() exists');
+    if (function_exists('pushLeadToBankLogin')) {
+        $rLogin = pushLeadToBankLogin($link, $testLeadId, $actorId, 'Back Office');
+        assertTrue(($rLogin['ok'] ?? false) === true, 'pushLeadToBankLogin LOGIN_QUEUE -> LOGIN succeeds');
+        $leadRow = $fetchLead($link, $testLeadId);
+        assertSameValue('LOGIN', $leadRow['login_case_status'] ?? null, 'login_case_status is LOGIN');
+        assertSameValue('LOGIN', $leadRow['lead_status_new'] ?? null, 'lead_status_new synced to LOGIN');
+        assertSameValue('SUCCESS', $leadRow['login_status'] ?? null, 'login_status is SUCCESS');
+        assertSameValue($actorId, (int)($leadRow['back_office_user_id'] ?? 0), 'back_office_user_id is set');
+    }
+
+    // 5. Post-login rework: LOGIN -> REWORK, then back to LOGIN_QUEUE -> LOGIN
+    if (function_exists('sendLeadToRework') && function_exists('pushLeadToLoginQueue') && function_exists('pushLeadToBankLogin')) {
+        $rPostRework = sendLeadToRework($link, $testLeadId, $actorId, 'Back Office', 'Bank asked for latest 3M payslip');
+        assertTrue(($rPostRework['ok'] ?? false) === true, 'Post-login rework from LOGIN -> REWORK allowed');
+        $leadRow = $fetchLead($link, $testLeadId);
+        assertSameValue('REWORK', $leadRow['login_case_status'] ?? null, 'login_case_status is REWORK after post-login rework');
+        assertSameValue(2, (int)($leadRow['rework_count'] ?? 0), 'rework_count incremented to 2');
+
+        pushLeadToLoginQueue($link, $testLeadId, $actorId, 'Officer');
+        pushLeadToBankLogin($link, $testLeadId, $actorId, 'Back Office');
+    }
+
+    // 6. update_case_status: HOLD -> PENDING -> BANK_UNDERWRITING -> SANCTIONED -> DISBURSED
+    assertTrue(function_exists('updateLeadCaseStatus'), 'updateLeadCaseStatus() exists');
+    if (function_exists('updateLeadCaseStatus')) {
+        foreach (['HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'] as $st) {
+            $rSt = updateLeadCaseStatus($link, $testLeadId, $st, $actorId, 'Back Office');
+            assertTrue(($rSt['ok'] ?? false) === true, "updateLeadCaseStatus -> {$st} succeeds");
+            $leadRow = $fetchLead($link, $testLeadId);
+            assertSameValue($st, $leadRow['login_case_status'] ?? null, "login_case_status is {$st}");
+            assertSameValue(syncLegacyLeadStatus('DOC_PICKUP', $st), $leadRow['lead_status_new'] ?? null, "lead_status_new synced for {$st}");
+        }
+
+        // Post-login rework from BANK_UNDERWRITING is also allowed (test on same flow by moving back or testing before DISBURSED)
+        $rDisb = updateLeadCaseStatus($link, $testLeadId, 'DISBURSED', $actorId, 'Back Office');
+        assertTrue(($rDisb['ok'] ?? false) === true, 'updateLeadCaseStatus -> DISBURSED succeeds');
+        $leadRow = $fetchLead($link, $testLeadId);
+        assertSameValue('DISBURSED', $leadRow['login_case_status'] ?? null, 'login_case_status is DISBURSED');
+        assertSameValue(1, (int)($leadRow['is_locked_final'] ?? 0), 'is_locked_final set to 1 on DISBURSED');
+        assertTrue(!empty($leadRow['locked_at']), 'locked_at is set on DISBURSED');
+        assertSameValue($actorId, (int)($leadRow['locked_by'] ?? 0), 'locked_by is set on DISBURSED');
+
+        // 7. Finality lock enforcement
+        foreach (['Officer', 'Supervisor', 'Back Office', 'Manager'] as $nonAdminRole) {
+            $rBlocked = updateLeadCaseStatus($link, $testLeadId, 'SANCTIONED', $actorId, $nonAdminRole);
+            assertTrue(($rBlocked['ok'] ?? true) === false, "{$nonAdminRole} blocked from changing finalized lead status");
+        }
+
+        $rAdmin = updateLeadCaseStatus($link, $testLeadId, 'REJECT', $actorId, 'Admin');
+        assertTrue(($rAdmin['ok'] ?? false) === true, 'Admin CAN change finalized lead status');
+        $leadRow = $fetchLead($link, $testLeadId);
+        assertSameValue('REJECT', $leadRow['login_case_status'] ?? null, 'Admin changed status to REJECT');
+        assertSameValue(1, (int)($leadRow['is_locked_final'] ?? 0), 'is_locked_final remains 1 on REJECT');
+
+        $rSuperAdmin = updateLeadCaseStatus($link, $testLeadId, 'SANCTIONED', $actorId, 'Super Admin');
+        assertTrue(($rSuperAdmin['ok'] ?? false) === true, 'Super Admin CAN unlock/change finalized lead status');
+        $leadRow = $fetchLead($link, $testLeadId);
+        assertSameValue('SANCTIONED', $leadRow['login_case_status'] ?? null, 'Super Admin changed status to SANCTIONED');
+        assertSameValue(0, (int)($leadRow['is_locked_final'] ?? -1), 'is_locked_final cleared when moved off final status');
+    }
+
+    // 8. Multi-bank clone
+    assertTrue(function_exists('cloneLeadToBank'), 'cloneLeadToBank() exists');
+    if (function_exists('cloneLeadToBank')) {
+        $rClone = cloneLeadToBank($link, $testLeadId, $actorId, 'Back Office', [
+            'login_bank_name' => 'HDFC Bank',
+            'loan_app_no' => 'HDFC-999',
+            'login_mode' => 'EXPRESS',
+            'remarks' => 'Second bank login',
+        ]);
+        assertTrue(($rClone['ok'] ?? false) === true, 'cloneLeadToBank succeeds');
+        $clonedLeadId = (int)($rClone['new_lead_id'] ?? 0);
+        assertTrue($clonedLeadId > 0, 'cloneLeadToBank returns new_lead_id');
+        if ($clonedLeadId > 0) {
+            $childRow = $fetchLead($link, $clonedLeadId);
+            assertSameValue($testLeadId, (int)($childRow['parent_lead_id'] ?? 0), 'Child lead has parent_lead_id = original_lead_id');
+            assertSameValue('LOGIN', $childRow['login_case_status'] ?? null, 'Child lead login_case_status is LOGIN');
+            assertSameValue('DOC_PICKUP', $childRow['lead_stage_new'] ?? null, 'Child lead lead_stage_new is DOC_PICKUP');
+            assertSameValue('LOGIN', $childRow['lead_status_new'] ?? null, 'Child lead lead_status_new is LOGIN');
+            assertSameValue(0, (int)($childRow['is_locked_final'] ?? -1), 'Child lead is_locked_final is 0');
+            assertSameValue('HDFC Bank', $childRow['login_bank_name'] ?? null, 'Child lead login_bank_name overridden');
+            assertSameValue('EXPRESS', $childRow['login_mode'] ?? null, 'Child lead login_mode overridden to EXPRESS');
+        }
+    }
+} finally {
+    if ($clonedLeadId > 0) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEAD_NOTES') . " WHERE lead_id = " . (int)$clonedLeadId);
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id = " . (int)$clonedLeadId);
+    }
+    if ($testLeadId > 0) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEAD_NOTES') . " WHERE lead_id = " . (int)$testLeadId);
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id = " . (int)$testLeadId);
+    }
+    if ($testCustId > 0) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_MAIN') . " WHERE ID = " . (int)$testCustId);
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);

@@ -1,0 +1,490 @@
+<?php
+
+function fetchLeadRecordById(mysqli $link, int $leadId): ?array
+{
+    if ($leadId <= 0) {
+        return null;
+    }
+    $stmt = mysqli_prepare($link, "SELECT * FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+    if (!$stmt) {
+        return null;
+    }
+    mysqli_stmt_bind_param($stmt, 'i', $leadId);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    $row = $res ? mysqli_fetch_assoc($res) : null;
+    mysqli_stmt_close($stmt);
+    return $row ?: null;
+}
+
+function addLeadAuditNote(mysqli $link, int $leadId, int $actorId, string $note): void
+{
+    $note = trim($note);
+    if ($leadId <= 0 || $note === '') {
+        return;
+    }
+    $stmt = mysqli_prepare(
+        $link,
+        "INSERT INTO " . tn('TBL_LEAD_NOTES') . " (lead_id, user_id, note, created_at) VALUES (?, ?, ?, NOW())"
+    );
+    if (!$stmt) {
+        return;
+    }
+    mysqli_stmt_bind_param($stmt, 'iis', $leadId, $actorId, $note);
+    mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+}
+
+function mapLegacyLeadStatusFromNew(string $leadStatusNew): string
+{
+    return match (strtoupper(trim($leadStatusNew))) {
+        'DISBURSED' => 'Converted',
+        'FOLLOWUP' => 'Follow_Up',
+        'REJECT' => 'Lost',
+        'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED' => 'In_Progress',
+        default => 'New',
+    };
+}
+
+function updateLeadSalesStage(mysqli $link, int $leadId, string $newStage, int $actorId, string $actorRole, string $note = ''): array
+{
+    $newStage = strtoupper(trim($newStage));
+    if (!in_array($newStage, leadSalesStageOptions(), true)) {
+        return ['ok' => false, 'code' => 400, 'message' => 'Invalid sales stage.'];
+    }
+
+    $lead = fetchLeadRecordById($link, $leadId);
+    if (!$lead) {
+        return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
+    }
+
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole)) {
+        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Only Admin or Super Admin can modify it.'];
+    }
+
+    $caseStatus = $lead['login_case_status'] ?? null;
+    $leadStatusNew = syncLegacyLeadStatus($newStage, $caseStatus);
+    $legacyStatus = mapLegacyLeadStatusFromNew($leadStatusNew);
+    $isFinal = ($newStage === 'REJECT') || in_array(strtoupper((string)$caseStatus), ['DISBURSED', 'REJECT'], true);
+
+    if ($isFinal) {
+        $stmt = mysqli_prepare(
+            $link,
+            "UPDATE " . tn('TBL_LEADS') . "
+             SET lead_stage_new = ?, lead_status_new = ?, lead_status = ?,
+                 is_locked_final = 1, locked_at = COALESCE(locked_at, NOW()), locked_by = COALESCE(locked_by, ?),
+                 updated_by = ?, updated_at = NOW()
+             WHERE lead_id = ?"
+        );
+        mysqli_stmt_bind_param($stmt, 'sssiii', $newStage, $leadStatusNew, $legacyStatus, $actorId, $actorId, $leadId);
+    } else {
+        $stmt = mysqli_prepare(
+            $link,
+            "UPDATE " . tn('TBL_LEADS') . "
+             SET lead_stage_new = ?, lead_status_new = ?, lead_status = ?,
+                 is_locked_final = 0, locked_at = NULL, locked_by = NULL,
+                 updated_by = ?, updated_at = NOW()
+             WHERE lead_id = ?"
+        );
+        mysqli_stmt_bind_param($stmt, 'sssii', $newStage, $leadStatusNew, $legacyStatus, $actorId, $leadId);
+    }
+
+    if (!mysqli_stmt_execute($stmt)) {
+        mysqli_stmt_close($stmt);
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to update sales stage.'];
+    }
+    mysqli_stmt_close($stmt);
+
+    $auditText = "Sales stage updated to {$newStage}" . ($note !== '' ? " — {$note}" : '');
+    addLeadAuditNote($link, $leadId, $actorId, $auditText);
+    logActivity($link, $actorId, 'UPDATE', "Lead #{$leadId}: {$auditText}", (string)$leadId, tn('TBL_LEADS'));
+
+    return [
+        'ok' => true,
+        'lead_id' => $leadId,
+        'lead_stage_new' => $newStage,
+        'lead_status_new' => $leadStatusNew,
+        'is_locked_final' => $isFinal ? 1 : 0,
+    ];
+}
+
+function pushLeadToLoginQueue(mysqli $link, int $leadId, int $actorId, string $actorRole, string $note = ''): array
+{
+    $lead = fetchLeadRecordById($link, $leadId);
+    if (!$lead) {
+        return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
+    }
+
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole)) {
+        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Only Admin or Super Admin can modify it.'];
+    }
+
+    $currentCase = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
+    if ($currentCase !== '' && !in_array($currentCase, ['LOGIN_QUEUE', 'REWORK'], true) && !canChangeFinalLeadStatus($actorRole)) {
+        return ['ok' => false, 'code' => 400, 'message' => 'Lead can only be pushed to Login Queue from sales stage or Rework.'];
+    }
+
+    $salesStage = 'DOC_PICKUP';
+    $caseStatus = 'LOGIN_QUEUE';
+    $leadStatusNew = syncLegacyLeadStatus($salesStage, $caseStatus);
+    $legacyStatus = mapLegacyLeadStatusFromNew($leadStatusNew);
+
+    $stmt = mysqli_prepare(
+        $link,
+        "UPDATE " . tn('TBL_LEADS') . "
+         SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?,
+             pushed_to_login_at = NOW(), pushed_to_login_by = ?,
+             rework_flag = 0, rework_stage = NULL,
+             is_locked_final = 0, locked_at = NULL, locked_by = NULL,
+             updated_by = ?, updated_at = NOW()
+         WHERE lead_id = ?"
+    );
+    mysqli_stmt_bind_param($stmt, 'ssssiii', $salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $actorId, $actorId, $leadId);
+    if (!mysqli_stmt_execute($stmt)) {
+        mysqli_stmt_close($stmt);
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Login Queue.'];
+    }
+    mysqli_stmt_close($stmt);
+
+    $auditText = $currentCase === 'REWORK'
+        ? "Re-pushed from Rework to Login Queue" . ($note !== '' ? " — {$note}" : '')
+        : "Pushed to Login Queue" . ($note !== '' ? " — {$note}" : '');
+    addLeadAuditNote($link, $leadId, $actorId, $auditText);
+    logActivity($link, $actorId, 'UPDATE', "Lead #{$leadId}: {$auditText}", (string)$leadId, tn('TBL_LEADS'));
+
+    return [
+        'ok' => true,
+        'lead_id' => $leadId,
+        'lead_stage_new' => $salesStage,
+        'login_case_status' => $caseStatus,
+        'lead_status_new' => $leadStatusNew,
+    ];
+}
+
+function sendLeadToRework(mysqli $link, int $leadId, int $actorId, string $actorRole, string $reworkReason): array
+{
+    $reworkReason = trim($reworkReason);
+    if ($reworkReason === '') {
+        return ['ok' => false, 'code' => 400, 'message' => 'Rework reason is required.'];
+    }
+
+    $lead = fetchLeadRecordById($link, $leadId);
+    if (!$lead) {
+        return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
+    }
+
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole)) {
+        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Only Admin or Super Admin can modify it.'];
+    }
+
+    $currentCase = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
+    if ($currentCase === '') {
+        return ['ok' => false, 'code' => 400, 'message' => 'Lead must be in Login Queue or post-login stage before sending to Rework.'];
+    }
+
+    $salesStage = $lead['lead_stage_new'] ?: 'DOC_PICKUP';
+    $caseStatus = 'REWORK';
+    $leadStatusNew = syncLegacyLeadStatus($salesStage, $caseStatus);
+    $legacyStatus = mapLegacyLeadStatusFromNew($leadStatusNew);
+    $reworkStage = in_array($currentCase, ['LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'], true) ? 'BANK' : 'INTERNAL';
+
+    $stmt = mysqli_prepare(
+        $link,
+        "UPDATE " . tn('TBL_LEADS') . "
+         SET login_case_status = ?, lead_status_new = ?, lead_status = ?,
+             rework_flag = 1, rework_stage = ?, rework_reason = ?, rework_count = rework_count + 1,
+             back_office_user_id = ?,
+             is_locked_final = 0, locked_at = NULL, locked_by = NULL,
+             updated_by = ?, updated_at = NOW()
+         WHERE lead_id = ?"
+    );
+    mysqli_stmt_bind_param($stmt, 'sssssiii', $caseStatus, $leadStatusNew, $legacyStatus, $reworkStage, $reworkReason, $actorId, $actorId, $leadId);
+    if (!mysqli_stmt_execute($stmt)) {
+        mysqli_stmt_close($stmt);
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to send lead to Rework.'];
+    }
+    mysqli_stmt_close($stmt);
+
+    $auditText = "Sent to Rework ({$reworkStage}): {$reworkReason}";
+    addLeadAuditNote($link, $leadId, $actorId, $auditText);
+    logActivity($link, $actorId, 'UPDATE', "Lead #{$leadId}: {$auditText}", (string)$leadId, tn('TBL_LEADS'));
+
+    return [
+        'ok' => true,
+        'lead_id' => $leadId,
+        'login_case_status' => $caseStatus,
+        'lead_status_new' => $leadStatusNew,
+        'rework_flag' => 1,
+        'rework_reason' => $reworkReason,
+    ];
+}
+
+function pushLeadToBankLogin(mysqli $link, int $leadId, int $actorId, string $actorRole, array $extra = []): array
+{
+    $lead = fetchLeadRecordById($link, $leadId);
+    if (!$lead) {
+        return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
+    }
+
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole)) {
+        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Only Admin or Super Admin can modify it.'];
+    }
+
+    $currentCase = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
+    if ($currentCase !== 'LOGIN_QUEUE' && !canChangeFinalLeadStatus($actorRole)) {
+        return ['ok' => false, 'code' => 400, 'message' => 'Lead must be in LOGIN_QUEUE before pushing to Bank Login.'];
+    }
+
+    $salesStage = 'DOC_PICKUP';
+    $caseStatus = 'LOGIN';
+    $leadStatusNew = syncLegacyLeadStatus($salesStage, $caseStatus);
+    $legacyStatus = mapLegacyLeadStatusFromNew($leadStatusNew);
+    $loginBankName = isset($extra['login_bank_name']) && trim((string)$extra['login_bank_name']) !== ''
+        ? trim((string)$extra['login_bank_name'])
+        : ($lead['login_bank_name'] ?? null);
+    $loanAppNo = isset($extra['loan_app_no']) && trim((string)$extra['loan_app_no']) !== ''
+        ? trim((string)$extra['loan_app_no'])
+        : ($lead['loan_app_no'] ?? null);
+    $loginMode = isset($extra['login_mode']) && in_array(strtoupper(trim((string)$extra['login_mode'])), loginModeOptions(), true)
+        ? strtoupper(trim((string)$extra['login_mode']))
+        : ($lead['login_mode'] ?? null);
+
+    $stmt = mysqli_prepare(
+        $link,
+        "UPDATE " . tn('TBL_LEADS') . "
+         SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?,
+             login_status = 'SUCCESS', back_office_user_id = ?,
+             login_submitted_by = ?, login_submitted_at = NOW(),
+             login_bank_name = ?, loan_app_no = ?, login_mode = ?,
+             rework_flag = 0, rework_stage = NULL,
+             is_locked_final = 0, locked_at = NULL, locked_by = NULL,
+             updated_by = ?, updated_at = NOW()
+         WHERE lead_id = ?"
+    );
+    mysqli_stmt_bind_param(
+        $stmt,
+        'ssssiisssii',
+        $salesStage,
+        $caseStatus,
+        $leadStatusNew,
+        $legacyStatus,
+        $actorId,
+        $actorId,
+        $loginBankName,
+        $loanAppNo,
+        $loginMode,
+        $actorId,
+        $leadId
+    );
+    if (!mysqli_stmt_execute($stmt)) {
+        mysqli_stmt_close($stmt);
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Bank Login.'];
+    }
+    mysqli_stmt_close($stmt);
+
+    $auditText = "Logged into Bank (LOGIN)" . (!empty($loginBankName) ? " — Bank: {$loginBankName}" : '');
+    addLeadAuditNote($link, $leadId, $actorId, $auditText);
+    logActivity($link, $actorId, 'UPDATE', "Lead #{$leadId}: {$auditText}", (string)$leadId, tn('TBL_LEADS'));
+
+    return [
+        'ok' => true,
+        'lead_id' => $leadId,
+        'login_case_status' => $caseStatus,
+        'lead_status_new' => $leadStatusNew,
+        'login_status' => 'SUCCESS',
+        'back_office_user_id' => $actorId,
+    ];
+}
+
+function updateLeadCaseStatus(mysqli $link, int $leadId, string $newCaseStatus, int $actorId, string $actorRole, array $extra = []): array
+{
+    $newCaseStatus = strtoupper(trim($newCaseStatus));
+    if (!in_array($newCaseStatus, loginCaseStatusOptions(), true)) {
+        return ['ok' => false, 'code' => 400, 'message' => 'Invalid login case status.'];
+    }
+
+    if ($newCaseStatus === 'REWORK') {
+        return sendLeadToRework($link, $leadId, $actorId, $actorRole, (string)($extra['rework_reason'] ?? ''));
+    }
+
+    $lead = fetchLeadRecordById($link, $leadId);
+    if (!$lead) {
+        return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
+    }
+
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole)) {
+        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Only Admin or Super Admin can change its status.'];
+    }
+
+    $salesStage = $lead['lead_stage_new'] ?: 'DOC_PICKUP';
+    if ($salesStage === 'NEW' || $salesStage === 'FOLLOWUP') {
+        $salesStage = 'DOC_PICKUP';
+    }
+    $leadStatusNew = syncLegacyLeadStatus($salesStage, $newCaseStatus);
+    $legacyStatus = mapLegacyLeadStatusFromNew($leadStatusNew);
+    $isFinal = in_array($newCaseStatus, ['DISBURSED', 'REJECT'], true);
+
+    $loginStatus = $lead['login_status'] ?? null;
+    if (in_array($newCaseStatus, ['LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED'], true) && empty($loginStatus)) {
+        $loginStatus = 'SUCCESS';
+    } elseif ($newCaseStatus === 'REJECT') {
+        $loginStatus = 'REJECTED';
+    }
+
+    $reworkFlag = $newCaseStatus === 'REWORK' ? 1 : 0;
+
+    if ($isFinal) {
+        $stmt = mysqli_prepare(
+            $link,
+            "UPDATE " . tn('TBL_LEADS') . "
+             SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?,
+                 login_status = ?, rework_flag = ?, rework_stage = NULL,
+                 is_locked_final = 1, locked_at = NOW(), locked_by = ?,
+                 updated_by = ?, updated_at = NOW()
+             WHERE lead_id = ?"
+        );
+        mysqli_stmt_bind_param($stmt, 'sssssiiii', $salesStage, $newCaseStatus, $leadStatusNew, $legacyStatus, $loginStatus, $reworkFlag, $actorId, $actorId, $leadId);
+    } else {
+        $stmt = mysqli_prepare(
+            $link,
+            "UPDATE " . tn('TBL_LEADS') . "
+             SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?,
+                 login_status = ?, rework_flag = ?, rework_stage = NULL,
+                 is_locked_final = 0, locked_at = NULL, locked_by = NULL,
+                 updated_by = ?, updated_at = NOW()
+             WHERE lead_id = ?"
+        );
+        mysqli_stmt_bind_param($stmt, 'sssssiii', $salesStage, $newCaseStatus, $leadStatusNew, $legacyStatus, $loginStatus, $reworkFlag, $actorId, $leadId);
+    }
+
+    if (!mysqli_stmt_execute($stmt)) {
+        mysqli_stmt_close($stmt);
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to update case status.'];
+    }
+    mysqli_stmt_close($stmt);
+
+    $note = trim((string)($extra['note'] ?? ''));
+    $auditText = "Case status updated to {$newCaseStatus}" . ($note !== '' ? " — {$note}" : '');
+    addLeadAuditNote($link, $leadId, $actorId, $auditText);
+    logActivity($link, $actorId, 'UPDATE', "Lead #{$leadId}: {$auditText}", (string)$leadId, tn('TBL_LEADS'));
+
+    return [
+        'ok' => true,
+        'lead_id' => $leadId,
+        'login_case_status' => $newCaseStatus,
+        'lead_status_new' => $leadStatusNew,
+        'is_locked_final' => $isFinal ? 1 : 0,
+    ];
+}
+
+function cloneLeadToBank(mysqli $link, int $leadId, int $actorId, string $actorRole, array $overrides = []): array
+{
+    $lead = fetchLeadRecordById($link, $leadId);
+    if (!$lead) {
+        return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
+    }
+
+    $boTeamRes = mysqli_query($link, "SELECT ID FROM " . tn('TBL_TEAMS') . " WHERE NAME = 'back_office' LIMIT 1");
+    $boTeam = $boTeamRes ? mysqli_fetch_assoc($boTeamRes) : null;
+    $boTeamId = $boTeam ? (int)$boTeam['ID'] : (int)($lead['team_id'] ?? 0);
+    $boUser = (int)($lead['assigned_to'] ?? $actorId);
+    if ($boTeamId > 0) {
+        $buRes = mysqli_query($link, "SELECT ID FROM " . tn('TBL_USERS') . " WHERE TEAM_ID = {$boTeamId} AND STATUS = 'Active' LIMIT 1");
+        $bu = $buRes ? mysqli_fetch_assoc($buRes) : null;
+        if ($bu) {
+            $boUser = (int)$bu['ID'];
+        }
+    }
+
+    $allowedColsResult = mysqli_query($link, "SHOW COLUMNS FROM " . tn('TBL_LEADS'));
+    $allowedCols = [];
+    if ($allowedColsResult) {
+        while ($c = mysqli_fetch_assoc($allowedColsResult)) {
+            $allowedCols[] = $c['Field'];
+        }
+    }
+
+    $copyCols = [
+        'cust_id', 'NAME', 'MOBILE', 'COMPANY_NAME', 'OTHER_INFO', 'other_info_2', 'CALL_STATUS', 'PIPELINE_STATUS', 'NOTE',
+        'lead_status', 'lead_stage', 'priority', 'created_by', 'login_date', 'net_salary', 'salary_account',
+        'bank_name', 'loan_amount', 'loan_tenure', 'ADDED_BY', 'promo_code', 'login_bank_name', 'login_mode',
+        'loan_type', 'loan_app_no', 'login_location', 'bank_rm_name', 'bt_details', 'dsa_name', 'remarks',
+        'lost_reason', 'converted_at',
+    ];
+    $copyCols = array_values(array_intersect($copyCols, $allowedCols));
+
+    $overrideKeys = ['login_bank_name', 'loan_app_no', 'bank_rm_name', 'dsa_name', 'login_mode', 'remarks'];
+    $vals = [];
+    foreach ($copyCols as $col) {
+        if ($col === 'lead_status') {
+            $vals[] = 'In_Progress';
+        } elseif ($col === 'converted_at' || $col === 'lost_reason') {
+            $vals[] = null;
+        } elseif ($col === 'created_by') {
+            $vals[] = (string)$actorId;
+        } elseif (in_array($col, $overrideKeys, true) && array_key_exists($col, $overrides) && trim((string)$overrides[$col]) !== '') {
+            $val = trim((string)$overrides[$col]);
+            if ($col === 'login_mode') {
+                $val = strtoupper($val);
+                if (!in_array($val, loginModeOptions(), true)) {
+                    $val = $lead[$col] ?? null;
+                }
+            }
+            $vals[] = $val;
+        } else {
+            $vals[] = $lead[$col] ?? null;
+        }
+    }
+
+    $colList = '`' . implode('`,`', $copyCols) . '`';
+    $placeholders = rtrim(str_repeat('?,', count($copyCols)), ',');
+
+    $sql = "INSERT INTO " . tn('TBL_LEADS') . " (
+                {$colList},
+                lead_stage_new, login_case_status, lead_status_new, login_status,
+                is_locked_final, locked_at, locked_by,
+                rework_flag, rework_stage, rework_reason, rework_count,
+                parent_lead_id, assigned_to, team_id, assigned_by, updated_by,
+                pushed_to_login_at, pushed_to_login_by, created_at, updated_at
+            ) VALUES (
+                {$placeholders},
+                'DOC_PICKUP', 'LOGIN', 'LOGIN', 'PENDING',
+                0, NULL, NULL,
+                0, NULL, NULL, 0,
+                ?, ?, ?, ?, ?,
+                NOW(), ?, NOW(), NOW()
+            )";
+
+    $stmt = mysqli_prepare($link, $sql);
+    if (!$stmt) {
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to prepare clone statement.'];
+    }
+
+    $types = str_repeat('s', count($copyCols)) . 'iiiiii';
+    $params = array_merge($vals, [$leadId, $boUser, $boTeamId, $actorId, $actorId, $actorId]);
+    mysqli_stmt_bind_param($stmt, $types, ...$params);
+
+    if (!mysqli_stmt_execute($stmt)) {
+        mysqli_stmt_close($stmt);
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to clone lead for another bank.'];
+    }
+    $newId = (int)mysqli_insert_id($link);
+    mysqli_stmt_close($stmt);
+
+    $bankLabel = trim((string)($overrides['login_bank_name'] ?? ''));
+    $auditText = "Cloned lead #{$leadId} into new bank login #{$newId}" . ($bankLabel !== '' ? " ({$bankLabel})" : '');
+    addLeadAuditNote($link, $newId, $actorId, $auditText);
+    addLeadAuditNote($link, $leadId, $actorId, $auditText);
+    logActivity($link, $actorId, 'INSERT', $auditText, (string)$newId, tn('TBL_LEADS'));
+
+    return [
+        'ok' => true,
+        'new_lead_id' => $newId,
+        'parent_lead_id' => $leadId,
+        'lead_stage_new' => 'DOC_PICKUP',
+        'login_case_status' => 'LOGIN',
+        'lead_status_new' => 'LOGIN',
+        'is_locked_final' => 0,
+        'message' => "Lead cloned for another bank login (#{$newId})",
+    ];
+}

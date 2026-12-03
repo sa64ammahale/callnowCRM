@@ -9,6 +9,7 @@ ensureLeadModuleSchema($link);
 mysqli_set_charset($link, 'utf8mb4');
 
 $statusOptions = leadStatusOptions();
+$salesStageOptions = leadSalesStageOptions();
 $loginModeOptions = loginModeOptions();
 $loanTypeOptions = loanTypeOptions();
 $bankOptions = indianBankOptions();
@@ -29,6 +30,7 @@ $form = [
     'promo_code' => '',
     'assigned_to' => (string)USER_ID,
     'login_bank_name' => '',
+    'lead_stage_new' => 'NEW',
     'lead_status_new' => 'LEAD',
     'login_mode' => '',
     'loan_type' => '',
@@ -39,6 +41,7 @@ $form = [
     'remarks' => '',
     'dsa_name' => '',
     'other_info' => '',
+    'other_info_2' => '',
     'next_followup_at' => ''
 ];
 
@@ -53,11 +56,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $form[$key] = trim((string)($_POST[$key] ?? $value));
         }
 
-        if (!$canMoveStage) {
-            $form['lead_status_new'] = 'LEAD';
-        } else {
-            $form['lead_status_new'] = in_array($form['lead_status_new'], $statusOptions, true) ? $form['lead_status_new'] : 'LEAD';
+        $form['lead_stage_new'] = strtoupper(trim((string)$form['lead_stage_new']));
+        if (!in_array($form['lead_stage_new'], $salesStageOptions, true)) {
+            $form['lead_stage_new'] = 'NEW';
         }
+        $form['lead_status_new'] = syncLegacyLeadStatus($form['lead_stage_new'], null);
+        if ($canMoveStage && isset($_POST['lead_status_new']) && trim((string)$_POST['lead_status_new']) !== '') {
+            $postedStatus = strtoupper(trim((string)$_POST['lead_status_new']));
+            if (in_array($postedStatus, $statusOptions, true) && !isset($_POST['lead_stage_new'])) {
+                $form['lead_status_new'] = $postedStatus;
+            }
+        }
+        $form['login_mode'] = strtoupper(trim((string)$form['login_mode']));
         $form['login_mode'] = in_array($form['login_mode'], $loginModeOptions, true) ? $form['login_mode'] : '';
 
         $assignedTo = (int)$form['assigned_to'];
@@ -151,11 +161,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     "INSERT INTO " . tn('TBL_LEADS') . " (
                         cust_id, assigned_to, team_id, assigned_by, lead_status, lead_stage, priority, created_by, updated_by,
                         login_date, net_salary, salary_account, bank_name, loan_amount, loan_tenure, promo_code,
-                        login_bank_name, lead_status_new, login_mode, loan_type, loan_app_no, login_location,
-                        bank_rm_name, bt_details, remarks, dsa_name, next_followup_at, created_at, updated_at
+                        login_bank_name, lead_stage_new, lead_status_new, login_mode, loan_type, loan_app_no, login_location,
+                        bank_rm_name, bt_details, remarks, dsa_name, other_info_2, next_followup_at, created_at, updated_at
                     ) VALUES (
                         ?, ?, ?, ?, ?, 'Cold', 'Medium', ?, ?,
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW()
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW()
                     )"
                 );
                 $assignedBy = USER_ID;
@@ -168,6 +178,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $loanTenure = $form['loan_tenure'];
                 $promoCode = $form['promo_code'];
                 $loginBankName = $form['login_bank_name'];
+                $leadStageNew = $form['lead_stage_new'];
                 $leadStatusNew = $form['lead_status_new'];
                 $loginMode = $form['login_mode'];
                 $loanType = $form['loan_type'];
@@ -177,9 +188,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $btDetails = $form['bt_details'];
                 $remarks = $form['remarks'];
                 $dsaName = $form['dsa_name'];
+                $otherInfo2 = $form['other_info_2'];
                 mysqli_stmt_bind_param(
                     $stmt,
-                    'iiiisiissssssssssssssssss',
+                    'iiiisiissssssssssssssssssss',
                     $custId,
                     $assignedTo,
                     $teamId,
@@ -195,6 +207,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $loanTenure,
                     $promoCode,
                     $loginBankName,
+                    $leadStageNew,
                     $leadStatusNew,
                     $loginMode,
                     $loanType,
@@ -204,6 +217,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $btDetails,
                     $remarks,
                     $dsaName,
+                    $otherInfo2,
                     $nextFollowup
                 );
                 mysqli_stmt_execute($stmt);
@@ -223,7 +237,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $success = "Lead created successfully. <a href='lead_view.php?id={$leadId}' class='alert-link'>Open lead</a>";
 
                 foreach ($form as $key => $value) {
-                    $form[$key] = $key === 'assigned_to' ? (string)USER_ID : ($key === 'lead_status_new' ? 'LEAD' : '');
+                    $form[$key] = $key === 'assigned_to'
+                        ? (string)USER_ID
+                        : ($key === 'lead_stage_new' ? 'NEW' : ($key === 'lead_status_new' ? 'LEAD' : ''));
                 }
             } catch (Throwable $e) {
                 mysqli_rollback($link);

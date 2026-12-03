@@ -29,7 +29,7 @@ if ($action === 'move_stage') {
         api_error('Invalid lead or target stage', 400);
     }
 
-    $stmt = mysqli_prepare($link, "SELECT lead_id, assigned_to, team_id, lead_status_new FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+    $stmt = mysqli_prepare($link, "SELECT lead_id, assigned_to, team_id, lead_status_new, lead_stage_new, login_case_status, is_locked_final FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
     mysqli_stmt_bind_param($stmt, 'i', $leadId);
     mysqli_stmt_execute($stmt);
     $lead = mysqli_stmt_get_result($stmt)->fetch_assoc();
@@ -41,11 +41,69 @@ if ($action === 'move_stage') {
     if (!canEditLead($lead)) {
         api_error('This lead is not in your accessible tray', 403);
     }
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus()) {
+        api_error('This lead is finalized and locked. Only Admin or Super Admin can change its status.', 403);
+    }
 
     $prevStage = strtoupper(trim((string)($lead['lead_status_new'] ?? 'LEAD')));
     if ($prevStage !== $newStage) {
-        $upd = mysqli_prepare($link, "UPDATE " . tn('TBL_LEADS') . " SET lead_status_new = ?, updated_at = NOW() WHERE lead_id = ?");
-        mysqli_stmt_bind_param($upd, 'si', $newStage, $leadId);
+        $newSalesStage = $lead['lead_stage_new'] ?? 'NEW';
+        $newCaseStatus = $lead['login_case_status'] ?? null;
+        $isFinalNow = in_array($newStage, ['DISBURSED', 'REJECT'], true) ? 1 : 0;
+
+        switch ($newStage) {
+            case 'LEAD':
+                $newSalesStage = 'NEW';
+                $newCaseStatus = null;
+                break;
+            case 'FOLLOWUP':
+                $newSalesStage = 'FOLLOWUP';
+                $newCaseStatus = null;
+                break;
+            case 'INTERNAL_UNDERWRITING':
+                $newSalesStage = 'DOC_PICKUP';
+                if (strtoupper((string)$newCaseStatus) !== 'REWORK') {
+                    $newCaseStatus = 'LOGIN_QUEUE';
+                }
+                break;
+            case 'LOGIN':
+            case 'BANK_UNDERWRITING':
+            case 'SANCTIONED':
+            case 'DISBURSED':
+                $newSalesStage = 'DOC_PICKUP';
+                $newCaseStatus = $newStage;
+                break;
+            case 'REJECT':
+                if (!empty($lead['login_case_status'])) {
+                    $newCaseStatus = 'REJECT';
+                } else {
+                    $newSalesStage = 'REJECT';
+                }
+                break;
+        }
+
+        $actorId = (int)USER_ID;
+        if ($isFinalNow === 1) {
+            $upd = mysqli_prepare(
+                $link,
+                "UPDATE " . tn('TBL_LEADS') . "
+                 SET lead_status_new = ?, lead_stage_new = ?, login_case_status = ?,
+                     is_locked_final = 1, locked_at = NOW(), locked_by = ?,
+                     updated_by = ?, updated_at = NOW()
+                 WHERE lead_id = ?"
+            );
+            mysqli_stmt_bind_param($upd, 'sssiii', $newStage, $newSalesStage, $newCaseStatus, $actorId, $actorId, $leadId);
+        } else {
+            $upd = mysqli_prepare(
+                $link,
+                "UPDATE " . tn('TBL_LEADS') . "
+                 SET lead_status_new = ?, lead_stage_new = ?, login_case_status = ?,
+                     is_locked_final = 0, locked_at = NULL, locked_by = NULL,
+                     updated_by = ?, updated_at = NOW()
+                 WHERE lead_id = ?"
+            );
+            mysqli_stmt_bind_param($upd, 'sssii', $newStage, $newSalesStage, $newCaseStatus, $actorId, $leadId);
+        }
         if (!mysqli_stmt_execute($upd)) {
             api_error('Failed to update lead stage', 500);
         }

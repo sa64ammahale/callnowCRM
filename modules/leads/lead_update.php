@@ -29,7 +29,7 @@ if (!isSuperAdmin() && !empty($accessibleUserIds)) {
 }
 
 $leadSql = "
-    SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, m.MAINDATABASE_MOBILE
+    SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status, l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, m.MAINDATABASE_MOBILE
     FROM " . tn('TBL_LEADS') . " l
     LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
     WHERE l.lead_id = ?{$accessWhere}
@@ -48,7 +48,11 @@ if (!$leadRow) {
 }
 
 $accessibleUserIds = getAccessibleUserIds($link);
-$leadForCheck = ['assigned_to' => (int)$leadRow['assigned_to'], 'team_id' => (int)($leadRow['team_id'] ?? 0)];
+$leadForCheck = [
+    'assigned_to' => (int)$leadRow['assigned_to'],
+    'team_id' => (int)($leadRow['team_id'] ?? 0),
+    'login_case_status' => $leadRow['login_case_status'] ?? null,
+];
 if (!canEditLead($leadForCheck)) {
     $_SESSION['success_message'] = 'This lead is not in your tray. Pull it into your tray first.';
     $_SESSION['flash_class'] = 'danger';
@@ -79,6 +83,8 @@ try {
     }
 
     $statusOptions = leadStatusOptions();
+    $salesStageOptions = leadSalesStageOptions();
+    $caseStatusOptions = loginCaseStatusOptions();
     $loginModeOptions = loginModeOptions();
 
     $payload = [
@@ -94,8 +100,10 @@ try {
         'promo_code' => trim((string)($_POST['promo_code'] ?? '')),
         'assigned_to' => (int)($_POST['assigned_to'] ?? 0),
         'login_bank_name' => trim((string)($_POST['login_bank_name'] ?? '')),
-        'lead_status_new' => trim((string)($_POST['lead_status_new'] ?? 'LEAD')),
-        'login_mode' => trim((string)($_POST['login_mode'] ?? '')),
+        'lead_stage_new' => strtoupper(trim((string)($_POST['lead_stage_new'] ?? ($leadRow['lead_stage_new'] ?? 'NEW')))),
+        'login_case_status' => strtoupper(trim((string)($_POST['login_case_status'] ?? ($leadRow['login_case_status'] ?? '')))),
+        'lead_status_new' => strtoupper(trim((string)($_POST['lead_status_new'] ?? ($leadRow['lead_status_new'] ?? 'LEAD')))),
+        'login_mode' => strtoupper(trim((string)($_POST['login_mode'] ?? ''))),
         'loan_type' => trim((string)($_POST['loan_type'] ?? '')),
         'loan_app_no' => trim((string)($_POST['loan_app_no'] ?? '')),
         'login_location' => trim((string)($_POST['login_location'] ?? '')),
@@ -104,6 +112,7 @@ try {
         'remarks' => trim((string)($_POST['remarks'] ?? '')),
         'dsa_name' => trim((string)($_POST['dsa_name'] ?? '')),
         'other_info' => trim((string)($_POST['other_info'] ?? '')),
+        'other_info_2' => trim((string)($_POST['other_info_2'] ?? ($leadRow['other_info_2'] ?? ''))),
         'next_followup_at' => normalizeFollowupDate($_POST['next_followup_at'] ?? null),
         'login_status' => trim((string)($_POST['login_status'] ?? '')),
         'rework_flag' => (int)($_POST['rework_flag'] ?? 0),
@@ -135,6 +144,22 @@ try {
         }
     }
 
+    if (!in_array($payload['lead_stage_new'], $salesStageOptions, true)) {
+        $payload['lead_stage_new'] = (string)($leadRow['lead_stage_new'] ?? 'NEW');
+    }
+    if ($payload['login_case_status'] !== '' && !in_array($payload['login_case_status'], $caseStatusOptions, true)) {
+        $payload['login_case_status'] = (string)($leadRow['login_case_status'] ?? '');
+    }
+    $loginCaseStatusVal = $payload['login_case_status'] !== '' ? $payload['login_case_status'] : null;
+
+    $prevSalesStage = strtoupper(trim((string)($leadRow['lead_stage_new'] ?? 'NEW')));
+    $prevCaseStatus = strtoupper(trim((string)($leadRow['login_case_status'] ?? '')));
+    $statusChanged = ($payload['lead_stage_new'] !== $prevSalesStage) || (($loginCaseStatusVal ?? '') !== $prevCaseStatus);
+
+    if (isLeadLockedFinal($leadRow) && !canChangeFinalLeadStatus() && $statusChanged) {
+        throw new RuntimeException('This lead is finalized and locked. Only Admin or Super Admin can change its status.');
+    }
+
     if (!in_array($payload['lead_status_new'], $statusOptions, true)) {
         $payload['lead_status_new'] = 'LEAD';
     }
@@ -142,25 +167,31 @@ try {
         $payload['login_mode'] = '';
     }
 
-    // Stage gating for the loan workflow
-    $stageOrder = array_flip(['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT']);
-    $canMoveStage = canMoveLeadStage();
-    $prevStage = $leadRow['lead_status_new'] ?? 'LEAD';
-    if (!$canMoveStage) {
-        $payload['lead_status_new'] = $prevStage;
+    if (isset($_POST['lead_stage_new']) || isset($_POST['login_case_status'])) {
+        $payload['lead_status_new'] = syncLegacyLeadStatus($payload['lead_stage_new'], $loginCaseStatusVal);
+    } else {
+        // Legacy stage gating when form only submits lead_status_new
+        $stageOrder = array_flip(['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT']);
+        $canMoveStage = canMoveLeadStage();
+        $prevStage = $leadRow['lead_status_new'] ?? 'LEAD';
+        if (!$canMoveStage) {
+            $payload['lead_status_new'] = $prevStage;
+        }
+        $newStage = $payload['lead_status_new'];
+        $newRank = $stageOrder[$newStage] ?? 0;
+        $prevRank = $stageOrder[$prevStage] ?? 0;
+        if ($newStage !== 'REJECT' && $newRank > $stageOrder['INTERNAL_UNDERWRITING'] && $prevRank < $stageOrder['INTERNAL_UNDERWRITING']) {
+            throw new RuntimeException('Complete Internal Underwriting before Bank Login.');
+        }
+        if (in_array($newStage, ['BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED'], true) && $payload['login_status'] !== 'SUCCESS') {
+            throw new RuntimeException('Set Login Status to Success before Bank Underwriting.');
+        }
     }
-    $newStage = $payload['lead_status_new'];
-    $prevStage = $leadRow['lead_status_new'] ?? 'LEAD';
-    $newRank = $stageOrder[$newStage] ?? 0;
-    $prevRank = $stageOrder[$prevStage] ?? 0;
-    // Cannot advance past INTERNAL_UNDERWRITING unless already there or beyond
-    if ($newStage !== 'REJECT' && $newRank > $stageOrder['INTERNAL_UNDERWRITING'] && $prevRank < $stageOrder['INTERNAL_UNDERWRITING']) {
-        throw new RuntimeException('Complete Internal Underwriting before Bank Login.');
-    }
-    // BANK_UNDERWRITING requires successful bank login
-    if (in_array($newStage, ['BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED'], true) && $payload['login_status'] !== 'SUCCESS') {
-        throw new RuntimeException('Set Login Status to Success before Bank Underwriting.');
-    }
+
+    $isFinalNow = in_array((string)$loginCaseStatusVal, ['DISBURSED', 'REJECT'], true) || $payload['lead_stage_new'] === 'REJECT';
+    $isLockedFinalVal = $isFinalNow ? 1 : 0;
+    $lockedAtVal = $isFinalNow ? ($leadRow['locked_at'] ?: date('Y-m-d H:i:s')) : null;
+    $lockedByVal = $isFinalNow ? ($leadRow['locked_by'] ?: USER_ID) : null;
     // Validate login_status / rework_stage enums
     if ($payload['login_status'] !== '' && !in_array($payload['login_status'], ['PENDING', 'SUCCESS', 'REWORK_PENDING', 'REJECTED'], true)) {
         $payload['login_status'] = '';
@@ -220,10 +251,13 @@ try {
         $link,
         "UPDATE " . tn('TBL_LEADS') . "
          SET assigned_to = ?, team_id = ?, login_date = ?, net_salary = ?, salary_account = ?, bank_name = ?,
-              loan_amount = ?, loan_tenure = ?, promo_code = ?, login_bank_name = ?, lead_status_new = ?,
+              loan_amount = ?, loan_tenure = ?, promo_code = ?, login_bank_name = ?,
+              lead_stage_new = ?, login_case_status = ?, lead_status_new = ?,
               login_mode = ?, loan_type = ?, loan_app_no = ?, login_location = ?, bank_rm_name = ?,
-              bt_details = ?, remarks = ?, dsa_name = ?, next_followup_at = ?, lead_status = ?,
-              login_status = ?, rework_flag = ?, rework_stage = ?, updated_by = ?, updated_at = NOW()
+              bt_details = ?, remarks = ?, dsa_name = ?, other_info_2 = ?, next_followup_at = ?, lead_status = ?,
+              login_status = ?, rework_flag = ?, rework_stage = ?,
+              is_locked_final = ?, locked_at = ?, locked_by = ?,
+              updated_by = ?, updated_at = NOW()
           WHERE lead_id = ?"
     );
     $assignedTo = $payload['assigned_to'];
@@ -236,6 +270,7 @@ try {
     $loanTenure = $payload['loan_tenure'];
     $promoCode = $payload['promo_code'];
     $loginBankName = $payload['login_bank_name'];
+    $leadStageNew = $payload['lead_stage_new'];
     $leadStatusNew = $payload['lead_status_new'];
     $loginMode = $payload['login_mode'];
     $loanType = $payload['loan_type'];
@@ -245,6 +280,7 @@ try {
     $btDetails = $payload['bt_details'];
     $remarks = $payload['remarks'];
     $dsaName = $payload['dsa_name'];
+    $otherInfo2 = $payload['other_info_2'];
     $nextFollowupAt = $payload['next_followup_at'];
     $loginStatus = $payload['login_status'];
     $reworkFlag = $payload['rework_flag'];
@@ -252,7 +288,7 @@ try {
     $updatedBy = USER_ID;
     mysqli_stmt_bind_param(
         $stmt,
-        'iissssssssssssssssssssisii',
+        'iisssssssssssssssssssssssisisiii',
         $assignedTo,
         $teamId,
         $loginDate,
@@ -263,6 +299,8 @@ try {
         $loanTenure,
         $promoCode,
         $loginBankName,
+        $leadStageNew,
+        $loginCaseStatusVal,
         $leadStatusNew,
         $loginMode,
         $loanType,
@@ -272,11 +310,15 @@ try {
         $btDetails,
         $remarks,
         $dsaName,
+        $otherInfo2,
         $nextFollowupAt,
         $legacyStatus,
         $loginStatus,
         $reworkFlag,
         $reworkStage,
+        $isLockedFinalVal,
+        $lockedAtVal,
+        $lockedByVal,
         $updatedBy,
         $leadId
     );
