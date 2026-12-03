@@ -11,11 +11,24 @@ $isCreateMode = ($leadId <= 0);
 
 $statusOptions = leadStatusOptions();
 $salesStageOptions = leadSalesStageOptions();
+$salesStageMeta = leadSalesStageMeta();
 $caseStatusOptions = loginCaseStatusOptions();
 $caseStatusMeta = loginCaseStatusMeta();
 $loginModeOptions = loginModeOptions();
 $loanTypeOptions = loanTypeOptions();
 $bankOptions = indianBankOptions();
+$colLabels = [];
+$formCustomColumns = [];
+if (function_exists('getLeadConfiguredColumns')) {
+    foreach (getLeadConfiguredColumns($link) as $cfgCol) {
+        $ck = (string)($cfgCol['column_key'] ?? '');
+        if ($ck !== '') {
+            $colLabels[$ck] = (string)($cfgCol['display_label'] ?? $ck);
+        }
+    }
+    $formCustomColumns = getLeadConfiguredColumns($link, ['is_active' => 1, 'is_system' => 0, 'show_in_form' => 1]);
+}
+$lbl = static fn (string $key, string $default): string => htmlspecialchars($colLabels[$key] ?? $default, ENT_QUOTES, 'UTF-8');
 $TBL_USERS = getLeadAssignableTBL_USERS($link);
 $canEditAssignment = canEditLeadAssignment();
 $canMoveStage = canMoveLeadStage();
@@ -114,6 +127,7 @@ if ($isCreateMode) {
     $notes = [];
     $followups = [];
     $callLogs = [];
+    $leadCustomFields = is_array($_POST['custom_fields'] ?? null) ? $_POST['custom_fields'] : [];
 } else {
     $accessCondition = getLeadAccessCondition($link, 'l');
     $accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
@@ -444,7 +458,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <label class="form-label">Sales Stage</label>
                             <select name="lead_stage_new" id="lvSalesStage" class="form-select" <?= $statusDisabled ? 'disabled' : '' ?>>
                                 <?php foreach ($salesStageOptions as $sg): ?>
-                                    <option value="<?= htmlspecialchars($sg) ?>" <?= $currentSalesStage === $sg ? 'selected' : '' ?>><?= htmlspecialchars($sg) ?></option>
+                                    <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>" <?= $currentSalesStage === $sg ? 'selected' : '' ?>><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
                                 <?php endforeach; ?>
                             </select>
                             <?php if ($statusDisabled): ?>
@@ -497,7 +511,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             </select>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Disposition Remark</label>
+                            <label class="form-label"><?= $lbl('remarks', 'Disposition Remark') ?></label>
                             <textarea name="remarks" class="form-control" rows="2" placeholder="Lead status notes..."><?= htmlspecialchars($lead['remarks'] ?? '') ?></textarea>
                         </div>
                     </div>
@@ -512,11 +526,11 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <div class="card-body p-3">
                     <div class="row g-2">
                         <div class="col-sm-6">
-                            <label class="form-label">Customer Name <?php if ($isCreateMode): ?><span class="text-danger">*</span><?php endif; ?></label>
+                            <label class="form-label"><?= $lbl('customer_name', 'Customer Name') ?> <?php if ($isCreateMode): ?><span class="text-danger">*</span><?php endif; ?></label>
                             <input type="text" name="customer_name" id="lvCustomerNameInput" class="form-control" value="<?= htmlspecialchars($lead['customer_name'] ?? '') ?>" <?= $isCreateMode ? 'required' : '' ?>>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Mobile Number <?php if ($isCreateMode): ?><span class="text-danger">*</span><?php endif; ?></label>
+                            <label class="form-label"><?= $lbl('mobile', 'Mobile Number') ?> <?php if ($isCreateMode): ?><span class="text-danger">*</span><?php endif; ?></label>
                             <?php if (!$isCreateMode && !canViewFullPhone()): ?>
                                 <div class="input-group">
                                     <input type="text" class="form-control font-monospace bg-light phone-masked" data-record-id="<?= $leadId ?>" data-source="LEADS" data-table="<?= tn('TBL_LEADS') ?>" value="<?= htmlspecialchars(mask_phone((string)($lead['mobile'] ?? ''))) ?>" readonly>
@@ -528,23 +542,23 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <?php endif; ?>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Employer / Company Name</label>
+                            <label class="form-label"><?= $lbl('company_name', 'Employer / Company Name') ?></label>
                             <input type="text" name="company_name" id="lvCompanyNameInput" class="form-control" value="<?= htmlspecialchars($lead['company_name'] ?? '') ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Net Monthly Salary</label>
+                            <label class="form-label"><?= $lbl('net_salary', 'Net Monthly Salary') ?></label>
                             <input type="text" name="net_salary" class="form-control" value="<?= htmlspecialchars($lead['net_salary'] ?? '') ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Salary Account Bank</label>
+                            <label class="form-label"><?= $lbl('salary_account', 'Salary Account Bank') ?></label>
                             <input type="text" name="salary_account" class="form-control" value="<?= htmlspecialchars($lead['salary_account'] ?? '') ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">DSA Channel Partner <?= $bankBadge ?></label>
+                            <label class="form-label"><?= $lbl('dsa_name', 'DSA Channel Partner') ?> <?= $bankBadge ?></label>
                             <input type="text" name="dsa_name" class="form-control" value="<?= htmlspecialchars($lead['dsa_name'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Other Customer Information</label>
+                            <label class="form-label"><?= $lbl('other_info', 'Other Customer Information') ?></label>
                             <textarea name="other_info" id="lvOtherInfoInput" class="form-control" rows="2"><?= htmlspecialchars($lead['other_info'] ?? '') ?></textarea>
                         </div>
                         <div class="col-sm-6">
@@ -566,11 +580,11 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <div class="card-body p-3">
                     <div class="row g-2">
                         <div class="col-sm-6">
-                            <label class="form-label">Login Date</label>
+                            <label class="form-label"><?= $lbl('login_date', 'Login Date') ?></label>
                             <input type="date" name="login_date" class="form-control" value="<?= htmlspecialchars((string)($lead['login_date'] ?? '')) ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Submission Mode <?= $bankBadge ?></label>
+                            <label class="form-label"><?= $lbl('login_mode', 'Submission Mode') ?> <?= $bankBadge ?></label>
                             <select name="login_mode" class="form-select" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                                 <option value="">Select Mode</option>
                                 <?php foreach ($loginModeOptions as $mode): ?>
@@ -583,44 +597,94 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <input type="text" name="bank_name" list="bankOptions" class="form-control" value="<?= htmlspecialchars($lead['bank_name'] ?? '') ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Login Location / Branch <?= $bankBadge ?></label>
+                            <label class="form-label"><?= $lbl('login_location', 'Login Location / Branch') ?> <?= $bankBadge ?></label>
                             <input type="text" name="login_location" class="form-control" value="<?= htmlspecialchars($lead['login_location'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Sanction / Disbursed Bank <?= $bankBadge ?></label>
+                            <label class="form-label"><?= $lbl('login_bank_name', 'Sanction / Disbursed Bank') ?> <?= $bankBadge ?></label>
                             <input type="text" name="login_bank_name" list="bankOptions" class="form-control" value="<?= htmlspecialchars($lead['login_bank_name'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Bank RM Name <?= $bankBadge ?></label>
+                            <label class="form-label"><?= $lbl('bank_rm_name', 'Bank RM Name') ?> <?= $bankBadge ?></label>
                             <input type="text" name="bank_rm_name" class="form-control" value="<?= htmlspecialchars($lead['bank_rm_name'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
                         <div class="col-sm-4">
-                            <label class="form-label">Loan Amount</label>
+                            <label class="form-label"><?= $lbl('loan_amount', 'Loan Amount') ?></label>
                             <input type="text" name="loan_amount" class="form-control" value="<?= htmlspecialchars($lead['loan_amount'] ?? '') ?>">
                         </div>
                         <div class="col-sm-4">
-                            <label class="form-label">Tenure (Years/Months)</label>
+                            <label class="form-label"><?= $lbl('loan_tenure', 'Tenure (Years/Months)') ?></label>
                             <input type="text" name="loan_tenure" class="form-control" value="<?= htmlspecialchars($lead['loan_tenure'] ?? '') ?>">
                         </div>
                         <div class="col-sm-4">
-                            <label class="form-label">Loan Type</label>
+                            <label class="form-label"><?= $lbl('loan_type', 'Loan Type') ?></label>
                             <input type="text" name="loan_type" list="loanTypeOptions" class="form-control" value="<?= htmlspecialchars($lead['loan_type'] ?? '') ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Loan Application No <?= $bankBadge ?></label>
+                            <label class="form-label"><?= $lbl('loan_app_no', 'Loan Application No') ?> <?= $bankBadge ?></label>
                             <input type="text" name="loan_app_no" class="form-control" value="<?= htmlspecialchars($lead['loan_app_no'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Promo / Scheme Code</label>
+                            <label class="form-label"><?= $lbl('promo_code', 'Promo / Scheme Code') ?></label>
                             <input type="text" name="promo_code" class="form-control" value="<?= htmlspecialchars($lead['promo_code'] ?? '') ?>">
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Balance Transfer (BT) Details</label>
+                            <label class="form-label"><?= $lbl('bt_details', 'Balance Transfer (BT) Details') ?></label>
                             <textarea name="bt_details" class="form-control" rows="2" placeholder="Existing loan transfer details..."><?= htmlspecialchars($lead['bt_details'] ?? '') ?></textarea>
                         </div>
                     </div>
                 </div>
             </div>
+
+            <?php if (!empty($formCustomColumns)):
+                $cfMap = $leadCustomFields ?? (json_decode((string)($lead['custom_fields_json'] ?? ''), true) ?: []);
+                if (!is_array($cfMap)) $cfMap = [];
+                $actorRoleForCf = defined('USER_ROLE') ? (string)USER_ROLE : 'Officer';
+            ?>
+            <div class="card mb-3">
+                <div class="card-header">
+                    <span><i class="bi bi-sliders text-primary me-2"></i>Custom Fields</span>
+                </div>
+                <div class="card-body p-3">
+                    <div class="row g-2">
+                        <?php foreach ($formCustomColumns as $cf):
+                            $cfKey = (string)($cf['column_key'] ?? '');
+                            $cfLabel = (string)($cf['display_label'] ?? $cfKey);
+                            $cfType = (string)($cf['field_type'] ?? 'text');
+                            $cfReq = ((int)($cf['is_required'] ?? 0) === 1);
+                            $cfGroup = (string)($cf['editable_group'] ?? 'all');
+                            $cfAllowed = function_exists('canEditCustomFieldGroup') ? canEditCustomFieldGroup($cfGroup, $actorRoleForCf) : true;
+                            $cfDisabled = ($isLockedFinal && !$canOverrideFinal) || !$canEditFields || !$cfAllowed;
+                            $cfVal = (string)($cfMap[$cfKey] ?? '');
+                            $cfOpts = json_decode((string)($cf['options_json'] ?? '[]'), true);
+                            if (!is_array($cfOpts)) $cfOpts = [];
+                        ?>
+                        <div class="col-sm-6">
+                            <label class="form-label">
+                                <?= htmlspecialchars($cfLabel, ENT_QUOTES, 'UTF-8') ?>
+                                <?php if ($cfReq): ?><span class="text-danger">*</span><?php endif; ?>
+                                <?php if ($cfGroup === 'bank_login'): ?><span class="badge bg-light text-secondary border ms-1" style="font-size:0.65rem;">Back Office / TL+</span><?php elseif ($cfGroup === 'admin_only'): ?><span class="badge bg-light text-secondary border ms-1" style="font-size:0.65rem;">Admin Only</span><?php endif; ?>
+                            </label>
+                            <?php if ($cfType === 'select'): ?>
+                                <select name="custom_fields[<?= htmlspecialchars($cfKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-select" <?= $cfDisabled ? 'disabled' : '' ?> <?= ($cfReq && !$cfDisabled) ? 'required' : '' ?>>
+                                    <option value="">Select</option>
+                                    <?php foreach ($cfOpts as $optVal): ?>
+                                        <option value="<?= htmlspecialchars((string)$optVal, ENT_QUOTES, 'UTF-8') ?>" <?= $cfVal === (string)$optVal ? 'selected' : '' ?>><?= htmlspecialchars((string)$optVal, ENT_QUOTES, 'UTF-8') ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php elseif ($cfType === 'textarea'): ?>
+                                <textarea name="custom_fields[<?= htmlspecialchars($cfKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-control" rows="2" <?= $cfDisabled ? 'disabled' : '' ?> <?= ($cfReq && !$cfDisabled) ? 'required' : '' ?>><?= htmlspecialchars($cfVal, ENT_QUOTES, 'UTF-8') ?></textarea>
+                            <?php else:
+                                $htmlType = in_array($cfType, ['number', 'date', 'email'], true) ? $cfType : 'text';
+                            ?>
+                                <input type="<?= $htmlType ?>" name="custom_fields[<?= htmlspecialchars($cfKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-control" value="<?= htmlspecialchars($cfVal, ENT_QUOTES, 'UTF-8') ?>" <?= $cfDisabled ? 'disabled' : '' ?> <?= ($cfReq && !$cfDisabled) ? 'required' : '' ?>>
+                            <?php endif; ?>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
 
             <?php if (!$isCreateMode): ?>
             <!-- Notes & Follow-ups Accordion / Tabs -->

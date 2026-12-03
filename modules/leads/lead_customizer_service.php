@@ -287,7 +287,7 @@ function ensureLeadCustomizerSchema(mysqli $link): void
     if ($done) {
         return;
     }
-    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_customizer_schema_ready_20261205')) {
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_customizer_schema_ready_20261206')) {
         $done = true;
         return;
     }
@@ -310,6 +310,7 @@ function ensureLeadCustomizerSchema(mysqli $link): void
             show_in_sheet TINYINT(1) NOT NULL DEFAULT 1,
             show_in_form TINYINT(1) NOT NULL DEFAULT 1,
             is_required TINYINT(1) NOT NULL DEFAULT 0,
+            editable_group VARCHAR(20) NOT NULL DEFAULT 'all',
             sort_order INT NOT NULL DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -361,11 +362,16 @@ function ensureLeadCustomizerSchema(mysqli $link): void
         mysqli_query($link, "ALTER TABLE `{$leadsTbl}` ADD COLUMN custom_fields_json LONGTEXT DEFAULT NULL");
     }
 
+    $egRes = mysqli_query($link, "SHOW COLUMNS FROM `{$colTbl}` LIKE 'editable_group'");
+    if ($egRes && mysqli_num_rows($egRes) === 0) {
+        mysqli_query($link, "ALTER TABLE `{$colTbl}` ADD COLUMN editable_group VARCHAR(20) NOT NULL DEFAULT 'all' AFTER is_required");
+    }
+
     seedLeadCustomizerDefaults($link, false);
     clearLeadCustomizerCache();
 
     if (function_exists('crmMarkSchema')) {
-        crmMarkSchema($link, 'lead_customizer_schema_ready_20261205');
+        crmMarkSchema($link, 'lead_customizer_schema_ready_20261206');
     }
     $done = true;
 }
@@ -389,7 +395,10 @@ function getLeadConfiguredColumns(mysqli $link, array $filters = []): array
     }
 
     return array_values(array_filter($cache, static function (array $row) use ($filters): bool {
-        if (!empty($filters['only_visible']) && (int)($row['is_visible'] ?? 0) !== 1) {
+        if ((!empty($filters['only_visible']) || !empty($filters['is_active'])) && (int)($row['is_visible'] ?? 0) !== 1) {
+            return false;
+        }
+        if (array_key_exists('is_system', $filters) && (int)($row['is_system'] ?? 0) !== (int)$filters['is_system']) {
             return false;
         }
         if (!empty($filters['show_in_sheet']) && (int)($row['show_in_sheet'] ?? 0) !== 1) {
@@ -441,21 +450,28 @@ function saveLeadColumnConfig(mysqli $link, array $data): array
         if (is_array($optionsJson)) {
             $optionsJson = json_encode($optionsJson);
         }
-        $isVisible = array_key_exists('is_visible', $data) ? ((int)$data['is_visible'] ? 1 : 0) : (int)$existing['is_visible'];
+        $isVisible = array_key_exists('is_visible', $data)
+            ? ((int)$data['is_visible'] ? 1 : 0)
+            : (array_key_exists('is_active', $data) ? ((int)$data['is_active'] ? 1 : 0) : (int)$existing['is_visible']);
         $showInSheet = array_key_exists('show_in_sheet', $data) ? ((int)$data['show_in_sheet'] ? 1 : 0) : (int)$existing['show_in_sheet'];
         $showInForm = array_key_exists('show_in_form', $data) ? ((int)$data['show_in_form'] ? 1 : 0) : (int)$existing['show_in_form'];
         $isRequired = array_key_exists('is_required', $data) ? ((int)$data['is_required'] ? 1 : 0) : (int)$existing['is_required'];
+        $allowedGroups = ['all', 'bank_login', 'admin_only'];
+        $editableGroup = strtolower(trim((string)($data['editable_group'] ?? ($existing['editable_group'] ?? 'all'))));
+        if (!in_array($editableGroup, $allowedGroups, true)) {
+            $editableGroup = (string)($existing['editable_group'] ?? 'all');
+        }
         $sortOrder = array_key_exists('sort_order', $data) ? (int)$data['sort_order'] : (int)$existing['sort_order'];
 
         $upd = $link->prepare(
             "UPDATE `{$colTbl}`
-             SET display_label = ?, field_type = ?, options_json = ?, is_visible = ?, show_in_sheet = ?, show_in_form = ?, is_required = ?, sort_order = ?
+             SET display_label = ?, field_type = ?, options_json = ?, is_visible = ?, show_in_sheet = ?, show_in_form = ?, is_required = ?, editable_group = ?, sort_order = ?
              WHERE id = ?"
         );
         if (!$upd) {
             return ['ok' => false, 'error' => 'Failed to prepare column update.'];
         }
-        $upd->bind_param('sssiiiiii', $displayLabel, $fieldType, $optionsJson, $isVisible, $showInSheet, $showInForm, $isRequired, $sortOrder, $id);
+        $upd->bind_param('sssiiiisii', $displayLabel, $fieldType, $optionsJson, $isVisible, $showInSheet, $showInForm, $isRequired, $editableGroup, $sortOrder, $id);
         $ok = $upd->execute();
         $upd->close();
 
@@ -483,10 +499,17 @@ function saveLeadColumnConfig(mysqli $link, array $data): array
     if (is_array($optionsJson)) {
         $optionsJson = json_encode($optionsJson);
     }
-    $isVisible = array_key_exists('is_visible', $data) ? ((int)$data['is_visible'] ? 1 : 0) : 1;
+    $isVisible = array_key_exists('is_visible', $data)
+        ? ((int)$data['is_visible'] ? 1 : 0)
+        : (array_key_exists('is_active', $data) ? ((int)$data['is_active'] ? 1 : 0) : 1);
     $showInSheet = array_key_exists('show_in_sheet', $data) ? ((int)$data['show_in_sheet'] ? 1 : 0) : 1;
     $showInForm = array_key_exists('show_in_form', $data) ? ((int)$data['show_in_form'] ? 1 : 0) : 1;
     $isRequired = array_key_exists('is_required', $data) ? ((int)$data['is_required'] ? 1 : 0) : 0;
+    $allowedGroups = ['all', 'bank_login', 'admin_only'];
+    $editableGroup = strtolower(trim((string)($data['editable_group'] ?? 'all')));
+    if (!in_array($editableGroup, $allowedGroups, true)) {
+        $editableGroup = 'all';
+    }
 
     if (array_key_exists('sort_order', $data)) {
         $sortOrder = (int)$data['sort_order'];
@@ -508,13 +531,13 @@ function saveLeadColumnConfig(mysqli $link, array $data): array
     }
 
     $ins = $link->prepare(
-        "INSERT INTO `{$colTbl}` (column_key, display_label, field_type, options_json, is_system, is_visible, show_in_sheet, show_in_form, is_required, sort_order)
-         VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)"
+        "INSERT INTO `{$colTbl}` (column_key, display_label, field_type, options_json, is_system, is_visible, show_in_sheet, show_in_form, is_required, editable_group, sort_order)
+         VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)"
     );
     if (!$ins) {
         return ['ok' => false, 'error' => 'Failed to prepare column insert.'];
     }
-    $ins->bind_param('ssssiiiii', $columnKey, $displayLabel, $fieldType, $optionsJson, $isVisible, $showInSheet, $showInForm, $isRequired, $sortOrder);
+    $ins->bind_param('ssssiiiisi', $columnKey, $displayLabel, $fieldType, $optionsJson, $isVisible, $showInSheet, $showInForm, $isRequired, $editableGroup, $sortOrder);
     $ok = $ins->execute();
     $insertId = (int)$ins->insert_id;
     $ins->close();
@@ -558,7 +581,7 @@ function deleteLeadCustomColumn(mysqli $link, int $columnId): array
     return $ok ? ['ok' => true] : ['ok' => false, 'error' => 'Failed to delete column.'];
 }
 
-function getLeadConfiguredStages(mysqli $link, ?string $board = null): array
+function getLeadConfiguredStages(mysqli $link, ?string $board = null, bool $activeOnly = false): array
 {
     ensureLeadCustomizerSchema($link);
 
@@ -576,13 +599,15 @@ function getLeadConfiguredStages(mysqli $link, ?string $board = null): array
         $cache = $rows;
     }
 
-    if ($board === null || $board === '') {
-        return $cache;
-    }
-
-    $boardNorm = strtolower(trim($board));
-    return array_values(array_filter($cache, static function (array $row) use ($boardNorm): bool {
-        return strtolower((string)($row['board'] ?? '')) === $boardNorm;
+    $boardNorm = ($board !== null && $board !== '') ? strtolower(trim($board)) : null;
+    return array_values(array_filter($cache, static function (array $row) use ($boardNorm, $activeOnly): bool {
+        if ($boardNorm !== null && strtolower((string)($row['board'] ?? '')) !== $boardNorm) {
+            return false;
+        }
+        if ($activeOnly && (int)($row['is_active'] ?? 0) !== 1) {
+            return false;
+        }
+        return true;
     }));
 }
 
@@ -845,4 +870,65 @@ function deleteLeadDropdownOption(mysqli $link, int $optionId): array
 
     clearLeadCustomizerCache();
     return $ok ? ['ok' => true] : ['ok' => false, 'error' => 'Failed to delete dropdown option.'];
+}
+
+function canEditCustomFieldGroup(string $editableGroup, ?string $actorRole = null): bool
+{
+    $group = strtolower(trim($editableGroup));
+    return match ($group) {
+        'bank_login' => function_exists('canEditBankLoginFields') ? canEditBankLoginFields($actorRole) : false,
+        'admin_only' => function_exists('canChangeFinalLeadStatus') ? canChangeFinalLeadStatus($actorRole) : false,
+        default => true,
+    };
+}
+
+function extractSanitizedCustomFields(mysqli $link, array $rawInput, array $existingCustom, string $actorRole): array
+{
+    $customCols = getLeadConfiguredColumns($link, ['is_active' => 1, 'is_system' => 0]);
+    $result = [];
+
+    foreach ($existingCustom as $k => $v) {
+        $result[(string)$k] = is_scalar($v) ? trim((string)$v) : '';
+    }
+
+    foreach ($customCols as $col) {
+        $key = (string)($col['column_key'] ?? '');
+        if ($key === '') {
+            continue;
+        }
+
+        $group = (string)($col['editable_group'] ?? 'all');
+        $canEdit = canEditCustomFieldGroup($group, $actorRole);
+
+        if (!$canEdit) {
+            if (array_key_exists($key, $existingCustom)) {
+                $result[$key] = trim((string)$existingCustom[$key]);
+            }
+            continue;
+        }
+
+        $val = array_key_exists($key, $rawInput)
+            ? trim((string)$rawInput[$key])
+            : (array_key_exists($key, $existingCustom) ? trim((string)$existingCustom[$key]) : '');
+
+        if ((int)($col['is_required'] ?? 0) === 1 && (int)($col['show_in_form'] ?? 1) === 1 && $val === '') {
+            $label = (string)($col['display_label'] ?? $key);
+            return [
+                'ok' => false,
+                'message' => "{$label} is required.",
+                'data' => $existingCustom,
+                'json' => !empty($existingCustom) ? json_encode($existingCustom, JSON_UNESCAPED_UNICODE) : null,
+            ];
+        }
+
+        if ($val !== '' || array_key_exists($key, $existingCustom)) {
+            $result[$key] = $val;
+        }
+    }
+
+    return [
+        'ok' => true,
+        'data' => $result,
+        'json' => !empty($result) ? json_encode($result, JSON_UNESCAPED_UNICODE) : null,
+    ];
 }

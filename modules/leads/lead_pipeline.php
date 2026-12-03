@@ -58,6 +58,33 @@ if ($board === 'login') {
     ];
 }
 
+if (function_exists('getLeadConfiguredStages')) {
+    $configuredStages = getLeadConfiguredStages($link, $board, true);
+    if (!empty($configuredStages)) {
+        $pipelineOrder = [];
+        foreach ($configuredStages as $stRow) {
+            $sk = strtoupper(trim((string)($stRow['stage_key'] ?? '')));
+            if ($sk === '') {
+                continue;
+            }
+            $pipelineOrder[] = $sk;
+            $hex = trim((string)($stRow['color_hex'] ?? ''));
+            if ($hex !== '') {
+                $stageColors[$sk] = [
+                    'bg' => $hex,
+                    'soft' => $stageColors[$sk]['soft'] ?? '#F8FAFC',
+                    'border' => $stageColors[$sk]['border'] ?? '#E2E8F0',
+                    'accent' => $hex,
+                ];
+            }
+            $ico = trim((string)($stRow['icon'] ?? ''));
+            if ($ico !== '') {
+                $emptyIcons[$sk] = $ico;
+            }
+        }
+    }
+}
+
 $leadDateFilter = getLeadDateFilterConfig();
 $whereClauses = [];
 $accessCond = getLeadAccessCondition($link, 'l');

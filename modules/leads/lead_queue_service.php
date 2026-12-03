@@ -571,6 +571,15 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
     $lockedAt = $isFinal ? date('Y-m-d H:i:s') : null;
     $lockedBy = $isFinal ? $actorId : null;
 
+    $rawCustomFields = is_array($payload['custom_fields'] ?? null) ? $payload['custom_fields'] : [];
+    $customRes = function_exists('extractSanitizedCustomFields')
+        ? extractSanitizedCustomFields($link, $rawCustomFields, [], $actorRole)
+        : ['ok' => true, 'json' => null];
+    if (!($customRes['ok'] ?? true)) {
+        return ['ok' => false, 'code' => 400, 'message' => (string)($customRes['message'] ?? 'Invalid custom fields.')];
+    }
+    $customFieldsJson = $customRes['json'] ?? null;
+
     $txStarted = false;
     try {
         mysqli_begin_transaction($link);
@@ -637,16 +646,16 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
                 login_date, net_salary, salary_account, bank_name, loan_amount, loan_tenure, promo_code,
                 login_bank_name, lead_stage_new, login_case_status, lead_status_new, login_mode, loan_type, loan_app_no, login_location,
                 bank_rm_name, bt_details, remarks, dsa_name, other_info_2, next_followup_at, login_status,
-                is_locked_final, locked_at, locked_by, created_at, updated_at
+                is_locked_final, locked_at, locked_by, custom_fields_json, created_at, updated_at
             ) VALUES (
                 ?, ?, ?, ?, ?, 'Cold', 'Medium', ?, ?,
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, NOW(), NOW()
+                ?, ?, ?, ?, NOW(), NOW()
             )"
         );
         mysqli_stmt_bind_param(
             $stmtLead,
-            'iiiisiissssssssssssssssssssssisi',
+            'iiiisiissssssssssssssssssssssisis',
             $custId,
             $assignedTo,
             $teamId,
@@ -678,7 +687,8 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
             $loginStatus,
             $isLockedFinal,
             $lockedAt,
-            $lockedBy
+            $lockedBy,
+            $customFieldsJson
         );
         if (!mysqli_stmt_execute($stmtLead)) {
             mysqli_stmt_close($stmtLead);

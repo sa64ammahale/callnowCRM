@@ -28,7 +28,7 @@ $accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
 $leadSql = "
     SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status,
            l.login_bank_name, l.login_mode, l.loan_app_no, l.login_location, l.bank_rm_name, l.dsa_name, l.login_status,
-           l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE) AS MAINDATABASE_MOBILE
+           l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, l.custom_fields_json, COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE) AS MAINDATABASE_MOBILE
     FROM " . tn('TBL_LEADS') . " l
     LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
     WHERE l.lead_id = ?{$accessWhere}
@@ -219,6 +219,20 @@ try {
         $payload['rework_stage'] = '';
     }
 
+    $existingCustom = json_decode((string)($leadRow['custom_fields_json'] ?? ''), true);
+    if (!is_array($existingCustom)) {
+        $existingCustom = [];
+    }
+    $rawCustom = is_array($_POST['custom_fields'] ?? null) ? $_POST['custom_fields'] : [];
+    $actorRole = defined('USER_ROLE') ? (string)USER_ROLE : (string)($_SESSION['role'] ?? '');
+    $customRes = function_exists('extractSanitizedCustomFields')
+        ? extractSanitizedCustomFields($link, $rawCustom, $existingCustom, $actorRole)
+        : ['ok' => true, 'json' => ($leadRow['custom_fields_json'] ?? null)];
+    if (!($customRes['ok'] ?? true)) {
+        throw new RuntimeException((string)($customRes['message'] ?? 'Invalid custom fields.'));
+    }
+    $customFieldsJson = $customRes['json'] ?? null;
+
     $custIdExclude = (int)$leadRow['cust_id'];
     $stmtDup = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE = ? AND ID <> ? LIMIT 1");
     mysqli_stmt_bind_param($stmtDup, "si", $payload['mobile'], $custIdExclude);
@@ -271,7 +285,7 @@ try {
               login_mode = ?, loan_type = ?, loan_app_no = ?, login_location = ?, bank_rm_name = ?,
               bt_details = ?, remarks = ?, dsa_name = ?, other_info_2 = ?, next_followup_at = ?, lead_status = ?,
               login_status = ?, rework_flag = ?, rework_stage = ?,
-              is_locked_final = ?, locked_at = ?, locked_by = ?,
+              is_locked_final = ?, locked_at = ?, locked_by = ?, custom_fields_json = ?,
               updated_by = ?, updated_at = NOW()
           WHERE lead_id = ?"
     );
@@ -303,7 +317,7 @@ try {
     $updatedBy = USER_ID;
     mysqli_stmt_bind_param(
         $stmt,
-        'iisssssssssssssssssssssssisisiii',
+        'iisssssssssssssssssssssssisisisii',
         $assignedTo,
         $teamId,
         $loginDate,
@@ -334,6 +348,7 @@ try {
         $isLockedFinalVal,
         $lockedAtVal,
         $lockedByVal,
+        $customFieldsJson,
         $updatedBy,
         $leadId
     );

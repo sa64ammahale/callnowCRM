@@ -68,9 +68,17 @@ while ($ltRes && ($r = mysqli_fetch_assoc($ltRes))) {
 }
 
 $salesStageOptions = leadSalesStageOptions();
+$salesStageMeta = leadSalesStageMeta();
 $caseStatusOptions = loginCaseStatusOptions();
 $caseStatusMeta = loginCaseStatusMeta();
 $loginModeOptions = loginModeOptions();
+$sheetColumns = function_exists('getLeadConfiguredColumns')
+    ? getLeadConfiguredColumns($link, ['is_active' => 1, 'show_in_sheet' => 1])
+    : [];
+$formCustomColumns = function_exists('getLeadConfiguredColumns')
+    ? getLeadConfiguredColumns($link, ['is_active' => 1, 'is_system' => 0, 'show_in_form' => 1])
+    : [];
+$canEditBankFields = canEditBankLoginFields();
 
 $canExport = can('export_data');
 $canViewFullPhone = canViewFullPhone();
@@ -386,7 +394,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                     </optgroup>
                     <optgroup label="Sales Stage">
                         <?php foreach ($salesStageOptions as $sg): ?>
-                            <option value="<?= htmlspecialchars($sg) ?>"><?= htmlspecialchars($sg) ?></option>
+                            <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
                         <?php endforeach; ?>
                     </optgroup>
                 </select>
@@ -441,27 +449,38 @@ include __DIR__ . '/../../php_scripts/header.php';
             <table id="leadSheetTable" class="table table-bordered table-hover table-sm align-middle mb-0">
                 <thead>
                     <tr>
-                        <th>DATE</th>
-                        <th class="ls-sticky-col-1">CUSTOMER NAME</th>
-                        <th class="ls-sticky-col-2">MOBILE</th>
-                        <th>COMPANY</th>
-                        <th>SALARY</th>
-                        <th>A/C</th>
-                        <th>AMOUNT</th>
-                        <th>TENURE</th>
-                        <th>PROMO CODE</th>
-                        <th>TSA</th>
-                        <th>BANK NAME</th>
-                        <th>STATUS</th>
-                        <th>LOGIN MODE</th>
-                        <th>TYPE</th>
-                        <th>APPLICATION NO</th>
-                        <th>LOCATION</th>
-                        <th>RM NAME</th>
-                        <th>BT DETAILS</th>
-                        <th>REMARK</th>
-                        <th>DSA</th>
-                        <th>OTHER INFO</th>
+                        <?php if (!empty($sheetColumns)): ?>
+                            <?php foreach ($sheetColumns as $sCol):
+                                $ck = (string)($sCol['column_key'] ?? '');
+                                $thClass = '';
+                                if ($ck === 'customer_name') $thClass = 'ls-sticky-col-1';
+                                elseif ($ck === 'mobile') $thClass = 'ls-sticky-col-2';
+                            ?>
+                                <th<?= $thClass !== '' ? ' class="' . $thClass . '"' : '' ?>><?= htmlspecialchars(strtoupper((string)($sCol['display_label'] ?? $ck)), ENT_QUOTES, 'UTF-8') ?></th>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <th>DATE</th>
+                            <th class="ls-sticky-col-1">CUSTOMER NAME</th>
+                            <th class="ls-sticky-col-2">MOBILE</th>
+                            <th>COMPANY</th>
+                            <th>SALARY</th>
+                            <th>A/C</th>
+                            <th>AMOUNT</th>
+                            <th>TENURE</th>
+                            <th>PROMO CODE</th>
+                            <th>TSA</th>
+                            <th>BANK NAME</th>
+                            <th>STATUS</th>
+                            <th>LOGIN MODE</th>
+                            <th>TYPE</th>
+                            <th>APPLICATION NO</th>
+                            <th>LOCATION</th>
+                            <th>RM NAME</th>
+                            <th>BT DETAILS</th>
+                            <th>REMARK</th>
+                            <th>DSA</th>
+                            <th>OTHER INFO</th>
+                        <?php endif; ?>
                         <th class="text-center">ACTIONS</th>
                     </tr>
                 </thead>
@@ -544,7 +563,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <label class="form-label small fw-semibold">Sales Stage</label>
                             <select name="lead_stage_new" id="qeSalesStage" class="form-select form-select-sm">
                                 <?php foreach ($salesStageOptions as $sg): ?>
-                                    <option value="<?= htmlspecialchars($sg) ?>"><?= htmlspecialchars($sg) ?></option>
+                                    <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -605,6 +624,45 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <label class="form-label small fw-semibold">Other Info</label>
                             <textarea name="other_info" id="qeOtherInfo" class="form-control form-control-sm" rows="2"></textarea>
                         </div>
+                        <?php if (!empty($formCustomColumns)): ?>
+                            <div class="col-12 mt-2">
+                                <div class="border-top pt-2">
+                                    <div class="small fw-bold text-primary mb-2"><i class="bi bi-sliders me-1"></i>Custom Fields</div>
+                                    <div class="row g-2">
+                                        <?php foreach ($formCustomColumns as $fc):
+                                            $fcKey = (string)($fc['column_key'] ?? '');
+                                            $fcLabel = (string)($fc['display_label'] ?? $fcKey);
+                                            $fcType = (string)($fc['field_type'] ?? 'text');
+                                            $fcReq = ((int)($fc['is_required'] ?? 0) === 1);
+                                            $fcGroup = (string)($fc['editable_group'] ?? 'all');
+                                            $fcOpts = json_decode((string)($fc['options_json'] ?? '[]'), true);
+                                            if (!is_array($fcOpts)) $fcOpts = [];
+                                        ?>
+                                            <div class="col-md-4">
+                                                <label class="form-label small fw-semibold">
+                                                    <?= htmlspecialchars($fcLabel, ENT_QUOTES, 'UTF-8') ?>
+                                                    <?php if ($fcReq): ?><span class="text-danger">*</span><?php endif; ?>
+                                                </label>
+                                                <?php if ($fcType === 'select'): ?>
+                                                    <select name="custom_fields[<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-select form-select-sm qe-custom-field" data-custom-key="<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>" data-editable-group="<?= htmlspecialchars($fcGroup, ENT_QUOTES, 'UTF-8') ?>" <?= $fcReq ? 'required' : '' ?>>
+                                                        <option value="">Select</option>
+                                                        <?php foreach ($fcOpts as $optVal): ?>
+                                                            <option value="<?= htmlspecialchars((string)$optVal, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string)$optVal, ENT_QUOTES, 'UTF-8') ?></option>
+                                                        <?php endforeach; ?>
+                                                    </select>
+                                                <?php elseif ($fcType === 'textarea'): ?>
+                                                    <textarea name="custom_fields[<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-control form-control-sm qe-custom-field" rows="2" data-custom-key="<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>" data-editable-group="<?= htmlspecialchars($fcGroup, ENT_QUOTES, 'UTF-8') ?>" <?= $fcReq ? 'required' : '' ?>></textarea>
+                                                <?php else:
+                                                    $htmlType = in_array($fcType, ['number', 'date', 'email'], true) ? $fcType : 'text';
+                                                ?>
+                                                    <input type="<?= $htmlType ?>" name="custom_fields[<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-control form-control-sm qe-custom-field" data-custom-key="<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>" data-editable-group="<?= htmlspecialchars($fcGroup, ENT_QUOTES, 'UTF-8') ?>" <?= $fcReq ? 'required' : '' ?>>
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <div class="modal-footer justify-content-between">
@@ -802,16 +860,138 @@ include __DIR__ . '/../../php_scripts/header.php';
                 extend: 'excelHtml5',
                 text: '<i class="bi bi-file-earmark-excel me-1"></i>Excel',
                 className: 'btn btn-outline-success btn-sm',
-                exportOptions: { columns: ':lt(21)' }
+                exportOptions: { columns: ':not(:last-child)' }
             },
             {
                 extend: 'csvHtml5',
                 text: '<i class="bi bi-filetype-csv me-1"></i>CSV',
                 className: 'btn btn-outline-secondary btn-sm',
-                exportOptions: { columns: ':lt(21)' }
+                exportOptions: { columns: ':not(:last-child)' }
             }
         );
     }
+
+    var CAN_EDIT_BANK_FIELDS = <?= $canEditBankFields ? 'true' : 'false' ?>;
+    var SHEET_COLUMN_CONFIG = <?= json_encode(array_map(static function (array $c): array {
+        return [
+            'key' => (string)($c['column_key'] ?? ''),
+            'is_system' => (int)($c['is_system'] ?? 0),
+        ];
+    }, $sheetColumns), JSON_UNESCAPED_UNICODE) ?>;
+
+    var SYSTEM_COL_DEFS = {
+        login_date: { data: 'sheet_date', render: function (d) { return esc(d || '—'); } },
+        customer_name: {
+            data: 'customer_name',
+            className: 'ls-sticky-col-1',
+            render: function (d, t, row) {
+                var badge = '';
+                if (row.rework_flag) {
+                    badge += ' <span class="badge bg-warning text-dark" title="' + esc(row.rework_reason || 'Rework') + '">RW</span>';
+                }
+                if (row.is_locked_final) {
+                    badge += ' <i class="bi bi-lock-fill text-secondary" title="Finalized & Locked"></i>';
+                }
+                return '<a href="' + VIEW_BASE_URL + '?id=' + Number(row.lead_id) + '" class="fw-semibold text-decoration-none">' + esc(d) + '</a>' + badge;
+            }
+        },
+        mobile: {
+            data: 'mobile_display',
+            className: 'ls-sticky-col-2',
+            render: function (d, t, row) {
+                if (row.can_view_phone && row.mobile) {
+                    return '<a href="tel:' + esc(row.mobile) + '" class="text-decoration-none font-monospace">' + esc(row.mobile) + '</a>';
+                }
+                if (!d || d === 'N/A') return 'N/A';
+                return '<span class="phone-masked font-monospace">' + esc(d) + '</span> ' +
+                    '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 phone-reveal-btn" data-record-id="' + Number(row.lead_id) + '" data-source="LEADS" data-table="' + esc(row.lead_table) + '" title="Reveal"><i class="bi bi-eye"></i></button>';
+            }
+        },
+        company_name: { data: 'company_name', render: function (d) { return '<span class="ls-wrap-cell d-inline-block" title="' + esc(d) + '">' + esc(d || '—') + '</span>'; } },
+        net_salary: { data: 'net_salary', render: function (d) { return esc(d || '—'); } },
+        salary_account: { data: 'salary_account', render: function (d) { return esc(d || '—'); } },
+        loan_amount: { data: 'loan_amount', render: function (d) { return esc(d || '—'); } },
+        loan_tenure: { data: 'loan_tenure', render: function (d) { return esc(d || '—'); } },
+        promo_code: { data: 'promo_code', render: function (d) { return esc(d || '—'); } },
+        tsa: { data: 'tsa_display', render: function (d) { return esc(d || 'Unassigned'); } },
+        login_bank_name: { data: 'bank_name', render: function (d) { return esc(d || '—'); } },
+        status: {
+            data: 'status_label',
+            render: function (d, t, row) {
+                var lock = row.is_locked_final ? ' <i class="bi bi-lock-fill ms-1"></i>' : '';
+                if (row.status_color_hex) {
+                    return '<span class="badge text-white" style="background-color:' + esc(row.status_color_hex) + '">' + esc(d) + lock + '</span>';
+                }
+                return '<span class="badge ' + esc(row.status_badge_class || 'bg-secondary') + '">' + esc(d) + lock + '</span>';
+            }
+        },
+        login_mode: { data: 'login_mode', render: function (d) { return esc(d || '—'); } },
+        loan_type: { data: 'loan_type', render: function (d) { return esc(d || '—'); } },
+        loan_app_no: { data: 'loan_app_no', render: function (d) { return esc(d || '—'); } },
+        login_location: { data: 'login_location', render: function (d) { return esc(d || '—'); } },
+        bank_rm_name: { data: 'bank_rm_name', render: function (d) { return esc(d || '—'); } },
+        bt_details: { data: 'bt_details', orderable: false, render: function (d) { return '<span class="ls-wrap-cell d-inline-block" title="' + esc(d) + '">' + esc(d || '—') + '</span>'; } },
+        remarks: { data: 'remarks', orderable: false, render: function (d) { return '<span class="ls-wrap-cell d-inline-block" title="' + esc(d) + '">' + esc(d || '—') + '</span>'; } },
+        dsa_name: { data: 'dsa_name', render: function (d) { return esc(d || '—'); } },
+        other_info: {
+            data: 'other_info',
+            orderable: false,
+            render: function (d, t, row) {
+                var combined = [d, row.other_info_2].filter(Boolean).join(' | ');
+                return '<span class="ls-wrap-cell d-inline-block" title="' + esc(combined) + '">' + esc(combined || '—') + '</span>';
+            }
+        }
+    };
+
+    var dynamicColumns = [];
+    if (Array.isArray(SHEET_COLUMN_CONFIG) && SHEET_COLUMN_CONFIG.length > 0) {
+        SHEET_COLUMN_CONFIG.forEach(function (cfg) {
+            if (cfg.is_system === 1 && SYSTEM_COL_DEFS[cfg.key]) {
+                dynamicColumns.push(SYSTEM_COL_DEFS[cfg.key]);
+            } else {
+                var fieldKey = 'custom_' + cfg.key;
+                dynamicColumns.push({
+                    data: fieldKey,
+                    orderable: false,
+                    render: function (d) { return esc(d || '—'); }
+                });
+            }
+        });
+    } else {
+        Object.keys(SYSTEM_COL_DEFS).forEach(function (k) {
+            dynamicColumns.push(SYSTEM_COL_DEFS[k]);
+        });
+    }
+    dynamicColumns.push({
+        data: null,
+        orderable: false,
+        className: 'text-center',
+        render: function (d, t, row) {
+            var id = Number(row.lead_id);
+            var cs = (row.login_case_status || '').toUpperCase();
+            var locked = Boolean(row.is_locked_final);
+            var canEdit = Boolean(row.can_edit);
+            var canBO = Boolean(row.can_back_office_queue);
+            var html = '<div class="ls-action-btns">';
+            html += '<button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 ls-btn-edit" data-id="' + id + '" title="Quick Edit"><i class="bi bi-pencil"></i></button>';
+            if (canEdit && (!locked || CAN_OVERRIDE_FINAL)) {
+                if (cs === '' || cs === 'REWORK') {
+                    html += '<button type="button" class="btn btn-outline-info btn-sm py-0 px-1 ls-btn-push-queue" data-id="' + id + '" title="Push to Login Queue"><i class="bi bi-send-check"></i></button>';
+                }
+                if (canBO && cs === 'LOGIN_QUEUE') {
+                    html += '<button type="button" class="btn btn-outline-success btn-sm py-0 px-1 ls-btn-push-login" data-id="' + id + '" title="Push for Login"><i class="bi bi-box-arrow-in-right"></i></button>';
+                }
+                if (canBO && ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].indexOf(cs) !== -1) {
+                    html += '<button type="button" class="btn btn-outline-warning btn-sm py-0 px-1 ls-btn-rework" data-id="' + id + '" title="Send to Rework"><i class="bi bi-arrow-counterclockwise"></i></button>';
+                }
+            }
+            if (canEdit) {
+                html += '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 ls-btn-clone" data-id="' + id + '" title="Copy to Other Bank"><i class="bi bi-bank2"></i></button>';
+            }
+            html += '</div>';
+            return html;
+        }
+    });
 
     var table = $('#leadSheetTable').DataTable({
         processing: true,
@@ -856,96 +1036,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                 return rows;
             }
         },
-        columns: [
-            { data: 'sheet_date', render: function (d) { return esc(d || '—'); } },
-            {
-                data: 'customer_name',
-                className: 'ls-sticky-col-1',
-                render: function (d, t, row) {
-                    var badge = '';
-                    if (row.rework_flag) {
-                        badge += ' <span class="badge bg-warning text-dark" title="' + esc(row.rework_reason || 'Rework') + '">RW</span>';
-                    }
-                    if (row.is_locked_final) {
-                        badge += ' <i class="bi bi-lock-fill text-secondary" title="Finalized & Locked"></i>';
-                    }
-                    return '<a href="' + VIEW_BASE_URL + '?id=' + Number(row.lead_id) + '" class="fw-semibold text-decoration-none">' + esc(d) + '</a>' + badge;
-                }
-            },
-            {
-                data: 'mobile_display',
-                className: 'ls-sticky-col-2',
-                render: function (d, t, row) {
-                    if (row.can_view_phone && row.mobile) {
-                        return '<a href="tel:' + esc(row.mobile) + '" class="text-decoration-none font-monospace">' + esc(row.mobile) + '</a>';
-                    }
-                    if (!d || d === 'N/A') return 'N/A';
-                    return '<span class="phone-masked font-monospace">' + esc(d) + '</span> ' +
-                        '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 phone-reveal-btn" data-record-id="' + Number(row.lead_id) + '" data-source="LEADS" data-table="' + esc(row.lead_table) + '" title="Reveal"><i class="bi bi-eye"></i></button>';
-                }
-            },
-            { data: 'company_name', render: function (d) { return '<span class="ls-wrap-cell d-inline-block" title="' + esc(d) + '">' + esc(d || '—') + '</span>'; } },
-            { data: 'net_salary', render: function (d) { return esc(d || '—'); } },
-            { data: 'salary_account', render: function (d) { return esc(d || '—'); } },
-            { data: 'loan_amount', render: function (d) { return esc(d || '—'); } },
-            { data: 'loan_tenure', render: function (d) { return esc(d || '—'); } },
-            { data: 'promo_code', render: function (d) { return esc(d || '—'); } },
-            { data: 'tsa_display', render: function (d) { return esc(d || 'Unassigned'); } },
-            { data: 'bank_name', render: function (d) { return esc(d || '—'); } },
-            {
-                data: 'status_label',
-                render: function (d, t, row) {
-                    var lock = row.is_locked_final ? ' <i class="bi bi-lock-fill ms-1"></i>' : '';
-                    return '<span class="badge ' + esc(row.status_badge_class || 'bg-secondary') + '">' + esc(d) + lock + '</span>';
-                }
-            },
-            { data: 'login_mode', render: function (d) { return esc(d || '—'); } },
-            { data: 'loan_type', render: function (d) { return esc(d || '—'); } },
-            { data: 'loan_app_no', render: function (d) { return esc(d || '—'); } },
-            { data: 'login_location', render: function (d) { return esc(d || '—'); } },
-            { data: 'bank_rm_name', render: function (d) { return esc(d || '—'); } },
-            { data: 'bt_details', orderable: false, render: function (d) { return '<span class="ls-wrap-cell d-inline-block" title="' + esc(d) + '">' + esc(d || '—') + '</span>'; } },
-            { data: 'remarks', orderable: false, render: function (d) { return '<span class="ls-wrap-cell d-inline-block" title="' + esc(d) + '">' + esc(d || '—') + '</span>'; } },
-            { data: 'dsa_name', render: function (d) { return esc(d || '—'); } },
-            {
-                data: 'other_info',
-                orderable: false,
-                render: function (d, t, row) {
-                    var combined = [d, row.other_info_2].filter(Boolean).join(' | ');
-                    return '<span class="ls-wrap-cell d-inline-block" title="' + esc(combined) + '">' + esc(combined || '—') + '</span>';
-                }
-            },
-            {
-                data: null,
-                orderable: false,
-                className: 'text-center',
-                render: function (d, t, row) {
-                    var id = Number(row.lead_id);
-                    var cs = (row.login_case_status || '').toUpperCase();
-                    var locked = Boolean(row.is_locked_final);
-                    var canEdit = Boolean(row.can_edit);
-                    var canBO = Boolean(row.can_back_office_queue);
-                    var html = '<div class="ls-action-btns">';
-                    html += '<button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 ls-btn-edit" data-id="' + id + '" title="Quick Edit"><i class="bi bi-pencil"></i></button>';
-                    if (canEdit && (!locked || CAN_OVERRIDE_FINAL)) {
-                        if (cs === '' || cs === 'REWORK') {
-                            html += '<button type="button" class="btn btn-outline-info btn-sm py-0 px-1 ls-btn-push-queue" data-id="' + id + '" title="Push to Login Queue"><i class="bi bi-send-check"></i></button>';
-                        }
-                        if (canBO && cs === 'LOGIN_QUEUE') {
-                            html += '<button type="button" class="btn btn-outline-success btn-sm py-0 px-1 ls-btn-push-login" data-id="' + id + '" title="Push for Login"><i class="bi bi-box-arrow-in-right"></i></button>';
-                        }
-                        if (canBO && ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].indexOf(cs) !== -1) {
-                            html += '<button type="button" class="btn btn-outline-warning btn-sm py-0 px-1 ls-btn-rework" data-id="' + id + '" title="Send to Rework"><i class="bi bi-arrow-counterclockwise"></i></button>';
-                        }
-                    }
-                    if (canEdit) {
-                        html += '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 ls-btn-clone" data-id="' + id + '" title="Copy to Other Bank"><i class="bi bi-bank2"></i></button>';
-                    }
-                    html += '</div>';
-                    return html;
-                }
-            }
-        ]
+        columns: dynamicColumns
     });
 
     function postQueueAction(payload, onSuccess) {
@@ -1065,6 +1156,15 @@ include __DIR__ . '/../../php_scripts/header.php';
         } else {
             $('#qeLockedAlert').addClass('d-none');
         }
+        var customVals = (row.custom_fields && typeof row.custom_fields === 'object') ? row.custom_fields : {};
+        $('.qe-custom-field').each(function () {
+            var $el = $(this);
+            var cKey = String($el.data('custom-key') || '');
+            var grp = String($el.data('editable-group') || 'all');
+            $el.val(customVals[cKey] !== undefined ? customVals[cKey] : '');
+            var groupBlocked = (grp === 'bank_login' && !CAN_EDIT_BANK_FIELDS) || (grp === 'admin_only' && !CAN_OVERRIDE_FINAL);
+            $el.prop('disabled', lockedForUser || groupBlocked || !row.can_edit);
+        });
         $('#qeSaveBtn').prop('disabled', !row.can_edit);
 
         var wfHtml = '';

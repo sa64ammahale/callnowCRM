@@ -1186,5 +1186,203 @@ try {
     }
 }
 
+echo "\n=== Section 8B: Custom Columns, Stage Labels & Runtime Integration ===\n";
+
+assertTrue(function_exists('extractSanitizedCustomFields'), 'extractSanitizedCustomFields() helper exists');
+
+$s8bColIds = [];
+$s8bLeadId = 0;
+$s8bCustId = 0;
+$s8bOrigTrialRes = mysqli_query($link, "SELECT id, trial_ends_at FROM super_admin_account LIMIT 1");
+$s8bOrigTrialRow = $s8bOrigTrialRes ? mysqli_fetch_assoc($s8bOrigTrialRes) : null;
+
+try {
+    if ($s8bOrigTrialRow) {
+        mysqli_query($link, "UPDATE super_admin_account SET trial_ends_at = DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE id = " . (int)$s8bOrigTrialRow['id']);
+    }
+
+    // Create 3 custom columns:
+    // 1. cibil_score_rt (all, required, show_in_sheet=1)
+    // 2. bank_remark_rt (bank_login, show_in_sheet=1)
+    // 3. admin_audit_rt (admin_only, show_in_sheet=0)
+    $c1 = saveLeadColumnConfig($link, [
+        'column_key' => 'cibil_score_rt',
+        'display_label' => 'CIBIL Score RT',
+        'field_type' => 'number',
+        'show_in_sheet' => 1,
+        'show_in_form' => 1,
+        'is_required' => 1,
+        'editable_group' => 'all',
+    ]);
+    assertTrue(($c1['ok'] ?? false) === true, 'Section 8B: create required custom column cibil_score_rt');
+    if (!empty($c1['id'])) {
+        $s8bColIds[] = (int)$c1['id'];
+    }
+
+    $c2 = saveLeadColumnConfig($link, [
+        'column_key' => 'bank_remark_rt',
+        'display_label' => 'Bank Remark RT',
+        'field_type' => 'text',
+        'show_in_sheet' => 1,
+        'show_in_form' => 1,
+        'is_required' => 0,
+        'editable_group' => 'bank_login',
+    ]);
+    assertTrue(($c2['ok'] ?? false) === true, 'Section 8B: create bank_login custom column bank_remark_rt');
+    if (!empty($c2['id'])) {
+        $s8bColIds[] = (int)$c2['id'];
+    }
+
+    $c3 = saveLeadColumnConfig($link, [
+        'column_key' => 'admin_audit_rt',
+        'display_label' => 'Admin Audit RT',
+        'field_type' => 'text',
+        'show_in_sheet' => 0,
+        'show_in_form' => 1,
+        'is_required' => 0,
+        'editable_group' => 'admin_only',
+    ]);
+    assertTrue(($c3['ok'] ?? false) === true, 'Section 8B: create admin_only custom column admin_audit_rt');
+    if (!empty($c3['id'])) {
+        $s8bColIds[] = (int)$c3['id'];
+    }
+
+    $officerRes8b = mysqli_query($link, "SELECT ID FROM " . tn('TBL_USERS') . " WHERE STATUS = 'Active' AND ROLE = 'Officer' LIMIT 1");
+    $officerRow8b = $officerRes8b ? mysqli_fetch_assoc($officerRes8b) : null;
+    $s8bOfficerId = $officerRow8b ? (int)$officerRow8b['ID'] : 4;
+    $s8bMobile = '96666' . str_pad((string)random_int(10000, 99999), 5, '0', STR_PAD_LEFT);
+
+    // 1. Required custom field enforcement in createLeadFromPayload
+    $reqFailRes = createLeadFromPayload($link, [
+        'customer_name' => 'S8B Missing Required',
+        'mobile' => $s8bMobile,
+        'assigned_to' => $s8bOfficerId,
+        'custom_fields' => [],
+    ], $s8bOfficerId, 'Officer');
+    assertTrue(($reqFailRes['ok'] ?? true) === false, 'Section 8B: createLeadFromPayload rejects missing required custom field');
+
+    // 2. Officer createLeadFromPayload persists allowed custom_fields and ignores bank_login / admin_only
+    $create8bRes = createLeadFromPayload($link, [
+        'customer_name' => 'S8B Custom Lead',
+        'mobile' => $s8bMobile,
+        'assigned_to' => $s8bOfficerId,
+        'custom_fields' => [
+            'cibil_score_rt' => '780',
+            'bank_remark_rt' => 'Officer Hack Bank',
+            'admin_audit_rt' => 'Officer Hack Admin',
+        ],
+    ], $s8bOfficerId, 'Officer');
+    assertTrue(($create8bRes['ok'] ?? false) === true, 'Section 8B: createLeadFromPayload succeeds with required custom field');
+    $s8bLeadId = (int)($create8bRes['lead_id'] ?? 0);
+
+    if ($s8bLeadId > 0) {
+        $st8b = mysqli_prepare($link, "SELECT cust_id, custom_fields_json FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($st8b, 'i', $s8bLeadId);
+        mysqli_stmt_execute($st8b);
+        $r8b = mysqli_stmt_get_result($st8b)->fetch_assoc();
+        mysqli_stmt_close($st8b);
+        $s8bCustId = (int)($r8b['cust_id'] ?? 0);
+
+        $decodedCreated = json_decode((string)($r8b['custom_fields_json'] ?? '{}'), true) ?: [];
+        assertSameValue('780', $decodedCreated['cibil_score_rt'] ?? null, 'Section 8B: custom_fields_json persisted cibil_score_rt=780');
+        assertSameValue('', (string)($decodedCreated['bank_remark_rt'] ?? ''), 'Section 8B: Officer cannot set bank_login custom field on create');
+        assertSameValue('', (string)($decodedCreated['admin_audit_rt'] ?? ''), 'Section 8B: Officer cannot set admin_only custom field on create');
+
+        // 3. Admin updates all custom fields via lead_update.php
+        $updAdmin8b = $runEndpoint('modules/leads/lead_update.php', 1, 'POST', [
+            'ajax' => '1',
+            'lead_id' => $s8bLeadId,
+            'action' => 'save_lead',
+            'customer_name' => 'S8B Custom Lead',
+            'mobile' => $s8bMobile,
+            'assigned_to' => $s8bOfficerId,
+            'lead_stage_new' => 'DOC_PICKUP',
+            'custom_fields' => [
+                'cibil_score_rt' => '790',
+                'bank_remark_rt' => 'Verified by Bank',
+                'admin_audit_rt' => 'Approved by Admin',
+            ],
+        ]);
+        assertTrue(($updAdmin8b['success'] ?? false) === true, 'Section 8B: Admin lead_update.php succeeds with custom_fields');
+
+        // 4. Officer updates cibil_score_rt via lead_update.php -> bank_remark_rt and admin_audit_rt must be preserved!
+        $updOff8b = $runEndpoint('modules/leads/lead_update.php', $s8bOfficerId, 'POST', [
+            'ajax' => '1',
+            'lead_id' => $s8bLeadId,
+            'action' => 'save_lead',
+            'customer_name' => 'S8B Custom Lead',
+            'mobile' => $s8bMobile,
+            'assigned_to' => $s8bOfficerId,
+            'lead_stage_new' => 'DOC_PICKUP',
+            'custom_fields' => [
+                'cibil_score_rt' => '805',
+                'bank_remark_rt' => 'Officer Overwrite',
+                'admin_audit_rt' => 'Officer Overwrite Admin',
+            ],
+        ]);
+        assertTrue(($updOff8b['success'] ?? false) === true, 'Section 8B: Officer lead_update.php succeeds for allowed custom field');
+
+        $st8b2 = mysqli_prepare($link, "SELECT custom_fields_json FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($st8b2, 'i', $s8bLeadId);
+        mysqli_stmt_execute($st8b2);
+        $r8b2 = mysqli_stmt_get_result($st8b2)->fetch_assoc();
+        mysqli_stmt_close($st8b2);
+        $decodedAfterOff = json_decode((string)($r8b2['custom_fields_json'] ?? '{}'), true) ?: [];
+
+        assertSameValue('805', $decodedAfterOff['cibil_score_rt'] ?? null, 'Section 8B: Officer updated cibil_score_rt=805');
+        assertSameValue('Verified by Bank', $decodedAfterOff['bank_remark_rt'] ?? null, 'Section 8B: Officer preserved bank_remark_rt');
+        assertSameValue('Approved by Admin', $decodedAfterOff['admin_audit_rt'] ?? null, 'Section 8B: Officer preserved admin_audit_rt');
+
+        // 5. Customized stage label & color_hex in resolveLeadSheetStatusDisplay() and fetchLeadSheetDataset()
+        saveLeadStageConfig($link, [
+            'board' => 'sales',
+            'stage_key' => 'DOC_PICKUP',
+            'display_label' => 'Docs Collected RT',
+            'color_hex' => '#10B981',
+        ]);
+
+        if (function_exists('resolveLeadSheetStatusDisplay') && function_exists('fetchLeadSheetDataset')) {
+            $statusDisp = resolveLeadSheetStatusDisplay(['lead_stage_new' => 'DOC_PICKUP', 'login_case_status' => '']);
+            assertSameValue('Docs Collected RT', $statusDisp['label'] ?? null, 'Section 8B: resolveLeadSheetStatusDisplay uses customized display_label');
+            assertSameValue('#10B981', $statusDisp['color_hex'] ?? null, 'Section 8B: resolveLeadSheetStatusDisplay returns customized color_hex');
+
+            $ds = fetchLeadSheetDataset($link, ['search' => $s8bMobile, 'length' => 10]);
+            $foundRow = null;
+            foreach ($ds['rows'] ?? [] as $dsRow) {
+                if ((int)($dsRow['lead_id'] ?? 0) === $s8bLeadId) {
+                    $foundRow = $dsRow;
+                    break;
+                }
+            }
+            assertTrue($foundRow !== null, 'Section 8B: fetchLeadSheetDataset finds lead');
+            if ($foundRow) {
+                assertSameValue('805', $foundRow['custom_cibil_score_rt'] ?? null, 'Section 8B: fetchLeadSheetDataset returns custom_cibil_score_rt');
+                assertSameValue('Verified by Bank', $foundRow['custom_bank_remark_rt'] ?? null, 'Section 8B: fetchLeadSheetDataset returns custom_bank_remark_rt');
+                assertSameValue('Docs Collected RT', $foundRow['status_label'] ?? null, 'Section 8B: fetchLeadSheetDataset row status_label uses customized stage label');
+            }
+        }
+    }
+} finally {
+    if (function_exists('resetLeadCustomizerDefaults')) {
+        resetLeadCustomizerDefaults($link, 'stages');
+    }
+    foreach ($s8bColIds as $cid) {
+        if ($cid > 0 && function_exists('deleteLeadCustomColumn')) {
+            deleteLeadCustomColumn($link, $cid);
+        }
+    }
+    if ($s8bLeadId > 0) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEAD_NOTES') . " WHERE lead_id = " . (int)$s8bLeadId);
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id = " . (int)$s8bLeadId);
+    }
+    if ($s8bCustId > 0) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_MAIN') . " WHERE ID = " . (int)$s8bCustId);
+    }
+    if ($s8bOrigTrialRow) {
+        $s8bOrigTrialVal = $s8bOrigTrialRow['trial_ends_at'] !== null ? ("'" . mysqli_real_escape_string($link, $s8bOrigTrialRow['trial_ends_at']) . "'") : 'NULL';
+        mysqli_query($link, "UPDATE super_admin_account SET trial_ends_at = {$s8bOrigTrialVal} WHERE id = " . (int)$s8bOrigTrialRow['id']);
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);

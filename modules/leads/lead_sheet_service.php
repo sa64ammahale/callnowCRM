@@ -39,29 +39,29 @@ function resolveLeadSheetStatusDisplay(array $row): array
                 'key' => $caseStatus,
                 'label' => $meta[$caseStatus]['label'],
                 'badge_class' => $meta[$caseStatus]['badge_class'],
+                'color_hex' => $meta[$caseStatus]['color_hex'] ?? '#64748B',
             ];
         }
     }
 
     $stageKey = $salesStage !== '' ? $salesStage : $legacyStatus;
-    $stageLabels = [
-        'NEW' => ['label' => 'New Lead', 'badge_class' => 'bg-primary-subtle text-primary'],
-        'FOLLOWUP' => ['label' => 'Follow-up', 'badge_class' => 'bg-info-subtle text-info'],
-        'DOC_PICKUP' => ['label' => 'Doc Pickup', 'badge_class' => 'bg-indigo-subtle text-primary'],
-        'REJECT' => ['label' => 'Rejected', 'badge_class' => 'bg-danger text-white'],
-    ];
-    if (isset($stageLabels[$stageKey])) {
-        return [
-            'key' => $stageKey,
-            'label' => $stageLabels[$stageKey]['label'],
-            'badge_class' => $stageLabels[$stageKey]['badge_class'],
-        ];
+    if (function_exists('leadSalesStageMeta')) {
+        $salesMeta = leadSalesStageMeta();
+        if (isset($salesMeta[$stageKey])) {
+            return [
+                'key' => $stageKey,
+                'label' => $salesMeta[$stageKey]['label'],
+                'badge_class' => $salesMeta[$stageKey]['badge_class'],
+                'color_hex' => $salesMeta[$stageKey]['color_hex'] ?? '#2563EB',
+            ];
+        }
     }
 
     return [
         'key' => $legacyStatus,
         'label' => $legacyStatus,
         'badge_class' => leadStatusBadgeClass($legacyStatus),
+        'color_hex' => '#64748B',
     ];
 }
 
@@ -384,6 +384,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
             COALESCE(l.dsa_name, '') AS dsa_name,
             COALESCE(m.MAINDATABASE_OTHER_INFO, '') AS other_info,
             COALESCE(l.other_info_2, '') AS other_info_2,
+            l.custom_fields_json,
             l.parent_lead_id,
             l.created_at,
             l.updated_at
@@ -394,6 +395,9 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     ";
 
     $rawRows = executePreparedLeadSheetQuery($link, $selectSql, $queryTypes, $queryValues);
+    $customSheetCols = function_exists('getLeadConfiguredColumns')
+        ? getLeadConfiguredColumns($link, ['is_active' => 1, 'is_system' => 0, 'show_in_sheet' => 1])
+        : [];
     $rows = [];
     foreach ($rawRows as $r) {
         $statusDisplay = resolveLeadSheetStatusDisplay($r);
@@ -406,9 +410,24 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
         $r['status_key'] = $statusDisplay['key'];
         $r['status_label'] = $statusDisplay['label'];
         $r['status_badge_class'] = $statusDisplay['badge_class'];
+        $r['status_color_hex'] = $statusDisplay['color_hex'] ?? '';
         $r['is_locked_final'] = (int)$r['is_locked_final'];
         $r['rework_flag'] = (int)$r['rework_flag'];
         $r['rework_count'] = (int)$r['rework_count'];
+
+        $decodedCustom = json_decode((string)($r['custom_fields_json'] ?? ''), true);
+        if (!is_array($decodedCustom)) {
+            $decodedCustom = [];
+        }
+        $r['custom_fields'] = $decodedCustom;
+        foreach ($customSheetCols as $cCol) {
+            $cKey = (string)($cCol['column_key'] ?? '');
+            if ($cKey !== '') {
+                $r['custom_' . $cKey] = (string)($decodedCustom[$cKey] ?? '');
+            }
+        }
+        unset($r['custom_fields_json']);
+
         $rows[] = $r;
     }
 

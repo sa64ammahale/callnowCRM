@@ -21,29 +21,43 @@ if (isset($_GET['search']['value'])) {
     $search = trim((string)$_GET['q']);
 }
 
-$columnOrderMap = [
-    0 => 'login_date',
-    1 => 'customer_name',
-    2 => 'mobile',
-    3 => 'company_name',
-    4 => 'net_salary',
-    5 => 'salary_account',
-    6 => 'loan_amount',
-    7 => 'loan_tenure',
-    8 => 'promo_code',
-    9 => 'tsa_display',
-    10 => 'bank_name',
-    11 => 'status_label',
-    12 => 'login_mode',
-    13 => 'loan_type',
-    14 => 'loan_app_no',
-    15 => 'login_location',
-    16 => 'bank_rm_name',
-    17 => 'updated_at',
-    18 => 'updated_at',
-    19 => 'dsa_name',
-    20 => 'updated_at',
+$systemOrderKeyMap = [
+    'login_date' => 'login_date',
+    'customer_name' => 'customer_name',
+    'mobile' => 'mobile',
+    'company_name' => 'company_name',
+    'net_salary' => 'net_salary',
+    'salary_account' => 'salary_account',
+    'loan_amount' => 'loan_amount',
+    'loan_tenure' => 'loan_tenure',
+    'promo_code' => 'promo_code',
+    'tsa' => 'tsa_display',
+    'login_bank_name' => 'bank_name',
+    'status' => 'status_label',
+    'login_mode' => 'login_mode',
+    'loan_type' => 'loan_type',
+    'loan_app_no' => 'loan_app_no',
+    'login_location' => 'login_location',
+    'bank_rm_name' => 'bank_rm_name',
+    'bt_details' => 'updated_at',
+    'remarks' => 'updated_at',
+    'dsa_name' => 'dsa_name',
+    'other_info' => 'updated_at',
 ];
+
+$configuredSheetCols = function_exists('getLeadConfiguredColumns')
+    ? getLeadConfiguredColumns($link, ['is_active' => 1, 'show_in_sheet' => 1])
+    : [];
+
+$columnOrderMap = [];
+if (!empty($configuredSheetCols)) {
+    foreach (array_values($configuredSheetCols) as $idx => $colCfg) {
+        $ck = (string)($colCfg['column_key'] ?? '');
+        $columnOrderMap[$idx] = $systemOrderKeyMap[$ck] ?? 'updated_at';
+    }
+} else {
+    $columnOrderMap = array_values($systemOrderKeyMap);
+}
 
 $orderColIdx = (int)($_GET['order'][0]['column'] ?? 0);
 $orderDir = strtoupper(trim((string)($_GET['order'][0]['dir'] ?? 'DESC'))) === 'ASC' ? 'ASC' : 'DESC';
