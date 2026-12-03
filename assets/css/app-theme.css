@@ -3843,4 +3843,145 @@ table.dataTable-dark .table-responsive {
     overflow-x: clip;
 }
 
+/* ==========================================================================
+   Global Dark Theme for All DataTables Across the Project
+   ========================================================================== */
+.card:has(table.dataTable) {
+    background-color: #11131c !important;
+    border-color: #262b3d !important;
+    color: #cbd5e1;
+}
+.card:has(table.dataTable) > .card-header,
+.card:has(table.dataTable) > .crm-card-header {
+    background-color: #0f111a !important;
+    border-bottom-color: #262b3d !important;
+    color: #f8fafc !important;
+}
+.dt-container,
+.dataTables_wrapper {
+    color: #cbd5e1;
+}
+.dt-container .dt-length,
+.dt-container .dt-length label,
+.dt-container .dt-search,
+.dt-container .dt-search label,
+.dt-container .dt-info,
+.dataTables_wrapper .dataTables_length,
+.dataTables_wrapper .dataTables_length label,
+.dataTables_wrapper .dataTables_filter,
+.dataTables_wrapper .dataTables_filter label,
+.dataTables_wrapper .dataTables_info {
+    color: #cbd5e1 !important;
+    font-size: 0.78rem;
+}
+.dt-container .dt-length,
+.dataTables_wrapper .dataTables_length label {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 0.45rem;
+    white-space: nowrap;
+    margin-bottom: 0;
+}
+.dt-container .dt-length select,
+.dt-container .dt-search input,
+.dataTables_wrapper .dataTables_length select,
+.dataTables_wrapper .dataTables_filter input {
+    background-color: #171923 !important;
+    color: #f8fafc !important;
+    border-color: #2d3348 !important;
+}
+.dt-container .dt-buttons .btn,
+.dataTables_wrapper .dt-buttons .btn {
+    background-color: #171923;
+    border-color: #2d3348;
+    color: #e2e8f0;
+}
+.dt-container .dt-buttons .btn:hover,
+.dataTables_wrapper .dt-buttons .btn:hover {
+    background-color: #212534;
+    border-color: #475569;
+}
+.dt-container .dt-paging .page-link,
+.dataTables_wrapper .dataTables_paginate .page-link {
+    background-color: #171923 !important;
+    border-color: #2d3348 !important;
+    color: #cbd5e1 !important;
+    font-size: 0.76rem;
+}
+.dt-container .dt-paging .page-item.active .page-link,
+.dataTables_wrapper .dataTables_paginate .page-item.active .page-link {
+    background-color: var(--primary, #6d45f9) !important;
+    border-color: var(--primary, #6d45f9) !important;
+    color: #ffffff !important;
+}
+.dt-container .dt-paging .page-item.disabled .page-link,
+.dataTables_wrapper .dataTables_paginate .page-item.disabled .page-link {
+    background-color: #11131c !important;
+    color: #475569 !important;
+}
+table.dataTable {
+    background-color: #171923 !important;
+    color: #e2e8f0 !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    --bs-table-bg: transparent !important;
+    --bs-table-accent-bg: transparent !important;
+    --bs-table-striped-bg: transparent !important;
+    --bs-table-hover-bg: transparent !important;
+}
+table.dataTable thead th {
+    background-color: #0f111a !important;
+    color: #f8fafc !important;
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid #2a3045 !important;
+    border-bottom: 2px solid #2d3348 !important;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+table.dataTable thead th .dt-column-order {
+    opacity: 1 !important;
+}
+table.dataTable thead th .dt-column-order::before,
+table.dataTable thead th .dt-column-order::after,
+table.dataTable thead th.sorting::before,
+table.dataTable thead th.sorting::after {
+    color: #94a3b8 !important;
+    opacity: 0.55 !important;
+}
+table.dataTable thead th.dt-ordering-asc .dt-column-order::before,
+table.dataTable thead th.dt-ordering-desc .dt-column-order::after,
+table.dataTable thead th.sorting_asc::before,
+table.dataTable thead th.sorting_desc::after {
+    color: #a78bfa !important;
+    opacity: 1 !important;
+}
+table.dataTable tbody td {
+    color: #e2e8f0 !important;
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid #282e42 !important;
+    border-bottom: 1px solid #262b3d !important;
+    box-shadow: none !important;
+}
+table.dataTable tbody td a:not(.btn) {
+    color: #a5b4fc;
+}
+table.dataTable tbody td a:not(.btn):hover {
+    color: #c4b5fd;
+}
+table.dataTable tbody tr:nth-of-type(odd) > td {
+    background-color: #171923 !important;
+}
+table.dataTable tbody tr:nth-of-type(even) > td {
+    background-color: #212534 !important;
+}
+table.dataTable tbody tr:hover > td {
+    background-color: #2b3148 !important;
+}
+
+
 

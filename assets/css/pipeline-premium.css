@@ -498,6 +498,86 @@ body {
     transform: translateY(-2px);
 }
 
+/* Dark Kanban Board & Cards Override */
+.pl-col {
+    background: #11131c !important;
+    border: 1px solid #262b3d !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+}
+.pl-col-head {
+    background: #0f111a !important;
+    border-bottom: 1px solid #262b3d !important;
+}
+.pl-col-title {
+    color: #f8fafc !important;
+}
+.pl-col-desc {
+    color: #94a3b8 !important;
+}
+.pl-col-body::-webkit-scrollbar-thumb {
+    background: #334155 !important;
+}
+.pl-col-body.is-drop-target {
+    background-color: #1e1b4b !important;
+    outline: 2px dashed #8b5cf6 !important;
+}
+.pl-card {
+    background: #171923 !important;
+    border: 1px solid #2a3045 !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+}
+.pl-card:hover {
+    background: #212534 !important;
+    border-color: #475569 !important;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35) !important;
+}
+.pl-card-title,
+.pl-card-title a {
+    color: #f8fafc !important;
+}
+.pl-card-title:hover,
+.pl-card-title a:hover {
+    color: #a78bfa !important;
+}
+.pl-card-sub {
+    color: #94a3b8 !important;
+}
+.pl-card-chip,
+.pl-card-meta-pill {
+    background: #0f111a !important;
+    border-color: #2d3348 !important;
+    color: #cbd5e1 !important;
+}
+.pl-card-footer {
+    border-top-color: #262b3d !important;
+}
+.pl-card-date {
+    color: #94a3b8 !important;
+}
+.pl-card-actions .btn,
+.pl-expand-btn {
+    background: #0f111a !important;
+    border-color: #2d3348 !important;
+    color: #cbd5e1 !important;
+}
+.pl-card-actions .btn:hover,
+.pl-expand-btn:hover {
+    background: #2b3148 !important;
+    color: #ffffff !important;
+}
+.pl-card-detail {
+    background: #0f111a !important;
+    border-top-color: #262b3d !important;
+    color: #cbd5e1 !important;
+}
+.pl-empty-bubble {
+    background: #171923 !important;
+    border: 1px solid #262b3d !important;
+}
+.pl-empty-text {
+    color: #94a3b8 !important;
+}
+
 /* Card Bottom Stage Accent Lines */
 .pl-card.status-card-lead { border-bottom: 3px solid #713BFF !important; }
 .pl-card.status-card-followup { border-bottom: 3px solid #0EA5E9 !important; }
