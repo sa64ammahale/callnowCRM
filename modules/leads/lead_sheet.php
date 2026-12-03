@@ -94,8 +94,8 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-kpi-bar {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 0.55rem;
-    margin-bottom: 0.875rem;
+    gap: 0.45rem;
+    margin-bottom: 0.55rem;
 }
 @media (max-width: 1199.98px) {
     .ls-kpi-bar {
@@ -110,15 +110,15 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-kpi-card {
     background: var(--surface, #fff);
     border: 1px solid var(--border-color, #e2e8f0);
-    border-radius: 0.6rem;
-    padding: 0.55rem 0.75rem;
+    border-radius: 0.5rem;
+    padding: 0.45rem 0.65rem;
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: 0.1rem;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .ls-kpi-label {
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.03em;
@@ -128,32 +128,32 @@ include __DIR__ . '/../../php_scripts/header.php';
     text-overflow: ellipsis;
 }
 .ls-kpi-val {
-    font-size: 1.15rem;
+    font-size: 1.05rem;
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.15;
     color: var(--text-primary, #0f172a);
 }
 .ls-kpi-sub {
-    font-size: 0.7rem;
+    font-size: 0.68rem;
     font-weight: 600;
     color: #059669;
 }
 .ls-tabs-wrap {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 0.875rem;
+    gap: 0.35rem;
+    margin-bottom: 0.45rem;
 }
 .ls-tab-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    padding: 0.45rem 0.85rem;
+    gap: 0.35rem;
+    padding: 0.28rem 0.65rem;
     border-radius: 999px;
     border: 1px solid var(--border-color, #e2e8f0);
     background: var(--surface, #fff);
     color: var(--text-secondary, #475569);
-    font-size: 0.8125rem;
+    font-size: 0.74rem;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -172,10 +172,10 @@ include __DIR__ . '/../../php_scripts/header.php';
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 22px;
-    padding: 0.1rem 0.45rem;
+    min-width: 18px;
+    padding: 0.05rem 0.38rem;
     border-radius: 999px;
-    font-size: 0.7rem;
+    font-size: 0.66rem;
     font-weight: 700;
     background: rgba(15, 23, 42, 0.08);
     color: inherit;
@@ -183,6 +183,27 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-tab-btn.active .ls-tab-badge {
     background: rgba(255, 255, 255, 0.22);
     color: #fff;
+}
+.ls-filter-bar {
+    padding: 0.4rem 0.6rem;
+}
+.ls-filter-bar .form-select-sm,
+.ls-filter-bar .form-control-sm,
+.ls-filter-bar .btn-sm,
+.ls-filter-bar .input-group-text {
+    height: 28px;
+    font-size: 0.75rem;
+    padding-top: 0.15rem;
+    padding-bottom: 0.15rem;
+}
+.ls-filter-bar .form-select-sm {
+    width: auto;
+    max-width: 150px;
+}
+.ls-filter-bar .ls-filter-search-wrap {
+    flex: 1 1 180px;
+    min-width: 160px;
+    max-width: 260px;
 }
 .ls-table-scroll {
     width: 100%;
@@ -201,18 +222,34 @@ include __DIR__ . '/../../php_scripts/header.php';
     font-weight: 700;
     letter-spacing: 0.03em;
     text-transform: uppercase;
-    background: var(--subtle, #f8fafc);
-    border-bottom: 2px solid var(--border-color, #e2e8f0);
-    padding: 0.55rem 0.65rem;
+    background: #f8fafc;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    border-bottom: 1px solid #eef0f4;
+    padding: 0.5rem 0.6rem;
     vertical-align: middle;
 }
 #leadSheetTable tbody td {
     white-space: nowrap;
-    padding: 0.48rem 0.65rem;
+    padding: 0.42rem 0.6rem;
     vertical-align: middle;
     max-width: 240px;
     overflow: hidden;
     text-overflow: ellipsis;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    border-bottom: 1px solid #eef0f4;
+}
+#leadSheetTable tbody tr:nth-of-type(odd) > td {
+    background-color: #ffffff;
+}
+#leadSheetTable tbody tr:nth-of-type(even) > td {
+    background-color: #f8fafc;
+}
+#leadSheetTable tbody tr:hover > td {
+    background-color: #eef2ff !important;
 }
 #leadSheetTable th.ls-sticky-col-1,
 #leadSheetTable td.ls-sticky-col-1 {
@@ -221,12 +258,11 @@ include __DIR__ . '/../../php_scripts/header.php';
     z-index: 3;
     min-width: 170px;
     max-width: 210px;
-    background: var(--surface, #fff);
     box-shadow: 1px 0 0 var(--border-color, #e2e8f0);
 }
 #leadSheetTable thead th.ls-sticky-col-1 {
     z-index: 5;
-    background: var(--subtle, #f8fafc);
+    background: #f8fafc;
 }
 #leadSheetTable th.ls-sticky-col-2,
 #leadSheetTable td.ls-sticky-col-2 {
@@ -234,16 +270,38 @@ include __DIR__ . '/../../php_scripts/header.php';
     left: 170px;
     z-index: 3;
     min-width: 135px;
-    background: var(--surface, #fff);
     box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.12);
 }
 #leadSheetTable thead th.ls-sticky-col-2 {
     z-index: 5;
-    background: var(--subtle, #f8fafc);
-}
-#leadSheetTable tbody tr:hover td.ls-sticky-col-1,
-#leadSheetTable tbody tr:hover td.ls-sticky-col-2 {
     background: #f8fafc;
+}
+#leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-1,
+#leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-2 {
+    background-color: #ffffff;
+}
+#leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-1,
+#leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-2 {
+    background-color: #f8fafc;
+}
+#leadSheetTable tbody tr:hover > td.ls-sticky-col-1,
+#leadSheetTable tbody tr:hover > td.ls-sticky-col-2 {
+    background-color: #eef2ff !important;
+}
+#leadSheetTable tbody tr.ls-row-editing > td,
+#leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-1,
+#leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-2 {
+    background-color: #eef2ff !important;
+}
+#leadSheetTable tbody tr.ls-row-editing > td {
+    overflow: visible;
+    max-width: none;
+}
+.ls-inline-input {
+    min-width: 95px;
+    height: 26px;
+    font-size: 0.74rem;
+    padding: 0.12rem 0.35rem;
 }
 .ls-wrap-cell {
     max-width: 220px;
@@ -349,95 +407,70 @@ include __DIR__ . '/../../php_scripts/header.php';
     </button>
 </div>
 
-<!-- Multi-facet Filters -->
-<div class="card mb-3 shadow-sm">
-    <div class="card-body p-2">
-        <div class="row g-2 align-items-end">
-            <div class="col-xl-2 col-md-4 col-sm-6">
-                <label class="form-label small fw-semibold mb-1">Date Window</label>
-                <select id="lsFilterRange" class="form-select form-select-sm">
-                    <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>All Time</option>
-                    <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
-                    <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
-                    <option value="yesterday" <?= $leadDateFilter['range'] === 'yesterday' ? 'selected' : '' ?>>Yesterday</option>
-                    <option value="last7" <?= $leadDateFilter['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
-                    <option value="last30" <?= $leadDateFilter['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
-                    <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
-                    <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
-                </select>
+<!-- Single-Row Compact Filter Bar -->
+<div class="card mb-2 shadow-sm">
+    <div class="card-body ls-filter-bar">
+        <div class="d-flex flex-wrap align-items-center gap-1">
+            <select id="lsFilterRange" class="form-select form-select-sm" title="Date Window">
+                <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>Date: All Time</option>
+                <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
+                <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
+                <option value="yesterday" <?= $leadDateFilter['range'] === 'yesterday' ? 'selected' : '' ?>>Yesterday</option>
+                <option value="last7" <?= $leadDateFilter['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
+                <option value="last30" <?= $leadDateFilter['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
+                <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
+                <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
+            </select>
+            <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateFromWrap">
+                <input type="date" id="lsFilterFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
             </div>
-            <div class="col-xl-2 col-md-4 col-sm-6 <?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateFromWrap">
-                <label class="form-label small fw-semibold mb-1">From</label>
-                <input type="date" id="lsFilterFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['from']) ?>">
+            <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateToWrap">
+                <input type="date" id="lsFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
             </div>
-            <div class="col-xl-2 col-md-4 col-sm-6 <?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateToWrap">
-                <label class="form-label small fw-semibold mb-1">To</label>
-                <input type="date" id="lsFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to']) ?>">
-            </div>
-            <div class="col-xl-2 col-md-4 col-sm-6">
-                <label class="form-label small fw-semibold mb-1">Bank</label>
-                <select id="lsFilterBank" class="form-select form-select-sm">
-                    <option value="">All Banks</option>
-                    <?php foreach ($bankFilterOptions as $bn): ?>
-                        <option value="<?= htmlspecialchars($bn) ?>"><?= htmlspecialchars($bn) ?></option>
+            <select id="lsFilterBank" class="form-select form-select-sm" title="Bank">
+                <option value="">All Banks</option>
+                <?php foreach ($bankFilterOptions as $bn): ?>
+                    <option value="<?= htmlspecialchars($bn, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($bn, ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select id="lsFilterStatus" class="form-select form-select-sm" title="Status">
+                <option value="">All Statuses</option>
+                <optgroup label="Login / Case Status">
+                    <?php foreach ($caseStatusOptions as $st): ?>
+                        <option value="<?= htmlspecialchars($st, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($caseStatusMeta[$st]['label'] ?? $st, ENT_QUOTES, 'UTF-8') ?></option>
                     <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-xl-2 col-md-4 col-sm-6">
-                <label class="form-label small fw-semibold mb-1">Status</label>
-                <select id="lsFilterStatus" class="form-select form-select-sm">
-                    <option value="">All Statuses</option>
-                    <optgroup label="Login / Case Status">
-                        <?php foreach ($caseStatusOptions as $st): ?>
-                            <option value="<?= htmlspecialchars($st) ?>"><?= htmlspecialchars($caseStatusMeta[$st]['label'] ?? $st) ?></option>
-                        <?php endforeach; ?>
-                    </optgroup>
-                    <optgroup label="Sales Stage">
-                        <?php foreach ($salesStageOptions as $sg): ?>
-                            <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
-                        <?php endforeach; ?>
-                    </optgroup>
-                </select>
-            </div>
-            <div class="col-xl-2 col-md-4 col-sm-6">
-                <label class="form-label small fw-semibold mb-1">TSA / Officer</label>
-                <select id="lsFilterOfficer" class="form-select form-select-sm">
-                    <option value="0">All Officers</option>
-                    <?php foreach ($officerOptions as $u): ?>
-                        <option value="<?= (int)$u['ID'] ?>"><?= htmlspecialchars($u['NAME']) ?></option>
+                </optgroup>
+                <optgroup label="Sales Stage">
+                    <?php foreach ($salesStageOptions as $sg): ?>
+                        <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
                     <?php endforeach; ?>
-                </select>
+                </optgroup>
+            </select>
+            <select id="lsFilterOfficer" class="form-select form-select-sm" title="TSA / Officer">
+                <option value="0">All Officers</option>
+                <?php foreach ($officerOptions as $u): ?>
+                    <option value="<?= (int)$u['ID'] ?>"><?= htmlspecialchars($u['NAME'], ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select id="lsFilterTeam" class="form-select form-select-sm" title="Team">
+                <option value="0">All Teams</option>
+                <?php foreach ($teamOptions as $tm): ?>
+                    <option value="<?= (int)$tm['ID'] ?>"><?= htmlspecialchars($tm['TEAM_NAME'], ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select id="lsFilterLoanType" class="form-select form-select-sm" title="Loan Type">
+                <option value="">All Types</option>
+                <?php foreach ($loanTypeFilterOptions as $lt): ?>
+                    <option value="<?= htmlspecialchars($lt, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($lt, ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
+            <div class="input-group input-group-sm ls-filter-search-wrap">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" id="lsFilterSearch" class="form-control form-control-sm" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search customer, mobile, bank, app...">
             </div>
-            <div class="col-xl-2 col-md-4 col-sm-6">
-                <label class="form-label small fw-semibold mb-1">Team</label>
-                <select id="lsFilterTeam" class="form-select form-select-sm">
-                    <option value="0">All Teams</option>
-                    <?php foreach ($teamOptions as $tm): ?>
-                        <option value="<?= (int)$tm['ID'] ?>"><?= htmlspecialchars($tm['TEAM_NAME']) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-xl-2 col-md-4 col-sm-6">
-                <label class="form-label small fw-semibold mb-1">Loan Type</label>
-                <select id="lsFilterLoanType" class="form-select form-select-sm">
-                    <option value="">All Types</option>
-                    <?php foreach ($loanTypeFilterOptions as $lt): ?>
-                        <option value="<?= htmlspecialchars($lt) ?>"><?= htmlspecialchars($lt) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-xl-3 col-md-6">
-                <label class="form-label small fw-semibold mb-1">Search</label>
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text"><i class="bi bi-search"></i></span>
-                    <input type="text" id="lsFilterSearch" class="form-control" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Customer, mobile, bank, app no, TSA...">
-                </div>
-            </div>
-            <div class="col-auto">
-                <button type="button" id="lsResetFiltersBtn" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-arrow-counterclockwise"></i> Reset
-                </button>
-            </div>
+            <button type="button" id="lsResetFiltersBtn" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-counterclockwise"></i> Reset
+            </button>
         </div>
     </div>
 </div>
@@ -446,7 +479,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 <div class="card shadow-sm">
     <div class="card-body p-2">
         <div class="ls-table-scroll">
-            <table id="leadSheetTable" class="table table-bordered table-hover table-sm align-middle mb-0">
+            <table id="leadSheetTable" class="table table-striped table-hover table-sm align-middle mb-0">
                 <thead>
                     <tr>
                         <?php if (!empty($sheetColumns)): ?>
@@ -872,10 +905,22 @@ include __DIR__ . '/../../php_scripts/header.php';
     }
 
     var CAN_EDIT_BANK_FIELDS = <?= $canEditBankFields ? 'true' : 'false' ?>;
+    var SALES_STAGE_OPTIONS = <?= json_encode(array_map(static function (string $sg) use ($salesStageMeta): array {
+        return ['value' => $sg, 'label' => (string)($salesStageMeta[$sg]['label'] ?? $sg)];
+    }, $salesStageOptions), JSON_UNESCAPED_UNICODE) ?>;
+    var CASE_STATUS_OPTIONS = <?= json_encode(array_map(static function (string $st) use ($caseStatusMeta): array {
+        return ['value' => $st, 'label' => (string)($caseStatusMeta[$st]['label'] ?? $st)];
+    }, $caseStatusOptions), JSON_UNESCAPED_UNICODE) ?>;
+    var LOGIN_MODE_OPTIONS = <?= json_encode(array_values($loginModeOptions), JSON_UNESCAPED_UNICODE) ?>;
     var SHEET_COLUMN_CONFIG = <?= json_encode(array_map(static function (array $c): array {
+        $opts = json_decode((string)($c['options_json'] ?? '[]'), true);
         return [
             'key' => (string)($c['column_key'] ?? ''),
             'is_system' => (int)($c['is_system'] ?? 0),
+            'field_type' => (string)($c['field_type'] ?? 'text'),
+            'editable_group' => (string)($c['editable_group'] ?? 'all'),
+            'is_required' => (int)($c['is_required'] ?? 0),
+            'options' => is_array($opts) ? array_values($opts) : [],
         ];
     }, $sheetColumns), JSON_UNESCAPED_UNICODE) ?>;
 
@@ -944,10 +989,13 @@ include __DIR__ . '/../../php_scripts/header.php';
     };
 
     var dynamicColumns = [];
+    var colMetaList = [];
+    var editingLeadId = null;
     if (Array.isArray(SHEET_COLUMN_CONFIG) && SHEET_COLUMN_CONFIG.length > 0) {
         SHEET_COLUMN_CONFIG.forEach(function (cfg) {
             if (cfg.is_system === 1 && SYSTEM_COL_DEFS[cfg.key]) {
                 dynamicColumns.push(SYSTEM_COL_DEFS[cfg.key]);
+                colMetaList.push(cfg);
             } else {
                 var fieldKey = 'custom_' + cfg.key;
                 dynamicColumns.push({
@@ -955,11 +1003,13 @@ include __DIR__ . '/../../php_scripts/header.php';
                     orderable: false,
                     render: function (d) { return esc(d || '—'); }
                 });
+                colMetaList.push(cfg);
             }
         });
     } else {
         Object.keys(SYSTEM_COL_DEFS).forEach(function (k) {
             dynamicColumns.push(SYSTEM_COL_DEFS[k]);
+            colMetaList.push({ key: k, is_system: 1, field_type: 'text', editable_group: 'all', is_required: 0, options: [] });
         });
     }
     dynamicColumns.push({
@@ -975,6 +1025,7 @@ include __DIR__ . '/../../php_scripts/header.php';
             var html = '<div class="ls-action-btns">';
             html += '<button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 ls-btn-edit" data-id="' + id + '" title="Quick Edit"><i class="bi bi-pencil"></i></button>';
             if (canEdit && (!locked || CAN_OVERRIDE_FINAL)) {
+                html += '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 ls-btn-inline-edit" data-id="' + id + '" title="Inline Edit"><i class="bi bi-input-cursor-text"></i></button>';
                 if (cs === '' || cs === 'REWORK') {
                     html += '<button type="button" class="btn btn-outline-info btn-sm py-0 px-1 ls-btn-push-queue" data-id="' + id + '" title="Push to Login Queue"><i class="bi bi-send-check"></i></button>';
                 }
@@ -992,6 +1043,7 @@ include __DIR__ . '/../../php_scripts/header.php';
             return html;
         }
     });
+    colMetaList.push({ key: '_actions', is_system: 1 });
 
     var table = $('#leadSheetTable').DataTable({
         processing: true,
@@ -1002,10 +1054,18 @@ include __DIR__ . '/../../php_scripts/header.php';
         pageLength: 25,
         lengthMenu: [[25, 50, 100, -1], [25, 50, 100, 'All']],
         order: [[0, 'desc']],
+        language: {
+            lengthMenu: '_MENU_ entries per page'
+        },
         dom: CAN_EXPORT
             ? '<"d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"lB>rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2"ip>'
             : '<"d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"l>rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2"ip>',
         buttons: dtButtons,
+        createdRow: function (tr, data) {
+            if (data && data.lead_id) {
+                $(tr).attr('data-lead-id', data.lead_id);
+            }
+        },
         ajax: {
             url: DATA_URL,
             type: 'GET',
@@ -1022,6 +1082,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                 d.q = $('#lsFilterSearch').val().trim();
             },
             dataSrc: function (json) {
+                editingLeadId = null;
                 rowCache = {};
                 if (json && json.tabCounts) {
                     updateTabBadges(json.tabCounts);
@@ -1037,6 +1098,283 @@ include __DIR__ . '/../../php_scripts/header.php';
             }
         },
         columns: dynamicColumns
+    });
+
+    function buildInlineCellHtml(meta, row) {
+        var key = meta.key;
+        if (key === '_actions') {
+            var id = Number(row.lead_id);
+            return '<div class="ls-action-btns">' +
+                '<button type="button" class="btn btn-success btn-sm py-0 px-1 ls-btn-inline-save" data-id="' + id + '" title="Save"><i class="bi bi-check-lg"></i></button>' +
+                '<button type="button" class="btn btn-secondary btn-sm py-0 px-1 ls-btn-inline-cancel" data-id="' + id + '" title="Cancel"><i class="bi bi-x-lg"></i></button>' +
+                '</div>';
+        }
+        if (meta.is_system !== 1) {
+            var grp = meta.editable_group || 'all';
+            var groupBlocked = (grp === 'bank_login' && !CAN_EDIT_BANK_FIELDS) || (grp === 'admin_only' && !CAN_OVERRIDE_FINAL);
+            if (groupBlocked) return null;
+            var customVals = (row.custom_fields && typeof row.custom_fields === 'object') ? row.custom_fields : {};
+            var cVal = customVals[key] !== undefined ? customVals[key] : (row['custom_' + key] || '');
+            if (meta.field_type === 'select') {
+                var sHtml = '<select class="form-select form-select-sm ls-inline-input" data-custom-key="' + esc(key) + '"><option value="">Select</option>';
+                (meta.options || []).forEach(function (optVal) {
+                    var sel = String(cVal) === String(optVal) ? ' selected' : '';
+                    sHtml += '<option value="' + esc(optVal) + '"' + sel + '>' + esc(optVal) + '</option>';
+                });
+                sHtml += '</select>';
+                return sHtml;
+            }
+            var htmlType = ['number', 'date', 'email'].indexOf(meta.field_type) !== -1 ? meta.field_type : 'text';
+            return '<input type="' + htmlType + '" class="form-control form-control-sm ls-inline-input" data-custom-key="' + esc(key) + '" value="' + esc(cVal) + '">';
+        }
+        if (key === 'login_date') {
+            return '<input type="date" class="form-control form-control-sm ls-inline-input" data-field="login_date" value="' + esc(row.login_date || row.sheet_date || '') + '">';
+        }
+        if (key === 'customer_name') {
+            return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="customer_name" value="' + esc(row.customer_name || '') + '" required>';
+        }
+        if (['company_name', 'net_salary', 'salary_account', 'loan_amount', 'loan_tenure', 'promo_code', 'bt_details', 'remarks', 'other_info'].indexOf(key) !== -1) {
+            return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="' + esc(key) + '" value="' + esc(row[key] || '') + '">';
+        }
+        if (key === 'status') {
+            var curCase = String(row.login_case_status || '');
+            if (curCase !== '') {
+                var csHtml = '<select class="form-select form-select-sm ls-inline-input" data-field="login_case_status">';
+                CASE_STATUS_OPTIONS.forEach(function (opt) {
+                    var sel = curCase.toUpperCase() === opt.value.toUpperCase() ? ' selected' : '';
+                    csHtml += '<option value="' + esc(opt.value) + '"' + sel + '>' + esc(opt.label) + '</option>';
+                });
+                csHtml += '</select>';
+                return csHtml;
+            }
+            var curStage = String(row.lead_stage_new || 'NEW');
+            var sgHtml = '<select class="form-select form-select-sm ls-inline-input" data-field="lead_stage_new">';
+            SALES_STAGE_OPTIONS.forEach(function (opt) {
+                var sel = curStage.toUpperCase() === opt.value.toUpperCase() ? ' selected' : '';
+                sgHtml += '<option value="' + esc(opt.value) + '"' + sel + '>' + esc(opt.label) + '</option>';
+            });
+            sgHtml += '</select>';
+            return sgHtml;
+        }
+        if (CAN_EDIT_BANK_FIELDS) {
+            if (key === 'login_bank_name') {
+                return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="login_bank_name" list="lsBankDatalist" value="' + esc(row.login_bank_name || row.target_bank_name || row.bank_name || '') + '">';
+            }
+            if (key === 'login_mode') {
+                var lmHtml = '<select class="form-select form-select-sm ls-inline-input" data-field="login_mode"><option value="">Select Mode</option>';
+                LOGIN_MODE_OPTIONS.forEach(function (m) {
+                    var sel = String(row.login_mode || '') === String(m) ? ' selected' : '';
+                    lmHtml += '<option value="' + esc(m) + '"' + sel + '>' + esc(m) + '</option>';
+                });
+                lmHtml += '</select>';
+                return lmHtml;
+            }
+            if (key === 'loan_type') {
+                return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="loan_type" list="lsLoanTypeDatalist" value="' + esc(row.loan_type || '') + '">';
+            }
+            if (['loan_app_no', 'login_location', 'bank_rm_name', 'dsa_name'].indexOf(key) !== -1) {
+                return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="' + esc(key) + '" value="' + esc(row[key] || '') + '">';
+            }
+        }
+        return null;
+    }
+
+    function exitInlineEdit(leadId) {
+        if (!leadId) return;
+        var $tr = $('#leadSheetTable tbody tr[data-lead-id="' + leadId + '"]');
+        $tr.removeClass('ls-row-editing');
+        var row = rowCache[leadId];
+        if (row && $tr.length) {
+            var $tds = $tr.children('td');
+            dynamicColumns.forEach(function (colDef, idx) {
+                var val = colDef.data ? row[colDef.data] : null;
+                $tds.eq(idx).html(colDef.render(val, 'display', row));
+            });
+        }
+        if (editingLeadId === leadId) {
+            editingLeadId = null;
+        }
+    }
+
+    function enterInlineEdit(leadId) {
+        var row = rowCache[leadId];
+        if (!row || !row.can_edit || (row.is_locked_final && !CAN_OVERRIDE_FINAL)) return;
+        if (editingLeadId !== null && editingLeadId !== leadId) {
+            exitInlineEdit(editingLeadId);
+        }
+        var $tr = $('#leadSheetTable tbody tr[data-lead-id="' + leadId + '"]');
+        if (!$tr.length) return;
+        editingLeadId = leadId;
+        $tr.addClass('ls-row-editing');
+        var $tds = $tr.children('td');
+        colMetaList.forEach(function (meta, idx) {
+            var html = buildInlineCellHtml(meta, row);
+            if (html !== null) {
+                $tds.eq(idx).html(html);
+            }
+        });
+        $tr.find('input.ls-inline-input').first().trigger('focus');
+    }
+
+    function submitInlineEdit(leadId) {
+        var row = rowCache[leadId];
+        var $tr = $('#leadSheetTable tbody tr[data-lead-id="' + leadId + '"]');
+        if (!row || !$tr.length) return;
+
+        var readField = function (name, fallback) {
+            var $el = $tr.find('[data-field="' + name + '"]');
+            return $el.length ? String($el.val() || '').trim() : String(fallback || '');
+        };
+
+        var customerName = readField('customer_name', row.customer_name || '');
+        if (!customerName) {
+            showToast('Customer name is required.', false);
+            $tr.find('[data-field="customer_name"]').trigger('focus');
+            return;
+        }
+
+        var params = new URLSearchParams();
+        params.append('ajax', '1');
+        params.append('action', 'save_lead');
+        params.append('csrf_token', CSRF_TOKEN);
+        params.append('lead_id', String(leadId));
+        params.append('keep_existing_mobile', '1');
+        params.append('assigned_to', String(row.assigned_to || 0));
+        params.append('other_info_2', String(row.other_info_2 || ''));
+
+        params.append('login_date', readField('login_date', row.login_date || row.sheet_date || ''));
+        params.append('customer_name', customerName);
+        params.append('company_name', readField('company_name', row.company_name || ''));
+        params.append('net_salary', readField('net_salary', row.net_salary || ''));
+        params.append('salary_account', readField('salary_account', row.salary_account || ''));
+        params.append('loan_amount', readField('loan_amount', row.loan_amount || ''));
+        params.append('loan_tenure', readField('loan_tenure', row.loan_tenure || ''));
+        params.append('promo_code', readField('promo_code', row.promo_code || ''));
+        params.append('bt_details', readField('bt_details', row.bt_details || ''));
+        params.append('remarks', readField('remarks', row.remarks || ''));
+        params.append('other_info', readField('other_info', row.other_info || ''));
+
+        params.append('login_bank_name', readField('login_bank_name', row.login_bank_name || row.target_bank_name || row.bank_name || ''));
+        params.append('login_mode', readField('login_mode', row.login_mode || ''));
+        params.append('loan_type', readField('loan_type', row.loan_type || ''));
+        params.append('loan_app_no', readField('loan_app_no', row.loan_app_no || ''));
+        params.append('login_location', readField('login_location', row.login_location || ''));
+        params.append('bank_rm_name', readField('bank_rm_name', row.bank_rm_name || ''));
+        params.append('dsa_name', readField('dsa_name', row.dsa_name || ''));
+
+        var $caseSel = $tr.find('[data-field="login_case_status"]');
+        var $stageSel = $tr.find('[data-field="lead_stage_new"]');
+        if ($caseSel.length) {
+            params.append('login_case_status', String($caseSel.val() || ''));
+            params.append('lead_stage_new', String(row.lead_stage_new || 'DOC_PICKUP'));
+        } else if ($stageSel.length) {
+            params.append('lead_stage_new', String($stageSel.val() || 'NEW'));
+            params.append('login_case_status', '');
+        } else {
+            params.append('lead_stage_new', String(row.lead_stage_new || 'NEW'));
+            params.append('login_case_status', String(row.login_case_status || ''));
+        }
+
+        var mergedCustom = {};
+        if (row.custom_fields && typeof row.custom_fields === 'object') {
+            Object.keys(row.custom_fields).forEach(function (k) {
+                mergedCustom[k] = row.custom_fields[k];
+            });
+        }
+        $tr.find('[data-custom-key]').each(function () {
+            var ck = String($(this).data('custom-key') || '');
+            if (ck !== '') {
+                mergedCustom[ck] = String($(this).val() || '');
+            }
+        });
+        Object.keys(mergedCustom).forEach(function (k) {
+            params.append('custom_fields[' + k + ']', mergedCustom[k] !== null && mergedCustom[k] !== undefined ? String(mergedCustom[k]) : '');
+        });
+
+        var $saveBtn = $tr.find('.ls-btn-inline-save').prop('disabled', true);
+        fetch(UPDATE_URL, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: params.toString()
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (!j.success) {
+                $saveBtn.prop('disabled', false);
+                showToast(j.error || j.message || 'Update failed', false);
+                return;
+            }
+            editingLeadId = null;
+            showToast(j.message || 'Lead updated successfully.', true);
+            table.ajax.reload(null, false);
+        })
+        .catch(function () {
+            $saveBtn.prop('disabled', false);
+            showToast('Network error saving lead', false);
+        });
+    }
+
+    function handleInlineSave(leadId) {
+        var row = rowCache[leadId];
+        var $tr = $('#leadSheetTable tbody tr[data-lead-id="' + leadId + '"]');
+        if (!row || !$tr.length) return;
+
+        var custName = String($tr.find('[data-field="customer_name"]').val() || '').trim();
+        if ($tr.find('[data-field="customer_name"]').length && !custName) {
+            showToast('Customer name is required.', false);
+            $tr.find('[data-field="customer_name"]').trigger('focus');
+            return;
+        }
+
+        var $caseSel = $tr.find('[data-field="login_case_status"]');
+        var $stageSel = $tr.find('[data-field="lead_stage_new"]');
+        var nextCase = ($caseSel.length ? String($caseSel.val() || '') : String(row.login_case_status || '')).toUpperCase();
+        var nextStage = ($stageSel.length ? String($stageSel.val() || '') : String(row.lead_stage_new || '')).toUpperCase();
+
+        if (!CAN_OVERRIDE_FINAL && (nextCase === 'DISBURSED' || nextCase === 'REJECT' || nextStage === 'REJECT')) {
+            var lbl = (nextCase === 'DISBURSED' || nextCase === 'REJECT') ? nextCase : nextStage;
+            openFinalityWarning(lbl, function () { submitInlineEdit(leadId); });
+            return;
+        }
+        submitInlineEdit(leadId);
+    }
+
+    $('#leadSheetTable tbody').on('click', '.ls-btn-inline-edit', function () {
+        enterInlineEdit(Number($(this).data('id')));
+    });
+
+    $('#leadSheetTable tbody').on('click', '.ls-btn-inline-cancel', function () {
+        exitInlineEdit(Number($(this).data('id')));
+    });
+
+    $('#leadSheetTable tbody').on('click', '.ls-btn-inline-save', function () {
+        handleInlineSave(Number($(this).data('id')));
+    });
+
+    $('#leadSheetTable tbody').on('dblclick', 'tr', function (e) {
+        if ($(e.target).closest('a, button, input, select, textarea').length) {
+            return;
+        }
+        var id = Number($(this).attr('data-lead-id') || 0);
+        if (!id || editingLeadId === id) return;
+        var row = rowCache[id];
+        if (!row || !row.can_edit || (row.is_locked_final && !CAN_OVERRIDE_FINAL)) {
+            return;
+        }
+        enterInlineEdit(id);
+    });
+
+    $('#leadSheetTable tbody').on('keydown', '.ls-inline-input', function (e) {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            exitInlineEdit(editingLeadId);
+        } else if (e.key === 'Enter' && this.tagName === 'INPUT') {
+            e.preventDefault();
+            handleInlineSave(editingLeadId);
+        }
     });
 
     function postQueueAction(payload, onSuccess) {
