@@ -122,6 +122,12 @@ if (trim((string)($_GET['followup'] ?? '')) === 'today') {
 ?>
 <?php $pageTitle = 'Leads Register'; include __DIR__ . '/../../php_scripts/header.php';
 $canDelete = isAdmin() || isManager() || isSupervisor() || isSuperAdmin();
+$canBackOfficeQueue = isSuperAdmin() || isAdmin() || isManager() || can('back_office_queue');
+$canOverrideFinal = canChangeFinalLeadStatus();
+$salesStageMeta = leadSalesStageMeta();
+$caseStatusMeta = loginCaseStatusMeta();
+$bankOptions = indianBankOptions();
+$loginModeOpts = loginModeOptions();
 ?>
 
 <nav aria-label="breadcrumb">
@@ -229,9 +235,16 @@ $canDelete = isAdmin() || isManager() || isSupervisor() || isSuperAdmin();
                 <select id="quickStatusFilter" class="form-select form-select-sm">
                     <option value="PIPELINE">Pipeline Cases</option>
                     <option value="">All Statuses</option>
-                    <?php foreach (leadStatusOptions() as $status): ?>
-                        <option value="<?= htmlspecialchars($status) ?>"><?= htmlspecialchars($status) ?></option>
-                    <?php endforeach; ?>
+                    <optgroup label="Sales Stages">
+                        <?php foreach ($salesStageMeta as $sk => $sm): ?>
+                            <option value="SALES:<?= htmlspecialchars($sk) ?>">Sales: <?= htmlspecialchars($sm['label']) ?></option>
+                        <?php endforeach; ?>
+                    </optgroup>
+                    <optgroup label="Login / Case Stages">
+                        <?php foreach ($caseStatusMeta as $ck => $cm): ?>
+                            <option value="CASE:<?= htmlspecialchars($ck) ?>">Case: <?= htmlspecialchars($cm['label']) ?></option>
+                        <?php endforeach; ?>
+                    </optgroup>
                 </select>
             </div>
             <div class="col-xl col-md-3 col-sm-4 col-6">
@@ -295,6 +308,18 @@ $canDelete = isAdmin() || isManager() || isSupervisor() || isSuperAdmin();
                 </select>
             </div>
         </div>
+        <div class="d-flex flex-wrap align-items-center gap-1 mt-2 pt-2 border-top" id="llStatusChips">
+            <button type="button" class="btn btn-sm ll-status-chip active" data-status="PIPELINE">Pipeline</button>
+            <button type="button" class="btn btn-sm ll-status-chip" data-status="">All</button>
+            <span class="text-muted small mx-1">|</span>
+            <?php foreach ($salesStageMeta as $sk => $sm): ?>
+                <button type="button" class="btn btn-sm ll-status-chip" data-status="SALES:<?= htmlspecialchars($sk) ?>"><?= htmlspecialchars($sm['label']) ?></button>
+            <?php endforeach; ?>
+            <span class="text-muted small mx-1">|</span>
+            <?php foreach ($caseStatusMeta as $ck => $cm): ?>
+                <button type="button" class="btn btn-sm ll-status-chip" data-status="CASE:<?= htmlspecialchars($ck) ?>"><?= htmlspecialchars($cm['label']) ?></button>
+            <?php endforeach; ?>
+        </div>
     </div>
 </div>
 
@@ -308,6 +333,84 @@ $canDelete = isAdmin() || isManager() || isSupervisor() || isSuperAdmin();
 
 <!-- Pagination Controls -->
 <div id="leadPagination" class="d-flex justify-content-center align-items-center gap-1 mt-4"></div>
+
+<div class="modal fade" id="llReworkModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="llReworkForm">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-arrow-counterclockwise text-warning me-2"></i>Send Lead to Rework</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="llReworkLeadId" value="">
+                    <label for="llReworkReasonInput" class="form-label fw-semibold">Rework Reason <span class="text-danger">*</span></label>
+                    <textarea id="llReworkReasonInput" class="form-control" rows="3" required placeholder="Specify missing documents or corrections needed..."></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning btn-sm"><i class="bi bi-send me-1"></i>Send to Rework</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="llCloneBankModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="llCloneBankForm">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-files text-primary me-2"></i>Copy Lead to Other Bank</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="llCbLeadId" value="">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label for="llCbBankName" class="form-label small fw-semibold">Login Bank</label>
+                            <input type="text" id="llCbBankName" list="llCbBankList" class="form-control form-control-sm" placeholder="Select or type bank">
+                            <datalist id="llCbBankList">
+                                <?php foreach ($bankOptions as $bn): ?>
+                                    <option value="<?= htmlspecialchars($bn) ?>"></option>
+                                <?php endforeach; ?>
+                            </datalist>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="llCbLoginMode" class="form-label small fw-semibold">Login Mode</label>
+                            <select id="llCbLoginMode" class="form-select form-select-sm">
+                                <option value="">Keep Original</option>
+                                <?php foreach ($loginModeOpts as $lm): ?>
+                                    <option value="<?= htmlspecialchars($lm) ?>"><?= htmlspecialchars($lm) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="llCbAppNo" class="form-label small fw-semibold">Application No</label>
+                            <input type="text" id="llCbAppNo" class="form-control form-control-sm" placeholder="Optional">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="llCbRmName" class="form-label small fw-semibold">Bank RM Name</label>
+                            <input type="text" id="llCbRmName" class="form-control form-control-sm" placeholder="Optional">
+                        </div>
+                        <div class="col-12">
+                            <label for="llCbDsaName" class="form-label small fw-semibold">DSA Name</label>
+                            <input type="text" id="llCbDsaName" class="form-control form-control-sm" placeholder="Optional">
+                        </div>
+                        <div class="col-12">
+                            <label for="llCbRemarks" class="form-label small fw-semibold">Remarks</label>
+                            <textarea id="llCbRemarks" class="form-control form-control-sm" rows="2" placeholder="Optional note for new bank file"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-files me-1"></i>Create Bank Copy</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <?php include __DIR__ . '/../../php_scripts/footer.php'; ?>
 
@@ -400,6 +503,37 @@ $canDelete = isAdmin() || isManager() || isSupervisor() || isSuperAdmin();
     border-color: #34D399 !important;
     box-shadow: 0 4px 16px rgba(5, 150, 105, 0.12) !important;
 }
+.crm-lead-card.status-card-new {
+    background: #FFFFFF;
+    border-color: #E2E8F0;
+}
+.crm-lead-card.status-card-doc_pickup,
+.crm-lead-card.status-card-login_queue {
+    background: linear-gradient(180deg, #F8FAFC 0%, #FFFFFF 85%) !important;
+    border-color: #CBD5E1 !important;
+}
+.crm-lead-card.status-card-hold,
+.crm-lead-card.status-card-pending {
+    background: linear-gradient(180deg, #FFFDF0 0%, #FFFFFF 85%) !important;
+    border-color: #FDE68A !important;
+}
+.ll-status-chip {
+    font-size: 0.72rem;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #334155;
+    border-radius: 999px;
+}
+.ll-status-chip:hover {
+    background: #F1F5F9;
+    color: #0F172A;
+}
+.ll-status-chip.active {
+    background: #6D45F9;
+    border-color: #6D45F9;
+    color: #FFFFFF;
+}
 .crm-lead-card-header {
     padding: 0.75rem 0.875rem 0.5rem;
     display: flex;
@@ -440,7 +574,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const saveUrl = <?= json_encode(APP_BASE . '/modules/leads/php_scripts/lead_list_filter_state.php') ?>;
     const dataUrl = <?= json_encode(APP_BASE . '/modules/leads/php_scripts/lead_cards_data.php') ?>;
     const deleteUrl = <?= json_encode(APP_BASE . '/modules/leads/php_scripts/lead_delete.php') ?>;
+    const queueActionUrl = <?= json_encode(APP_BASE . '/modules/leads/php_scripts/lead_queue_action.php') ?>;
+    const cloneBankUrl = <?= json_encode(APP_BASE . '/modules/leads/php_scripts/lead_clone_bank.php') ?>;
     const canDelete = <?= $canDelete ? 'true' : 'false' ?>;
+    const canBackOfficeQueue = <?= $canBackOfficeQueue ? 'true' : 'false' ?>;
+    const canOverrideFinal = <?= $canOverrideFinal ? 'true' : 'false' ?>;
     const csrfToken = '<?= $_SESSION['csrf_token'] ?? '' ?>';
     const viewBase = <?= json_encode(APP_BASE . '/modules/leads') ?>;
     const localStorageKey = 'lead_list_filters_user_<?= (int)USER_ID ?>';
@@ -504,6 +642,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 250);
     }
 
+    function syncChipsFromState() {
+        var chipsWrap = document.getElementById('llStatusChips');
+        if (!chipsWrap) return;
+        chipsWrap.querySelectorAll('.ll-status-chip').forEach(function(chip) {
+            chip.classList.toggle('active', (chip.getAttribute('data-status') || '') === (state.quickStatus || ''));
+        });
+    }
+
     function syncInputsFromState() {
         searchInput.value = state.globalSearch || '';
         perPageSelect.value = String(state.perPage);
@@ -511,6 +657,7 @@ document.addEventListener('DOMContentLoaded', () => {
             var el = document.getElementById(id);
             if (el) el.value = state[id.replace('Filter', '')] || '';
         });
+        syncChipsFromState();
     }
 
     function escapeHtml(value) {
@@ -519,10 +666,50 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function statusBadgeClass(status) {
         var cls = {
-            'LEAD': 'bg-primary', 'FOLLOWUP': 'bg-info', 'LOGIN': 'bg-warning',
-            'INTERNAL_UNDERWRITING': 'bg-secondary', 'BANK_UNDERWRITING': 'bg-purple', 'SANCTIONED': 'bg-success', 'DISBURSED': 'bg-dark', 'REJECT': 'bg-danger'
+            'NEW': 'bg-primary', 'LEAD': 'bg-primary',
+            'FOLLOWUP': 'bg-info text-dark',
+            'DOC_PICKUP': 'bg-warning text-dark',
+            'INTERNAL_UNDERWRITING': 'bg-secondary',
+            'LOGIN_QUEUE': 'bg-secondary',
+            'REWORK': 'bg-danger',
+            'LOGIN': 'bg-warning text-dark',
+            'HOLD': 'bg-warning text-dark',
+            'PENDING': 'bg-info text-dark',
+            'BANK_UNDERWRITING': 'bg-purple',
+            'SANCTIONED': 'bg-success',
+            'DISBURSED': 'bg-dark',
+            'REJECT': 'bg-danger'
         };
         return cls[status] || 'bg-secondary';
+    }
+
+    function postQueueAction(leadId, action, extraData, isLocked) {
+        if (isLocked && canOverrideFinal) {
+            if (!confirm('This lead is finalized and locked. Are you sure you want to modify its workflow status?')) {
+                return;
+            }
+        }
+        var params = new URLSearchParams(Object.assign({
+            csrf_token: csrfToken,
+            lead_id: String(leadId),
+            action: action
+        }, extraData || {}));
+        fetch(queueActionUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: params
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(resp) {
+            if (resp && (resp.success || resp.ok)) {
+                fetchCards();
+            } else {
+                alert((resp && (resp.error || resp.message)) || 'Workflow action failed.');
+            }
+        })
+        .catch(function() {
+            alert('Network error while updating lead workflow.');
+        });
     }
 
     function renderCards(cards) {
@@ -568,10 +755,55 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
-            var statusLower = (card.status || 'lead').toLowerCase();
+            var effectiveStage = card.login_case_status || card.lead_stage_new || card.status || 'NEW';
+            var statusLower = effectiveStage.toLowerCase();
             var cardStatusClass = 'status-card-' + statusLower;
-            if (card.rework_flag) {
+            if (card.rework_flag || card.login_case_status === 'REWORK') {
                 cardStatusClass += ' status-card-rework';
+            }
+
+            var isLocked = Number(card.is_locked_final) === 1;
+            var canMutate = !isLocked || Boolean(card.can_change_final);
+            var salesStage = (card.lead_stage_new || 'NEW').toUpperCase();
+            var caseStatus = card.login_case_status ? String(card.login_case_status).toUpperCase() : '';
+            var salesBadgeCls = card.sales_stage_badge || statusBadgeClass(salesStage);
+            var salesIcon = card.sales_stage_icon || 'bi-circle';
+            var salesLabel = card.sales_stage_label || salesStage;
+            var caseBadgeCls = card.case_status_badge || statusBadgeClass(caseStatus);
+            var caseIcon = card.case_status_icon || 'bi-circle';
+            var caseLabel = card.case_status_label || caseStatus;
+
+            var stageBadgesHtml = '<div class="d-flex flex-wrap justify-content-end gap-1">';
+            stageBadgesHtml += '<span class="badge ' + salesBadgeCls + '" title="Sales Stage"><i class="bi ' + salesIcon + ' me-1"></i>' + escapeHtml(salesLabel) + '</span>';
+            if (caseStatus) {
+                stageBadgesHtml += '<span class="badge ' + caseBadgeCls + '" title="Login / Case Stage"><i class="bi ' + caseIcon + ' me-1"></i>' + escapeHtml(caseLabel) + '</span>';
+            }
+            if (isLocked) {
+                stageBadgesHtml += '<span class="badge bg-dark" title="Finalized & Locked"><i class="bi bi-lock-fill me-1"></i>Locked</span>';
+            }
+            stageBadgesHtml += '</div>';
+
+            var postLoginUnlocked = !isLocked && ['LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].includes(caseStatus);
+            var showPushQueue = canMutate && ((!caseStatus && salesStage !== 'REJECT') || caseStatus === 'REWORK');
+            var showPushLogin = canBackOfficeQueue && canMutate && caseStatus === 'LOGIN_QUEUE';
+            var showSendRework = canBackOfficeQueue && (caseStatus === 'LOGIN_QUEUE' || postLoginUnlocked);
+
+            var quickActionsHtml = '<div class="d-flex flex-wrap gap-1 mt-2 pt-2 border-top">';
+            if (showPushQueue) {
+                quickActionsHtml += '<button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 ll-push-queue-btn" data-id="' + card.lead_id + '" data-locked="' + (isLocked ? '1' : '0') + '" style="font-size:0.72rem;"><i class="bi bi-send-check me-1"></i>Push to Login Queue</button>';
+            }
+            if (showPushLogin) {
+                quickActionsHtml += '<button type="button" class="btn btn-outline-success btn-sm py-0 px-2 ll-push-login-btn" data-id="' + card.lead_id + '" data-locked="' + (isLocked ? '1' : '0') + '" style="font-size:0.72rem;"><i class="bi bi-box-arrow-in-right me-1"></i>Push for Login</button>';
+            }
+            if (showSendRework) {
+                quickActionsHtml += '<button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 ll-send-rework-btn" data-id="' + card.lead_id + '" style="font-size:0.72rem;"><i class="bi bi-arrow-counterclockwise me-1"></i>Send to Rework</button>';
+            }
+            quickActionsHtml += '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 ll-clone-bank-btn" data-id="' + card.lead_id + '" style="font-size:0.72rem;"><i class="bi bi-files me-1"></i>Copy to Other Bank</button>';
+            quickActionsHtml += '</div>';
+
+            var reworkReasonHtml = '';
+            if (card.rework_reason && (caseStatus === 'REWORK' || card.rework_flag)) {
+                reworkReasonHtml = '<div class="small text-danger mt-1" style="font-size:0.72rem;"><i class="bi bi-exclamation-circle me-1"></i>' + escapeHtml(card.rework_reason) + '</div>';
             }
 
             return '<div class="col-xl-4 col-md-6">'
@@ -584,16 +816,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 + (card.identity ? (card.identity.find(function(i) { return i.label === 'Company'; })?.value ? ' &bull; ' + escapeHtml(card.identity.find(function(i) { return i.label === 'Company'; }).value) : '') : '')
                 + '</div>'
                 + '</div>'
-                + '<span class="badge ' + statusClass + '"><i class="bi ' + statusIcon + ' me-1"></i>' + escapeHtml(card.status_label) + '</span>'
+                + stageBadgesHtml
                 + '</div>'
                 + '<div class="crm-lead-card-body">'
-                + '<div class="d-flex flex-wrap gap-1 mb-2">'
+                + '<div class="d-flex flex-wrap gap-1 mb-1">'
                 + (<?= canViewFullPhone() ? 'true' : 'false' ?> || !card.mobile || card.mobile === 'N/A' ? (card.mobile && card.mobile !== 'N/A' ? '<a href="tel:' + escapeHtml(card.mobile) + '" class="badge bg-secondary text-decoration-none"><i class="bi bi-telephone me-1"></i>' + escapeHtml(card.mobile) + '</a>' : '') : '<span class="phone-masked badge bg-secondary text-decoration-none" style="cursor:pointer;" data-record-id="' + card.lead_id + '" data-source="LEADS" data-table="" title="Click to reveal number">' + (card.mobile && card.mobile !== 'N/A' ? '••••••' + String(card.mobile).slice(-4) : '—') + '</span> <button type="button" class="btn btn-sm btn-outline-secondary phone-reveal-btn ms-1" data-record-id="' + card.lead_id + '" data-source="LEADS" data-table="" title="Reveal number"><i class="bi bi-eye"></i></button>')
                 + (card.identity ? card.identity.filter(function(i) { return i.label === 'Loan Type'; }).map(function(i) { return '<span class="badge bg-primary">' + escapeHtml(i.value) + '</span>'; }).join('') : '')
                 + (followupDate ? '<span class="badge ' + (followupBadge || 'bg-secondary') + '"><i class="bi bi-alarm me-1"></i>' + escapeHtml(followupDate) + '</span>' : '')
-                + (card.rework_flag ? '<span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>Rework</span>' : '')
-                + (card.login_status ? '<span class="badge bg-success">' + escapeHtml(card.login_status) + '</span>' : '')
+                + (Number(card.rework_count) > 0 ? '<span class="badge bg-danger"><i class="bi bi-arrow-counterclockwise me-1"></i>Rework x' + Number(card.rework_count) + '</span>' : (card.rework_flag ? '<span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>Rework</span>' : ''))
+                + (Number(card.parent_lead_id) > 0 ? '<span class="badge bg-light text-dark border"><i class="bi bi-diagram-2 me-1"></i>Copy of #' + Number(card.parent_lead_id) + '</span>' : '')
                 + '</div>'
+                + reworkReasonHtml
+                + quickActionsHtml
                 + '</div>'
                 + '<div class="crm-lead-card-footer">'
                 + '<div class="d-flex align-items-center gap-1">'
@@ -610,6 +844,39 @@ document.addEventListener('DOMContentLoaded', () => {
         leadCards.querySelectorAll('.expand-toggle').forEach(function(btn) {
             btn.addEventListener('click', function() {
                 this.closest('.crm-lead-card').classList.toggle('expanded');
+            });
+        });
+
+        leadCards.querySelectorAll('.ll-push-queue-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var id = Number(this.getAttribute('data-id'));
+                var locked = this.getAttribute('data-locked') === '1';
+                postQueueAction(id, 'push_to_login_queue', {}, locked);
+            });
+        });
+
+        leadCards.querySelectorAll('.ll-push-login-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var id = Number(this.getAttribute('data-id'));
+                var locked = this.getAttribute('data-locked') === '1';
+                postQueueAction(id, 'back_office_push_login', {}, locked);
+            });
+        });
+
+        leadCards.querySelectorAll('.ll-send-rework-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                document.getElementById('llReworkLeadId').value = this.getAttribute('data-id') || '';
+                document.getElementById('llReworkReasonInput').value = '';
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('llReworkModal')).show();
+            });
+        });
+
+        leadCards.querySelectorAll('.ll-clone-bank-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                document.getElementById('llCbLeadId').value = this.getAttribute('data-id') || '';
+                document.getElementById('llCloneBankForm').reset();
+                document.getElementById('llCbLeadId').value = this.getAttribute('data-id') || '';
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('llCloneBankModal')).show();
             });
         });
 
@@ -738,9 +1005,77 @@ document.addEventListener('DOMContentLoaded', () => {
         el.addEventListener('change', function() {
             var key = id.replace('Filter', '');
             state[key] = el.value;
+            if (id === 'quickStatusFilter') {
+                syncChipsFromState();
+            }
             queueFetch(true);
         });
     });
+
+    var statusChips = document.getElementById('llStatusChips');
+    if (statusChips) {
+        statusChips.addEventListener('click', function(e) {
+            var chip = e.target.closest('.ll-status-chip');
+            if (!chip) return;
+            var val = chip.getAttribute('data-status') || '';
+            state.quickStatus = val;
+            var sel = document.getElementById('quickStatusFilter');
+            if (sel) sel.value = val;
+            syncChipsFromState();
+            queueFetch(true);
+        });
+    }
+
+    var reworkForm = document.getElementById('llReworkForm');
+    if (reworkForm) {
+        reworkForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            var leadId = Number(document.getElementById('llReworkLeadId').value || 0);
+            var reason = (document.getElementById('llReworkReasonInput').value || '').trim();
+            if (!leadId || !reason) {
+                alert('Rework reason is required.');
+                return;
+            }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('llReworkModal')).hide();
+            postQueueAction(leadId, 'back_office_rework', { rework_reason: reason }, false);
+        });
+    }
+
+    var cloneBankForm = document.getElementById('llCloneBankForm');
+    if (cloneBankForm) {
+        cloneBankForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            var leadId = Number(document.getElementById('llCbLeadId').value || 0);
+            if (!leadId) return;
+            var params = new URLSearchParams({
+                csrf_token: csrfToken,
+                lead_id: String(leadId),
+                login_bank_name: (document.getElementById('llCbBankName').value || '').trim(),
+                loan_app_no: (document.getElementById('llCbAppNo').value || '').trim(),
+                bank_rm_name: (document.getElementById('llCbRmName').value || '').trim(),
+                dsa_name: (document.getElementById('llCbDsaName').value || '').trim(),
+                login_mode: document.getElementById('llCbLoginMode').value || '',
+                remarks: (document.getElementById('llCbRemarks').value || '').trim()
+            });
+            fetch(cloneBankUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: params
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(resp) {
+                if (resp && resp.success) {
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('llCloneBankModal')).hide();
+                    fetchCards();
+                } else {
+                    alert((resp && (resp.error || resp.message)) || 'Failed to clone lead.');
+                }
+            })
+            .catch(function() {
+                alert('Network error while copying lead to another bank.');
+            });
+        });
+    }
     document.getElementById('resetFilters').addEventListener('click', function() {
         state = Object.assign({}, defaultState);
         syncInputsFromState();

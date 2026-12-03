@@ -29,6 +29,8 @@ $offset = ($page - 1) * $perPage;
 
 $search = trim((string)($_POST['search'] ?? ''));
 $quickStatus = strtoupper(trim((string)($_POST['quickStatus'] ?? 'PIPELINE')));
+$salesStageFilter = strtoupper(trim((string)($_POST['salesStage'] ?? '')));
+$caseStatusFilter = strtoupper(trim((string)($_POST['caseStatus'] ?? '')));
 $loginMonth = trim((string)($_POST['loginMonth'] ?? 'current_previous'));
 $followupMonth = trim((string)($_POST['followupMonth'] ?? ''));
 $quickLoginMode = strtoupper(trim((string)($_POST['quickLoginMode'] ?? '')));
@@ -40,6 +42,8 @@ $currentMonth = date('Y-m');
 $previousMonth = date('Y-m', strtotime('first day of last month'));
 $pipelineStatuses = ['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
 $allowedStatuses = leadStatusOptions();
+$salesStages = leadSalesStageOptions();
+$caseStatuses = loginCaseStatusOptions();
 $allowedLoginModes = loginModeOptions();
 
 $baseFrom = "
@@ -97,10 +101,55 @@ $buildMonthCondition = static function (string $expr, string $value, string $cur
 };
 
 if ($quickStatus === 'PIPELINE') {
-    $conditions[] = "l.lead_status_new IN ('" . implode("','", $pipelineStatuses) . "')";
-} elseif ($quickStatus !== '' && in_array($quickStatus, $allowedStatuses, true)) {
-    $conditions[] = "l.lead_status_new = ?";
-    $queryParams[] = $quickStatus;
+    $conditions[] = "(l.lead_status_new IN ('" . implode("','", $pipelineStatuses) . "') OR l.lead_stage_new IS NOT NULL OR l.login_case_status IS NOT NULL)";
+} elseif (str_starts_with($quickStatus, 'SALES:')) {
+    $stageVal = substr($quickStatus, 6);
+    if (in_array($stageVal, $salesStages, true)) {
+        $conditions[] = "COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW') = ?";
+        $queryParams[] = $stageVal;
+        $queryTypes .= 's';
+    }
+} elseif (str_starts_with($quickStatus, 'CASE:')) {
+    $caseVal = substr($quickStatus, 5);
+    if (in_array($caseVal, $caseStatuses, true)) {
+        $conditions[] = "l.login_case_status = ?";
+        $queryParams[] = $caseVal;
+        $queryTypes .= 's';
+    }
+} elseif ($quickStatus !== '') {
+    if (in_array($quickStatus, $salesStages, true) && in_array($quickStatus, $caseStatuses, true)) {
+        $conditions[] = "(l.lead_stage_new = ? OR l.login_case_status = ? OR l.lead_status_new = ?)";
+        $queryParams[] = $quickStatus;
+        $queryParams[] = $quickStatus;
+        $queryParams[] = $quickStatus;
+        $queryTypes .= 'sss';
+    } elseif (in_array($quickStatus, $salesStages, true)) {
+        $legacyFallback = syncLegacyLeadStatus($quickStatus, null);
+        $conditions[] = "(l.lead_stage_new = ? OR (l.lead_stage_new IS NULL AND l.lead_status_new = ?))";
+        $queryParams[] = $quickStatus;
+        $queryParams[] = $legacyFallback;
+        $queryTypes .= 'ss';
+    } elseif (in_array($quickStatus, $caseStatuses, true)) {
+        $legacyFallback = syncLegacyLeadStatus('DOC_PICKUP', $quickStatus);
+        $conditions[] = "(l.login_case_status = ? OR (l.login_case_status IS NULL AND l.lead_status_new = ?))";
+        $queryParams[] = $quickStatus;
+        $queryParams[] = $legacyFallback;
+        $queryTypes .= 'ss';
+    } elseif (in_array($quickStatus, $allowedStatuses, true)) {
+        $conditions[] = "l.lead_status_new = ?";
+        $queryParams[] = $quickStatus;
+        $queryTypes .= 's';
+    }
+}
+
+if ($salesStageFilter !== '' && in_array($salesStageFilter, $salesStages, true)) {
+    $conditions[] = "COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW') = ?";
+    $queryParams[] = $salesStageFilter;
+    $queryTypes .= 's';
+}
+if ($caseStatusFilter !== '' && in_array($caseStatusFilter, $caseStatuses, true)) {
+    $conditions[] = "l.login_case_status = ?";
+    $queryParams[] = $caseStatusFilter;
     $queryTypes .= 's';
 }
 
@@ -130,7 +179,7 @@ if ($quickLoanType !== '') {
     $queryTypes .= 's';
 }
 if ($quickRework === 'YES') {
-    $conditions[] = "l.rework_flag = 1";
+    $conditions[] = "(l.rework_flag = 1 OR l.login_case_status = 'REWORK')";
 } elseif ($quickRework === 'INTERNAL') {
     $conditions[] = "l.rework_flag = 1 AND l.rework_stage = 'INTERNAL'";
 } elseif ($quickRework === 'BANK') {
@@ -193,6 +242,7 @@ $dataSql = "
         l.login_case_status,
         l.is_locked_final,
         l.rework_reason,
+        COALESCE(l.rework_count, 0) AS rework_count,
         l.other_info_2,
         l.login_mode,
         l.loan_type,
@@ -229,6 +279,9 @@ $rows = $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
 mysqli_stmt_close($dataStmt);
 
 $statusMeta = leadStatusMeta();
+$salesStageMeta = leadSalesStageMeta();
+$caseStatusMeta = loginCaseStatusMeta();
+$canChangeFinal = canChangeFinalLeadStatus();
 $cards = [];
 
 $addField = static function (array &$bucket, string $label, string $value): void {
@@ -276,6 +329,14 @@ foreach ($rows as $row) {
     $addField($notes, 'Other Info', (string)$row['other_info']);
 
     $nextFollowupDate = $row['next_followup_at'] ? date('Y-m-d', strtotime($row['next_followup_at'])) : '';
+    $salesStage = strtoupper(trim((string)($row['lead_stage_new'] ?? '')));
+    if ($salesStage === '') {
+        $salesStage = 'NEW';
+    }
+    $caseStatusRaw = strtoupper(trim((string)($row['login_case_status'] ?? '')));
+    $caseStatus = $caseStatusRaw !== '' ? $caseStatusRaw : null;
+    $salesMeta = $salesStageMeta[$salesStage] ?? ['label' => $salesStage, 'icon' => 'bi-circle', 'badge_class' => 'bg-secondary'];
+    $caseMeta = $caseStatus ? ($caseStatusMeta[$caseStatus] ?? ['label' => $caseStatus, 'icon' => 'bi-circle', 'badge_class' => 'bg-secondary']) : null;
 
     $cards[] = [
         'lead_id' => (int)$row['lead_id'],
@@ -283,11 +344,19 @@ foreach ($rows as $row) {
         'mobile' => canViewFullPhone() ? $row['mobile'] : mask_phone($row['mobile']),
         'can_reveal_phone' => !canViewFullPhone() && !empty($row['mobile']),
         'status' => $status,
-        'lead_stage_new' => $row['lead_stage_new'] ?? 'NEW',
-        'login_case_status' => $row['login_case_status'] ?? null,
+        'lead_stage_new' => $salesStage,
+        'sales_stage_label' => $salesMeta['label'],
+        'sales_stage_badge' => $salesMeta['badge_class'],
+        'sales_stage_icon' => $salesMeta['icon'],
+        'login_case_status' => $caseStatus,
+        'case_status_label' => $caseMeta ? $caseMeta['label'] : null,
+        'case_status_badge' => $caseMeta ? $caseMeta['badge_class'] : null,
+        'case_status_icon' => $caseMeta ? $caseMeta['icon'] : null,
         'is_locked_final' => (int)($row['is_locked_final'] ?? 0),
-        'rework_reason' => $row['rework_reason'] ?? '',
-        'other_info_2' => $row['other_info_2'] ?? '',
+        'can_change_final' => $canChangeFinal,
+        'rework_reason' => (string)($row['rework_reason'] ?? ''),
+        'rework_count' => (int)($row['rework_count'] ?? 0),
+        'other_info_2' => (string)($row['other_info_2'] ?? ''),
         'status_label' => $meta['label'],
         'status_badge' => leadStatusBadgeClass($status),
         'status_icon' => $meta['icon'],
