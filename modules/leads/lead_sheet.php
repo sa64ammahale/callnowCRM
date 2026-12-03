@@ -224,18 +224,35 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 #leadSheetTable thead th {
     white-space: nowrap;
-    font-size: 0.7rem;
+    font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    background: #0f111a;
-    color: #f8fafc;
+    background-color: #0f111a !important;
+    color: #f8fafc !important;
     border-top: none;
     border-left: none;
     border-right: none;
-    border-bottom: 2px solid #2d3348;
-    padding: 0.55rem 0.65rem;
+    border-bottom: 2px solid #2d3348 !important;
+    padding: 0.6rem 0.7rem;
     vertical-align: middle;
+}
+#leadSheetTable thead th .dt-column-order {
+    opacity: 1 !important;
+}
+#leadSheetTable thead th .dt-column-order::before,
+#leadSheetTable thead th .dt-column-order::after,
+#leadSheetTable thead th.sorting::before,
+#leadSheetTable thead th.sorting::after {
+    color: #94a3b8 !important;
+    opacity: 0.55 !important;
+}
+#leadSheetTable thead th.dt-ordering-asc .dt-column-order::before,
+#leadSheetTable thead th.dt-ordering-desc .dt-column-order::after,
+#leadSheetTable thead th.sorting_asc::before,
+#leadSheetTable thead th.sorting_desc::after {
+    color: #a78bfa !important;
+    opacity: 1 !important;
 }
 #leadSheetTable tbody td {
     white-space: nowrap;
@@ -277,7 +294,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 #leadSheetTable thead th.ls-sticky-col-1 {
     z-index: 5;
-    background: #0f111a;
+    background-color: #0f111a !important;
 }
 #leadSheetTable th.ls-sticky-col-2,
 #leadSheetTable td.ls-sticky-col-2 {
@@ -289,18 +306,19 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 #leadSheetTable thead th.ls-sticky-col-2 {
     z-index: 5;
-    background: #0f111a;
+    background-color: #0f111a !important;
 }
 #leadSheetTable th.ls-sticky-col-right,
 #leadSheetTable td.ls-sticky-col-right {
     position: sticky;
     right: 0;
     z-index: 3;
+    min-width: 155px;
     box-shadow: -2px 0 8px -2px rgba(0, 0, 0, 0.45) !important;
 }
 #leadSheetTable thead th.ls-sticky-col-right {
     z-index: 5;
-    background: #0f111a;
+    background-color: #0f111a !important;
 }
 #leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-1,
 #leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-2,
@@ -328,12 +346,88 @@ include __DIR__ . '/../../php_scripts/header.php';
     color: #f8fafc;
     border-color: #4c5678;
 }
+.dt-container .dt-length,
 .dataTables_wrapper .dataTables_length label {
-    display: inline-flex;
+    display: inline-flex !important;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.45rem;
     white-space: nowrap;
     margin-bottom: 0;
+    font-size: 0.78rem;
+}
+.dt-container .dt-length select {
+    width: auto !important;
+    min-width: 64px;
+}
+.ls-action-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+.ls-action-btns .btn {
+    width: 28px;
+    height: 28px;
+    padding: 0 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px !important;
+    font-size: 0.84rem;
+    border-width: 1px;
+}
+#leadSheetTable .ls-action-btns .btn-outline-primary {
+    color: #93c5fd;
+    border-color: rgba(147, 197, 253, 0.45);
+    background: rgba(59, 130, 246, 0.16);
+}
+#leadSheetTable .ls-action-btns .btn-outline-primary:hover {
+    color: #fff;
+    background: #3b82f6;
+}
+#leadSheetTable .ls-action-btns .btn-outline-secondary {
+    color: #e2e8f0;
+    border-color: rgba(226, 232, 240, 0.4);
+    background: rgba(148, 163, 184, 0.18);
+}
+#leadSheetTable .ls-action-btns .btn-outline-secondary:hover {
+    color: #0f111a;
+    background: #e2e8f0;
+}
+#leadSheetTable .ls-action-btns .btn-outline-info {
+    color: #67e8f9;
+    border-color: rgba(103, 232, 249, 0.45);
+    background: rgba(6, 182, 212, 0.16);
+}
+#leadSheetTable .ls-action-btns .btn-outline-info:hover {
+    color: #0f111a;
+    background: #22d3ee;
+}
+#leadSheetTable .ls-action-btns .btn-outline-success {
+    color: #86efac;
+    border-color: rgba(134, 239, 172, 0.45);
+    background: rgba(34, 197, 94, 0.16);
+}
+#leadSheetTable .ls-action-btns .btn-outline-success:hover {
+    color: #0f111a;
+    background: #4ade80;
+}
+#leadSheetTable .ls-action-btns .btn-outline-warning {
+    color: #fcd34d;
+    border-color: rgba(252, 211, 77, 0.45);
+    background: rgba(245, 158, 11, 0.18);
+}
+#leadSheetTable .ls-action-btns .btn-outline-warning:hover {
+    color: #0f111a;
+    background: #fbbf24;
+}
+#leadSheetTable .ls-action-btns .btn-outline-dark {
+    color: #d8b4fe;
+    border-color: rgba(216, 180, 254, 0.45);
+    background: rgba(168, 85, 247, 0.18);
+}
+#leadSheetTable .ls-action-btns .btn-outline-dark:hover {
+    color: #fff;
+    background: #9333ea;
 }
 #leadSheetTable tbody tr.ls-row-editing > td {
     overflow: visible;
