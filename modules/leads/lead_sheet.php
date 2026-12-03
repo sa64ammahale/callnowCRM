@@ -276,21 +276,36 @@ include __DIR__ . '/../../php_scripts/header.php';
     z-index: 5;
     background: #f8fafc;
 }
+#leadSheetTable th.ls-sticky-col-right,
+#leadSheetTable td.ls-sticky-col-right {
+    position: sticky;
+    right: 0;
+    z-index: 3;
+    box-shadow: -2px 0 6px -2px rgba(15, 23, 42, 0.12);
+}
+#leadSheetTable thead th.ls-sticky-col-right {
+    z-index: 5;
+    background: #f8fafc;
+}
 #leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-1,
-#leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-2 {
+#leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-2,
+#leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-right {
     background-color: #ffffff;
 }
 #leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-1,
-#leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-2 {
+#leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-2,
+#leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-right {
     background-color: #f8fafc;
 }
 #leadSheetTable tbody tr:hover > td.ls-sticky-col-1,
-#leadSheetTable tbody tr:hover > td.ls-sticky-col-2 {
+#leadSheetTable tbody tr:hover > td.ls-sticky-col-2,
+#leadSheetTable tbody tr:hover > td.ls-sticky-col-right {
     background-color: #eef2ff !important;
 }
 #leadSheetTable tbody tr.ls-row-editing > td,
 #leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-1,
-#leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-2 {
+#leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-2,
+#leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-right {
     background-color: #eef2ff !important;
 }
 #leadSheetTable tbody tr.ls-row-editing > td {
@@ -514,7 +529,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <th>DSA</th>
                             <th>OTHER INFO</th>
                         <?php endif; ?>
-                        <th class="text-center">ACTIONS</th>
+                        <th class="text-center ls-sticky-col-right">ACTIONS</th>
                     </tr>
                 </thead>
                 <tbody></tbody>
@@ -855,6 +870,12 @@ include __DIR__ . '/../../php_scripts/header.php';
             .replace(/'/g, '&#39;');
     }
 
+    function extractApiError(j, fallback) {
+        if (j && typeof j.error === 'string' && j.error) return j.error;
+        if (j && j.message) return j.message;
+        return fallback || 'Request failed';
+    }
+
     function showToast(msg, ok) {
         var id = 'lsToast_' + Date.now();
         var cls = ok ? 'bg-success text-white' : 'bg-danger text-white';
@@ -1015,7 +1036,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     dynamicColumns.push({
         data: null,
         orderable: false,
-        className: 'text-center',
+        className: 'text-center ls-sticky-col-right',
         render: function (d, t, row) {
             var id = Number(row.lead_id);
             var cs = (row.login_case_status || '').toUpperCase();
@@ -1304,7 +1325,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         .then(function (j) {
             if (!j.success) {
                 $saveBtn.prop('disabled', false);
-                showToast(j.error || j.message || 'Update failed', false);
+                showToast(extractApiError(j, 'Update failed'), false);
                 return;
             }
             editingLeadId = null;
@@ -1545,7 +1566,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         .then(function (r) { return r.json(); })
         .then(function (j) {
             if (!j.success) {
-                showToast(j.error || j.message || 'Update failed', false);
+                showToast(extractApiError(j, 'Update failed'), false);
                 return;
             }
             var m = bootstrap.Modal.getInstance(document.getElementById('sheetQuickEditModal'));
@@ -1647,7 +1668,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         .then(function (r) { return r.json(); })
         .then(function (j) {
             if (!j.success) {
-                showToast(j.error || j.message || 'Failed to copy case', false);
+                showToast(extractApiError(j, 'Failed to copy case'), false);
                 return;
             }
             var m = bootstrap.Modal.getInstance(document.getElementById('sheetCloneBankModal'));

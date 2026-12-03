@@ -12,10 +12,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || !isset($_POST['lead_id']
     exit;
 }
 
+$isAjaxRequest = (($_POST['ajax'] ?? '') === '1') || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+
 if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+    if ($isAjaxRequest) {
+        api_error('Invalid session token. Please refresh the page.', 403);
+    }
     $_SESSION['success_message'] = 'Invalid session token';
     $_SESSION['flash_class'] = 'danger';
-    header("Location: " . url('modules/leads/lead_list.php'));
+    header("Location: " . url('modules/leads/lead_sheet.php'));
     exit;
 }
 
@@ -41,8 +46,11 @@ $leadRow = mysqli_stmt_get_result($stmt)->fetch_assoc();
 mysqli_stmt_close($stmt);
 
 if (!$leadRow) {
+    if ($isAjaxRequest) {
+        api_error('Lead not found or access denied.', 404);
+    }
     $_SESSION['success_message'] = 'Lead not found.';
-    header("Location: " . url('modules/leads/lead_list.php'));
+    header("Location: " . url('modules/leads/lead_sheet.php'));
     exit;
 }
 
@@ -52,7 +60,6 @@ $leadForCheck = [
     'team_id' => (int)($leadRow['team_id'] ?? 0),
     'login_case_status' => $leadRow['login_case_status'] ?? null,
 ];
-$isAjaxRequest = (($_POST['ajax'] ?? '') === '1') || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
 
 if (!canEditLead($leadForCheck)) {
     if ($isAjaxRequest) {
@@ -155,13 +162,16 @@ try {
         throw new RuntimeException('Enter a valid 10-digit Indian mobile number (e.g. 9876543210 or +91 98765 43210).');
     }
     $payload['mobile'] = $cleanMobile;
-    if ($payload['assigned_to'] <= 0) {
-        throw new RuntimeException('Please select an assigned employee.');
-    }
+    $prevAssignedTo = (int)($leadRow['assigned_to'] ?? 0);
     if (!canEditLeadAssignment()) {
-        $payload['assigned_to'] = (int)$leadRow['assigned_to'];
-    } elseif (!canAssignLeadToUserId($link, $payload['assigned_to'])) {
-        throw new RuntimeException('You do not have permission to assign this lead to the selected employee.');
+        $payload['assigned_to'] = $prevAssignedTo;
+    } elseif ($payload['assigned_to'] !== $prevAssignedTo) {
+        if ($payload['assigned_to'] <= 0) {
+            throw new RuntimeException('Please select an assigned employee.');
+        }
+        if (!canAssignLeadToUserId($link, $payload['assigned_to'])) {
+            throw new RuntimeException('You do not have permission to assign this lead to the selected employee.');
+        }
     }
 
     $payload['team_id'] = 0;
