@@ -1384,5 +1384,207 @@ try {
     }
 }
 
+echo "\n=== Section 9: Telecaller API Leads Two-Stage Workflow, Finality Lock & Custom Fields ===\n";
+
+$runTelecallerApi = static function (string $method, string $path, int $userId, string $role, ?array $body = null, array $query = [], int $teamId = 0) use ($repoRoot): ?array {
+    $bodyJson = $body !== null ? json_encode($body) : '';
+    $queryJson = json_encode($query);
+    $script = "define('API_SKIP_AUTO_AUTH', true); require '__ROOT__/php_scripts/api_auth.php'; \$GLOBALS['api_token_data'] = ['user_id' => __UID__, 'user_role' => '__ROLE__', 'user_team_id' => __TID__]; if ('__HAS_BODY__' === '1') { \$GLOBALS['mock_api_input'] = base64_decode('__BODY_B64__'); } \$_SERVER['REQUEST_URI'] = '/api/v1/telecaller__PATH__'; \$_SERVER['REQUEST_METHOD'] = '__METHOD__'; \$_GET = json_decode(base64_decode('__QUERY_B64__'), true) ?: []; include '__ROOT__/api/v1/telecaller/index.php';";
+    $script = str_replace(
+        ['__ROOT__', '__UID__', '__ROLE__', '__TID__', '__HAS_BODY__', '__BODY_B64__', '__PATH__', '__METHOD__', '__QUERY_B64__'],
+        [$repoRoot, (string)$userId, addslashes($role), (string)$teamId, $body !== null ? '1' : '0', base64_encode($bodyJson), $path, $method, base64_encode($queryJson)],
+        $script
+    );
+    $out = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script));
+    return is_string($out) ? json_decode(trim($out), true) : null;
+};
+
+$s9Mobile = '95555' . str_pad((string)random_int(10000, 99999), 5, '0', STR_PAD_LEFT);
+$s9Tag = 'S9ApiLead' . random_int(1000, 9999);
+$s9LeadId = 0;
+$s9CustId = 0;
+$s9ColId = 0;
+$s9OrigTrialRes = mysqli_query($link, "SELECT id, trial_ends_at FROM super_admin_account LIMIT 1");
+$s9OrigTrialRow = $s9OrigTrialRes ? mysqli_fetch_assoc($s9OrigTrialRes) : null;
+
+try {
+    if ($s9OrigTrialRow) {
+        mysqli_query($link, "UPDATE super_admin_account SET trial_ends_at = DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE id = " . (int)$s9OrigTrialRow['id']);
+    }
+
+    $officerRes9 = mysqli_query($link, "SELECT ID, TEAM_ID FROM " . tn('TBL_USERS') . " WHERE STATUS = 'Active' AND ROLE = 'Officer' LIMIT 1");
+    $officerRow9 = $officerRes9 ? mysqli_fetch_assoc($officerRes9) : null;
+    $s9OfficerId = $officerRow9 ? (int)$officerRow9['ID'] : 4;
+    $s9OfficerTeam = $officerRow9 ? (int)($officerRow9['TEAM_ID'] ?? 0) : 0;
+
+    $colSave9 = saveLeadColumnConfig($link, [
+        'column_key' => 'api_custom_note_s9',
+        'display_label' => 'API Custom Note S9',
+        'field_type' => 'text',
+        'editable_group' => 'all',
+        'show_in_form' => 1,
+        'show_in_sheet' => 1,
+        'is_active' => 1,
+    ]);
+    $s9ColId = (int)($colSave9['id'] ?? 0);
+
+    // 1. POST /leads creates lead with lead_stage_new=NEW and custom_fields_json
+    $postRes = $runTelecallerApi('POST', '/leads', $s9OfficerId, 'Officer', [
+        'name' => $s9Tag,
+        'mobile' => $s9Mobile,
+        'company' => 'S9 API Corp',
+        'package' => '500000',
+        'other_info' => 'Initial API info',
+        'other_info_2' => 'Secondary API info',
+        'custom_fields' => [
+            'api_custom_note_s9' => 'Initial custom val',
+        ],
+    ], [], $s9OfficerTeam);
+    assertTrue(($postRes['success'] ?? false) === true, 'Section 9: POST /leads succeeds');
+    $s9LeadId = (int)($postRes['data']['lead']['lead_id'] ?? 0);
+    $s9CustId = (int)($postRes['data']['lead']['record_id'] ?? 0);
+    assertTrue($s9LeadId > 0, 'Section 9: POST /leads returns lead_id');
+
+    if ($s9LeadId > 0) {
+        // 2. GET /leads & GET /leads/{id} include new two-stage, finality, custom_fields, and label fields
+        $listRes = $runTelecallerApi('GET', '/leads', 1, 'Super Admin', null, ['scope' => 'all', 'search' => $s9Mobile]);
+        assertTrue(($listRes['success'] ?? false) === true, 'Section 9: GET /leads succeeds');
+        $listedLead = $listRes['data']['leads'][0] ?? null;
+        assertTrue($listedLead !== null, 'Section 9: GET /leads finds created lead');
+        if ($listedLead) {
+            assertSameValue('NEW', $listedLead['lead_stage_new'] ?? null, 'Section 9: GET /leads includes lead_stage_new=NEW');
+            assertTrue(array_key_exists('login_case_status', $listedLead), 'Section 9: GET /leads includes login_case_status key');
+            assertSameValue(0, $listedLead['is_locked_final'] ?? null, 'Section 9: GET /leads includes is_locked_final=0');
+            assertTrue(array_key_exists('rework_reason', $listedLead), 'Section 9: GET /leads includes rework_reason key');
+            assertSameValue(0, $listedLead['rework_count'] ?? null, 'Section 9: GET /leads includes rework_count=0');
+            assertSameValue('Secondary API info', $listedLead['other_info_2'] ?? null, 'Section 9: GET /leads includes other_info_2');
+            assertSameValue('Initial custom val', $listedLead['custom_fields']['api_custom_note_s9'] ?? null, 'Section 9: GET /leads includes decoded custom_fields');
+            assertSameValue('New', $listedLead['stage_label'] ?? null, 'Section 9: GET /leads includes stage_label from leadSalesStageMeta');
+            assertTrue(array_key_exists('case_status_label', $listedLead), 'Section 9: GET /leads includes case_status_label key');
+        }
+
+        $getOneRes = $runTelecallerApi('GET', '/leads/' . $s9LeadId, 1, 'Super Admin', null, ['source' => 'LEADS']);
+        assertTrue(($getOneRes['success'] ?? false) === true, 'Section 9: GET /leads/{id} succeeds');
+        $oneLead = $getOneRes['data']['lead'] ?? [];
+        assertSameValue('NEW', $oneLead['lead_stage_new'] ?? null, 'Section 9: GET /leads/{id} includes lead_stage_new=NEW');
+        assertSameValue('Initial custom val', $oneLead['custom_fields']['api_custom_note_s9'] ?? null, 'Section 9: GET /leads/{id} includes decoded custom_fields');
+        assertSameValue('New', $oneLead['stage_label'] ?? null, 'Section 9: GET /leads/{id} includes stage_label');
+
+        // 3. PUT /leads/{id}/stage syncs lead_stage_new and lead_status_new
+        $stageFollowup = $runTelecallerApi('PUT', '/leads/' . $s9LeadId . '/stage', 1, 'Supervisor', [
+            'lead_stage_new' => 'FOLLOWUP',
+            'remarks' => 'Moved to followup via API',
+        ]);
+        assertTrue(($stageFollowup['success'] ?? false) === true, 'Section 9: PUT /leads/{id}/stage FOLLOWUP succeeds');
+        assertSameValue('FOLLOWUP', $stageFollowup['data']['lead_stage_new'] ?? null, 'Section 9: PUT /leads/{id}/stage returns lead_stage_new=FOLLOWUP');
+        assertSameValue('FOLLOWUP', $stageFollowup['data']['lead_status_new'] ?? null, 'Section 9: PUT /leads/{id}/stage syncs lead_status_new=FOLLOWUP');
+
+        // 4. POST /leads/{id}/push-login-queue transitions lead into LOGIN_QUEUE
+        $pushRes = $runTelecallerApi('POST', '/leads/' . $s9LeadId . '/push-login-queue', $s9OfficerId, 'Officer', [
+            'note' => 'Docs ready via API',
+        ], [], $s9OfficerTeam);
+        assertTrue(($pushRes['success'] ?? false) === true, 'Section 9: POST /leads/{id}/push-login-queue succeeds');
+        assertSameValue('DOC_PICKUP', $pushRes['data']['lead_stage_new'] ?? null, 'Section 9: push-login-queue sets lead_stage_new=DOC_PICKUP');
+        assertSameValue('LOGIN_QUEUE', $pushRes['data']['login_case_status'] ?? null, 'Section 9: push-login-queue sets login_case_status=LOGIN_QUEUE');
+
+        // 5. POST /leads/{id}/rework requires rework_reason and transitions to REWORK
+        $reworkFail = $runTelecallerApi('POST', '/leads/' . $s9LeadId . '/rework', 1, 'Back Office', [
+            'rework_reason' => '',
+        ]);
+        assertTrue(($reworkFail['success'] ?? true) === false, 'Section 9: POST /leads/{id}/rework rejects empty rework_reason');
+
+        $reworkOk = $runTelecallerApi('POST', '/leads/' . $s9LeadId . '/rework', 1, 'Back Office', [
+            'rework_reason' => 'PAN copy blurry',
+        ]);
+        assertTrue(($reworkOk['success'] ?? false) === true, 'Section 9: POST /leads/{id}/rework succeeds with reason');
+        assertSameValue('REWORK', $reworkOk['data']['login_case_status'] ?? null, 'Section 9: POST /leads/{id}/rework sets login_case_status=REWORK');
+
+        // Re-push to LOGIN_QUEUE for further tests
+        $rePush = $runTelecallerApi('POST', '/leads/' . $s9LeadId . '/push-login-queue', $s9OfficerId, 'Officer', null, [], $s9OfficerTeam);
+        assertTrue(($rePush['success'] ?? false) === true, 'Section 9: re-push from REWORK to LOGIN_QUEUE succeeds');
+
+        // 6. PUT /leads/{id} preserves Bank Login fields for Officer (!canEditBankLoginFields)
+        $adminSetBank = $runTelecallerApi('PUT', '/leads/' . $s9LeadId, 1, 'Admin', [
+            'login_bank_name' => 'HDFC Bank',
+            'loan_app_no' => 'APP-S9-100',
+            'login_mode' => 'ONLINE',
+            'custom_fields' => ['api_custom_note_s9' => 'Admin custom val'],
+        ], ['source' => 'LEADS']);
+        assertTrue(($adminSetBank['success'] ?? false) === true, 'Section 9: Admin PUT /leads/{id} sets bank login fields');
+
+        $officerUpd = $runTelecallerApi('PUT', '/leads/' . $s9LeadId, $s9OfficerId, 'Officer', [
+            'company' => 'S9 Updated Corp',
+            'login_bank_name' => 'HACKED BANK',
+            'loan_app_no' => 'HACKED-APP',
+            'custom_fields' => ['api_custom_note_s9' => 'Officer custom val'],
+        ], ['source' => 'LEADS'], $s9OfficerTeam);
+        assertTrue(($officerUpd['success'] ?? false) === true, 'Section 9: Officer PUT /leads/{id} succeeds for allowed fields');
+
+        $stCheck9 = mysqli_prepare($link, "SELECT COMPANY_NAME, login_bank_name, loan_app_no, custom_fields_json FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($stCheck9, 'i', $s9LeadId);
+        mysqli_stmt_execute($stCheck9);
+        $rowCheck9 = mysqli_stmt_get_result($stCheck9)->fetch_assoc();
+        mysqli_stmt_close($stCheck9);
+        assertSameValue('S9 Updated Corp', $rowCheck9['COMPANY_NAME'] ?? null, 'Section 9: Officer PUT /leads/{id} updated company');
+        assertSameValue('HDFC Bank', $rowCheck9['login_bank_name'] ?? null, 'Section 9: Officer PUT /leads/{id} preserved login_bank_name');
+        assertSameValue('APP-S9-100', $rowCheck9['loan_app_no'] ?? null, 'Section 9: Officer PUT /leads/{id} preserved loan_app_no');
+        $decodedCf9 = json_decode((string)($rowCheck9['custom_fields_json'] ?? '{}'), true) ?: [];
+        assertSameValue('Officer custom val', $decodedCf9['api_custom_note_s9'] ?? null, 'Section 9: Officer PUT /leads/{id} updated custom_fields');
+
+        // 7. PUT /leads/{id}/stage to DISBURSED sets is_locked_final = 1, locked_at, locked_by
+        $stageDisbursed = $runTelecallerApi('PUT', '/leads/' . $s9LeadId . '/stage', 1, 'Manager', [
+            'login_case_status' => 'DISBURSED',
+        ]);
+        assertTrue(($stageDisbursed['success'] ?? false) === true, 'Section 9: PUT /leads/{id}/stage DISBURSED succeeds');
+        assertSameValue(1, $stageDisbursed['data']['is_locked_final'] ?? null, 'Section 9: DISBURSED sets is_locked_final=1');
+
+        $stLock9 = mysqli_prepare($link, "SELECT is_locked_final, locked_at, locked_by, login_case_status, lead_status_new FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($stLock9, 'i', $s9LeadId);
+        mysqli_stmt_execute($stLock9);
+        $rowLock9 = mysqli_stmt_get_result($stLock9)->fetch_assoc();
+        mysqli_stmt_close($stLock9);
+        assertSameValue(1, (int)($rowLock9['is_locked_final'] ?? 0), 'Section 9: DB is_locked_final=1 after DISBURSED');
+        assertTrue(!empty($rowLock9['locked_at']), 'Section 9: DB locked_at is set after DISBURSED');
+        assertSameValue(1, (int)($rowLock9['locked_by'] ?? 0), 'Section 9: DB locked_by is set after DISBURSED');
+
+        // 8. Non-Admin roles (Officer, Supervisor, Back Office, Manager) get 403 on locked lead
+        foreach (['Officer', 'Supervisor', 'Back Office', 'Manager'] as $lockedRole) {
+            $lockedUid = $lockedRole === 'Officer' ? $s9OfficerId : 1;
+            $lockedStageRes = $runTelecallerApi('PUT', '/leads/' . $s9LeadId . '/stage', $lockedUid, $lockedRole, [
+                'login_case_status' => 'SANCTIONED',
+            ], [], $s9OfficerTeam);
+            assertSameValue(403, $lockedStageRes['error']['code'] ?? null, "Section 9: PUT /leads/{id}/stage rejects {$lockedRole} with 403 on locked lead");
+
+            $lockedPutRes = $runTelecallerApi('PUT', '/leads/' . $s9LeadId, $lockedUid, $lockedRole, [
+                'company' => 'Locked Hack',
+            ], ['source' => 'LEADS'], $s9OfficerTeam);
+            assertSameValue(403, $lockedPutRes['error']['code'] ?? null, "Section 9: PUT /leads/{id} rejects {$lockedRole} with 403 on locked lead");
+        }
+
+        // 9. Admin / Super Admin CAN modify locked lead
+        $adminUnlockStage = $runTelecallerApi('PUT', '/leads/' . $s9LeadId . '/stage', 1, 'Admin', [
+            'login_case_status' => 'SANCTIONED',
+        ]);
+        assertTrue(($adminUnlockStage['success'] ?? false) === true, 'Section 9: Admin CAN change stage on locked lead');
+        assertSameValue(0, $adminUnlockStage['data']['is_locked_final'] ?? null, 'Section 9: Moving from DISBURSED to SANCTIONED clears is_locked_final');
+    }
+} finally {
+    if ($s9ColId > 0 && function_exists('deleteLeadCustomColumn')) {
+        deleteLeadCustomColumn($link, $s9ColId);
+    }
+    if ($s9LeadId > 0) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEAD_NOTES') . " WHERE lead_id = " . (int)$s9LeadId);
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEAD_FOLLOWUPS') . " WHERE lead_id = " . (int)$s9LeadId);
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id = " . (int)$s9LeadId);
+    }
+    if ($s9CustId > 0) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_MAIN') . " WHERE ID = " . (int)$s9CustId);
+    }
+    if ($s9OrigTrialRow) {
+        $s9OrigTrialVal = $s9OrigTrialRow['trial_ends_at'] !== null ? ("'" . mysqli_real_escape_string($link, $s9OrigTrialRow['trial_ends_at']) . "'") : 'NULL';
+        mysqli_query($link, "UPDATE super_admin_account SET trial_ends_at = {$s9OrigTrialVal} WHERE id = " . (int)$s9OrigTrialRow['id']);
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);

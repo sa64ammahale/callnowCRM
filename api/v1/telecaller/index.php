@@ -19,7 +19,10 @@ require_once __DIR__ . '/../../../php_scripts/engagement_engine.php';
 require_once __DIR__ . '/../../../php_scripts/lead_distribution_engine.php';
 require_once __DIR__ . '/../../../php_scripts/banks_helper.php';
 require_once __DIR__ . '/../../../php_scripts/hierarchy_engine.php';
+require_once __DIR__ . '/../../../modules/leads/lead_common.php';
+require_once __DIR__ . '/../../../modules/leads/lead_queue_service.php';
 ensureApiSchema($GLOBALS['link']);
+ensureLeadModuleSchema($GLOBALS['link']);
 
 $tokenData = $GLOBALS['api_token_data'];
 $userId = (int)$tokenData['user_id'];
@@ -74,6 +77,52 @@ function apiCanSeeRecord(int $ownerA, int $ownerB, array $allowed, bool $super):
         if (in_array($id, $allowed, true)) return true;
     }
     return false;
+}
+
+function apiFormatLeadWorkflowFields(array $r, array $salesMeta, array $caseMeta): array {
+    $salesStage = strtoupper(trim((string)($r['lead_stage_new'] ?? 'NEW')));
+    if ($salesStage === '') {
+        $salesStage = 'NEW';
+    }
+    $caseStatus = !empty($r['login_case_status']) ? strtoupper(trim((string)$r['login_case_status'])) : null;
+    $decodedCustom = !empty($r['custom_fields_json']) ? json_decode((string)$r['custom_fields_json'], true) : [];
+    if (!is_array($decodedCustom)) {
+        $decodedCustom = [];
+    }
+    return [
+        'lead_stage_new' => $salesStage,
+        'login_case_status' => $caseStatus,
+        'is_locked_final' => isLeadLockedFinal($r) ? 1 : 0,
+        'rework_reason' => $r['rework_reason'] ?? null,
+        'rework_count' => (int)($r['rework_count'] ?? 0),
+        'other_info_2' => $r['other_info_2'] ?? null,
+        'custom_fields' => $decodedCustom,
+        'stage_label' => $salesMeta[$salesStage]['label'] ?? $salesStage,
+        'case_status_label' => $caseStatus !== null ? ($caseMeta[$caseStatus]['label'] ?? $caseStatus) : null,
+    ];
+}
+
+function apiResolveLeadForAction(mysqli $link, int $leadParamId, int $userId, string $userRole, ?int $teamId): array {
+    $stmt = $link->prepare("SELECT * FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? OR cust_id = ? ORDER BY lead_id DESC LIMIT 1");
+    $stmt->bind_param('ii', $leadParamId, $leadParamId);
+    $stmt->execute();
+    $leadRecord = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if (!$leadRecord) {
+        apiError(404, 'Lead record not found in CRM');
+    }
+
+    if (!apiIsSuper($userRole, $userId)) {
+        $leadAssignedTo = (int)($leadRecord['assigned_to'] ?? 0);
+        $leadCreatedBy = (int)($leadRecord['created_by'] ?? 0);
+        $allowedIds = apiScopeUserIds($link, $userId, $userRole, $teamId);
+        if (!apiCanSeeRecord($leadAssignedTo, $leadCreatedBy, $allowedIds, false)) {
+            apiError(403, 'Permission denied: this lead is outside your branch');
+        }
+    }
+
+    return $leadRecord;
 }
 
 /**
@@ -1344,11 +1393,19 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                         COALESCE(l.created_at, m.MAINDATABASE_UPLOAD_DATETIME) as upload_time,
                         COALESCE(m.CALL_COUNT, 0) as call_count,
                         l.assigned_to,
+                        l.created_by,
                         u.NAME as assigned_user_name,
                         COALESCE(l.team_id, u.TEAM_ID) as team_id,
                         t.TEAM_NAME as team_name,
                         l.loan_type,
                         l.lead_stage,
+                        l.lead_stage_new,
+                        l.login_case_status,
+                        l.is_locked_final,
+                        l.rework_reason,
+                        l.rework_count,
+                        l.other_info_2,
+                        l.custom_fields_json,
                         l.priority,
                         l.login_bank_name,
                         l.bank_name,
@@ -1374,6 +1431,8 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $rows = $stmtD->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmtD->close();
 
+        $salesMeta = leadSalesStageMeta();
+        $caseMeta = loginCaseStatusMeta();
         $leadsList = [];
         foreach ($rows as $r) {
             $leadsList[] = [
@@ -1407,7 +1466,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 'net_salary' => $r['net_salary'] ?? null,
                 'salary_account' => $r['salary_account'] ?? null,
                 'next_followup_at' => $r['next_followup_at'] ?? null,
-            ];
+            ] + apiFormatLeadWorkflowFields($r, $salesMeta, $caseMeta);
         }
 
         $totalPages = $total > 0 ? (int)ceil($total / $limit) : 1;
@@ -1566,18 +1625,34 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         if (!in_array($leadStage, ['Hot', 'Warm', 'Cold'], true)) $leadStage = 'Warm';
         $priority = trim($input['priority'] ?? 'Medium');
         if (!in_array($priority, ['High', 'Medium', 'Low'], true)) $priority = 'Medium';
-        $loginBank = trim($input['login_bank_name'] ?? ($input['bank_name'] ?? ''));
-        $bankName = trim($input['bank_name'] ?? $loginBank);
+        $canEditBank = canEditBankLoginFields($userRole);
+        $loginBank = $canEditBank ? trim($input['login_bank_name'] ?? ($input['bank_name'] ?? '')) : '';
+        $bankName = $canEditBank ? trim($input['bank_name'] ?? $loginBank) : '';
         $netSalary = trim($input['net_salary'] ?? '');
         $salaryAccount = trim($input['salary_account'] ?? '');
-        $leadStatusNew = strtoupper(trim($input['lead_status_new'] ?? ($input['status'] ?? 'LEAD')));
-        $validPipeline = ['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
-        if (!in_array($leadStatusNew, $validPipeline, true)) $leadStatusNew = 'LEAD';
+        $otherInfo2 = trim((string)($input['other_info_2'] ?? ''));
+
+        $leadStageNew = strtoupper(trim((string)($input['lead_stage_new'] ?? 'NEW')));
+        if (!in_array($leadStageNew, leadSalesStageOptions(), true)) {
+            $leadStageNew = 'NEW';
+        }
+        if (!$canEditBank && $leadStageNew !== 'NEW') {
+            $leadStageNew = 'NEW';
+        }
+        $leadStatusNew = syncLegacyLeadStatus($leadStageNew, null);
         $nextFollowupAt = !empty($input['next_followup_at']) ? date('Y-m-d H:i:s', strtotime($input['next_followup_at'])) : null;
+
+        $rawCustomFields = is_array($input['custom_fields'] ?? null) ? $input['custom_fields'] : [];
+        $cfRes = extractSanitizedCustomFields($link, $rawCustomFields, [], $userRole);
+        if (!($cfRes['ok'] ?? false)) {
+            apiError(422, (string)($cfRes['message'] ?? 'Invalid custom fields'));
+        }
+        $customFieldsJson = $cfRes['json'];
+        $customFieldsDecoded = $cfRes['data'] ?? [];
 
         $newLeadId = 0;
         if ($createdId > 0) {
-            $lChk = $link->prepare("SELECT lead_id FROM " . tn('TBL_LEADS') . " WHERE cust_id = ? OR MOBILE = ? ORDER BY lead_id DESC LIMIT 1");
+            $lChk = $link->prepare("SELECT lead_id, custom_fields_json FROM " . tn('TBL_LEADS') . " WHERE cust_id = ? OR MOBILE = ? ORDER BY lead_id DESC LIMIT 1");
             if ($lChk) {
                 $lChk->bind_param('is', $createdId, $mobile);
                 $lChk->execute();
@@ -1586,16 +1661,16 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
 
                 if (!$lExist) {
                     $lStmt = $link->prepare("INSERT INTO " . tn('TBL_LEADS') . " (
-                        cust_id, NAME, MOBILE, COMPANY_NAME, OTHER_INFO, assigned_to, assigned_by,
-                        lead_status, lead_status_new, loan_amount, loan_type, login_bank_name, bank_name,
-                        net_salary, salary_account, priority, lead_stage, next_followup_at, remarks,
+                        cust_id, NAME, MOBILE, COMPANY_NAME, OTHER_INFO, other_info_2, assigned_to, assigned_by,
+                        lead_status, lead_status_new, lead_stage_new, loan_amount, loan_type, login_bank_name, bank_name,
+                        net_salary, salary_account, priority, lead_stage, next_followup_at, remarks, custom_fields_json,
                         created_by, updated_by, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
                     if ($lStmt) {
-                        $lStmt->bind_param('issssiisssssssssssii',
-                            $createdId, $name, $mobile, $company, $otherInfo, $userId, $userId,
-                            $leadStatusNew, $package, $loanType, $loginBank, $bankName,
-                            $netSalary, $salaryAccount, $priority, $leadStage, $nextFollowupAt, $otherInfo,
+                        $lStmt->bind_param('isssssiisssssssssssssii',
+                            $createdId, $name, $mobile, $company, $otherInfo, $otherInfo2, $userId, $userId,
+                            $leadStatusNew, $leadStageNew, $package, $loanType, $loginBank, $bankName,
+                            $netSalary, $salaryAccount, $priority, $leadStage, $nextFollowupAt, $otherInfo, $customFieldsJson,
                             $userId, $userId
                         );
                         $lStmt->execute();
@@ -1604,11 +1679,24 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                     }
                 } else {
                     $newLeadId = (int)$lExist['lead_id'];
+                    $existingCf = !empty($lExist['custom_fields_json']) ? (json_decode((string)$lExist['custom_fields_json'], true) ?: []) : [];
+                    if (!empty($rawCustomFields)) {
+                        $cfUpdRes = extractSanitizedCustomFields($link, $rawCustomFields, $existingCf, $userRole);
+                        if (!($cfUpdRes['ok'] ?? false)) {
+                            apiError(422, (string)($cfUpdRes['message'] ?? 'Invalid custom fields'));
+                        }
+                        $customFieldsJson = $cfUpdRes['json'];
+                        $customFieldsDecoded = $cfUpdRes['data'] ?? [];
+                    } else {
+                        $customFieldsJson = $lExist['custom_fields_json'];
+                        $customFieldsDecoded = $existingCf;
+                    }
                     $lUpd = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET 
                         NAME = CASE WHEN ? != '' THEN ? ELSE NAME END,
                         MOBILE = CASE WHEN ? != '' THEN ? ELSE MOBILE END,
                         COMPANY_NAME = CASE WHEN ? != '' THEN ? ELSE COMPANY_NAME END,
                         OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE OTHER_INFO END,
+                        other_info_2 = CASE WHEN ? != '' THEN ? ELSE other_info_2 END,
                         loan_amount = CASE WHEN ? != '' THEN ? ELSE loan_amount END,
                         loan_type = CASE WHEN ? != '' THEN ? ELSE loan_type END,
                         login_bank_name = CASE WHEN ? != '' THEN ? ELSE login_bank_name END,
@@ -1619,15 +1707,17 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                         lead_stage = CASE WHEN ? != '' THEN ? ELSE lead_stage END,
                         next_followup_at = COALESCE(?, next_followup_at),
                         remarks = CASE WHEN ? != '' THEN ? ELSE remarks END,
+                        custom_fields_json = ?,
                         updated_by = ?,
                         updated_at = NOW()
                         WHERE lead_id = ?");
                     if ($lUpd) {
-                        $lUpd->bind_param('ssssssssssssssssssssssssssii',
+                        $lUpd->bind_param('ssssssssssssssssssssssssssssssii',
                             $name, $name,
                             $mobile, $mobile,
                             $company, $company,
                             $otherInfo, $otherInfo,
+                            $otherInfo2, $otherInfo2,
                             $package, $package,
                             $loanType, $loanType,
                             $loginBank, $loginBank,
@@ -1638,6 +1728,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                             $leadStage, $leadStage,
                             $nextFollowupAt,
                             $otherInfo, $otherInfo,
+                            $customFieldsJson,
                             $userId,
                             $newLeadId
                         );
@@ -1654,6 +1745,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             $source === 'TEMP' ? 'TBL_TEMP' : 'TBL_MAIN'
         );
 
+        $salesMeta = leadSalesStageMeta();
         apiSuccess([
             'message' => $isNew ? 'Lead created successfully' : 'Lead updated successfully',
             'is_new' => $isNew,
@@ -1667,8 +1759,15 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 'company' => $company,
                 'package' => $package,
                 'other_info' => $otherInfo,
+                'other_info_2' => $otherInfo2,
                 'status' => $status,
                 'last_status' => $status,
+                'lead_stage_new' => $leadStageNew,
+                'login_case_status' => null,
+                'is_locked_final' => 0,
+                'stage_label' => $salesMeta[$leadStageNew]['label'] ?? $leadStageNew,
+                'case_status_label' => null,
+                'custom_fields' => $customFieldsDecoded,
                 'created_at' => date('Y-m-d H:i:s'),
             ]
         ], $isNew ? 201 : 200);
@@ -1676,59 +1775,85 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         apiError(405, 'Method not allowed');
     }
 
+} elseif (preg_match('#^/leads/(\d+)/push-login-queue$#', $relativePath, $pushMatches)) {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        apiError(405, 'Method not allowed');
+    }
+    $leadParamId = (int)$pushMatches[1];
+    $input = apiReadJson();
+    $leadRecord = apiResolveLeadForAction($link, $leadParamId, $userId, $userRole, $teamId);
+    $realLeadId = (int)$leadRecord['lead_id'];
+    $note = trim((string)($input['note'] ?? ($input['remarks'] ?? '')));
+    $res = pushLeadToLoginQueue($link, $realLeadId, $userId, $userRole, $note);
+    if (!($res['ok'] ?? false)) {
+        apiError((int)($res['code'] ?? 400), (string)($res['message'] ?? 'Failed to push lead to Login Queue'));
+    }
+    apiSuccess($res);
+
+} elseif (preg_match('#^/leads/(\d+)/rework$#', $relativePath, $reworkMatches)) {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        apiError(405, 'Method not allowed');
+    }
+    $leadParamId = (int)$reworkMatches[1];
+    $input = apiReadJson();
+    $leadRecord = apiResolveLeadForAction($link, $leadParamId, $userId, $userRole, $teamId);
+    $realLeadId = (int)$leadRecord['lead_id'];
+    $reason = trim((string)($input['rework_reason'] ?? ($input['reason'] ?? '')));
+    $res = sendLeadToRework($link, $realLeadId, $userId, $userRole, $reason);
+    if (!($res['ok'] ?? false)) {
+        apiError((int)($res['code'] ?? 400), (string)($res['message'] ?? 'Failed to send lead to Rework'));
+    }
+    apiSuccess($res);
+
 } elseif (preg_match('#^/leads/(\d+)/stage$#', $relativePath, $stageMatches)) {
     $leadParamId = (int)$stageMatches[1];
     $input = apiReadJson();
 
-    // Permissions check: Super Admin, Admin, Manager, Supervisor can move any lead to next stage
-    // Sales Officer / Telecaller cannot change the lead status
-    $canMoveLeadStage = in_array(strtolower(trim($userRole)), ['super admin', 'admin', 'manager', 'supervisor'], true) || $userId === 1;
+    $normRole = function_exists('getNormalizedRole') ? getNormalizedRole($userRole) : trim($userRole);
+    $canMoveLeadStage = in_array(strtolower($normRole), ['super admin', 'admin', 'manager', 'supervisor', 'back office'], true) || $userId === 1;
     if (!$canMoveLeadStage) {
-        apiError(403, 'Permission denied: Sales Officers and Telecallers cannot change lead status. Only Super Admin, Admin, and Supervisor can move stages.');
+        apiError(403, 'Permission denied: Sales Officers and Telecallers cannot change lead status.');
     }
 
-    $newStage = strtoupper(trim((string)($input['lead_status_new'] ?? ($input['status'] ?? ''))));
-    $validStages = ['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
-    if (!in_array($newStage, $validStages, true)) {
-        apiError(422, 'Invalid pipeline stage: ' . $newStage);
-    }
-
-    // Resolve lead in TBL_LEADS (can be lead_id or cust_id)
-    $stmt = $link->prepare("SELECT lead_id, cust_id, assigned_to, created_by, team_id, lead_status_new FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? OR cust_id = ? ORDER BY lead_id DESC LIMIT 1");
-    $stmt->bind_param('ii', $leadParamId, $leadParamId);
-    $stmt->execute();
-    $leadRecord = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-
-    if (!$leadRecord) {
-        apiError(404, 'Lead record not found in CRM');
-    }
-
-    if (!apiIsSuper($userRole, $userId)) {
-        $leadAssignedTo = (int)($leadRecord['assigned_to'] ?? 0);
-        $leadCreatedBy = (int)($leadRecord['created_by'] ?? 0);
-        $allowedIds = apiScopeUserIds($link, $userId, $userRole, $teamId);
-        if (!apiCanSeeRecord($leadAssignedTo, $leadCreatedBy, $allowedIds, false)) {
-            apiError(403, 'Permission denied: this lead is outside your branch');
-        }
+    $leadRecord = apiResolveLeadForAction($link, $leadParamId, $userId, $userRole, $teamId);
+    if (isLeadLockedFinal($leadRecord) && !canChangeFinalLeadStatus($userRole)) {
+        apiError(403, 'Lead is finalized and locked. Only Admin or Super Admin can change its status.');
     }
 
     $realLeadId = (int)$leadRecord['lead_id'];
-    $prevStage = (string)($leadRecord['lead_status_new'] ?? 'LEAD');
+    $prevStage = (string)($leadRecord['login_case_status'] ?: ($leadRecord['lead_stage_new'] ?: ($leadRecord['lead_status_new'] ?? 'LEAD')));
     $remarks = trim((string)($input['other_info'] ?? ($input['remarks'] ?? ($input['notes'] ?? ''))));
 
-    $legacyStatus = match ($newStage) {
-        'DISBURSED' => 'Converted',
-        'FOLLOWUP' => 'Follow_Up',
-        'REJECT' => 'Lost',
-        default => 'New',
-    };
+    $reqCaseStatus = strtoupper(trim((string)($input['login_case_status'] ?? '')));
+    $reqSalesStage = strtoupper(trim((string)($input['lead_stage_new'] ?? '')));
+    $reqLegacy = strtoupper(trim((string)($input['lead_status_new'] ?? ($input['status'] ?? ''))));
 
-    $uStmt = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET lead_status_new = ?, lead_status = ?, updated_by = ?, updated_at = NOW() WHERE lead_id = ?");
-    $uStmt->bind_param('ssii', $newStage, $legacyStatus, $userId, $realLeadId);
-    $uStmt->execute();
-    $uStmt->close();
+    if ($reqCaseStatus === '' && $reqSalesStage === '' && $reqLegacy !== '') {
+        if (in_array($reqLegacy, loginCaseStatusOptions(), true) && ($reqLegacy !== 'REJECT' || !empty($leadRecord['login_case_status']))) {
+            $reqCaseStatus = $reqLegacy;
+        } elseif (in_array($reqLegacy, leadSalesStageOptions(), true)) {
+            $reqSalesStage = $reqLegacy;
+        } elseif ($reqLegacy === 'LEAD') {
+            $reqSalesStage = 'NEW';
+        } elseif ($reqLegacy === 'INTERNAL_UNDERWRITING') {
+            $reqCaseStatus = 'LOGIN_QUEUE';
+        }
+    }
 
+    if ($reqCaseStatus !== '') {
+        $stageRes = updateLeadCaseStatus($link, $realLeadId, $reqCaseStatus, $userId, $userRole, $input);
+    } elseif ($reqSalesStage !== '') {
+        $stageRes = updateLeadSalesStage($link, $realLeadId, $reqSalesStage, $userId, $userRole, $remarks);
+    } else {
+        apiError(422, 'Invalid pipeline stage');
+    }
+
+    if (!($stageRes['ok'] ?? false)) {
+        apiError((int)($stageRes['code'] ?? 400), (string)($stageRes['message'] ?? 'Failed to update stage'));
+    }
+
+    $updatedLead = fetchLeadRecordById($link, $realLeadId) ?: $leadRecord;
+    $newStageOut = (string)($updatedLead['login_case_status'] ?: ($updatedLead['lead_stage_new'] ?: $updatedLead['lead_status_new']));
     $custId = (int)($leadRecord['cust_id'] ?? 0);
     if ($custId > 0) {
         $rawSource = strtoupper(trim($_GET['source'] ?? 'MAIN'));
@@ -1738,19 +1863,10 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             $custUp = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = ?, LAST_DIALED_DATE_TIME = NOW() WHERE ID = ?");
         }
         if ($custUp) {
-            $custUp->bind_param('si', $newStage, $custId);
+            $custStatusVal = (string)($updatedLead['lead_status_new'] ?? $newStageOut);
+            $custUp->bind_param('si', $custStatusVal, $custId);
             $custUp->execute();
             $custUp->close();
-        }
-    }
-
-    if ($remarks !== '') {
-        $nStmt = $link->prepare("INSERT INTO " . tn('TBL_LEAD_NOTES') . " (lead_id, user_id, note, created_at) VALUES (?, ?, ?, NOW())");
-        if ($nStmt) {
-            $fullNote = "Stage advanced from {$prevStage} to {$newStage}. Note: {$remarks}";
-            $nStmt->bind_param('iis', $realLeadId, $userId, $fullNote);
-            $nStmt->execute();
-            $nStmt->close();
         }
     }
 
@@ -1758,20 +1874,22 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     if ($nextFollowup) {
         $fStmt = $link->prepare("INSERT INTO " . tn('TBL_LEAD_FOLLOWUPS') . " (lead_id, client_contact_id, contact_source, user_id, followup_at, note, status, created_at) VALUES (?, ?, 'MAIN', ?, ?, ?, 'OPEN', NOW())");
         if ($fStmt) {
-            $fNote = $remarks ?: "Follow-up for {$newStage} stage";
+            $fNote = $remarks ?: "Follow-up for {$newStageOut} stage";
             $fStmt->bind_param('iiiss', $realLeadId, $custId, $userId, $nextFollowup, $fNote);
             $fStmt->execute();
             $fStmt->close();
         }
     }
 
-    logActivity($link, $userId, 'STAGE_CHANGE', "Lead #{$realLeadId} moved from {$prevStage} to {$newStage} by {$userRole} #{$userId}", (string)$realLeadId, tn('TBL_LEADS'));
-
     apiSuccess([
-        'message' => "Lead stage moved to {$newStage}",
+        'message' => "Lead stage moved to {$newStageOut}",
         'lead_id' => $realLeadId,
         'previous_stage' => $prevStage,
-        'new_stage' => $newStage,
+        'new_stage' => $newStageOut,
+        'lead_stage_new' => $updatedLead['lead_stage_new'] ?? 'NEW',
+        'login_case_status' => $updatedLead['login_case_status'] ?? null,
+        'lead_status_new' => $updatedLead['lead_status_new'] ?? 'LEAD',
+        'is_locked_final' => isLeadLockedFinal($updatedLead) ? 1 : 0,
         'updated_by' => $userId,
         'updated_at' => date('Y-m-d H:i:s')
     ]);
@@ -1817,8 +1935,10 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        $salesMeta = leadSalesStageMeta();
+        $caseMeta = loginCaseStatusMeta();
         if ($isCrmLead) {
-            $stmt = $link->prepare("SELECT lead_id, cust_id, NAME, MOBILE, COMPANY_NAME, OTHER_INFO, loan_amount, lead_status_new, lead_stage, created_at FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+            $stmt = $link->prepare("SELECT lead_id, cust_id, NAME, MOBILE, COMPANY_NAME, OTHER_INFO, other_info_2, loan_amount, lead_status_new, lead_stage, lead_stage_new, login_case_status, is_locked_final, rework_reason, rework_count, custom_fields_json, created_at FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
             $stmt->bind_param('i', $leadId);
             $stmt->execute();
             $row = $stmt->get_result()->fetch_assoc();
@@ -1839,7 +1959,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                     'lead_stage' => $row['lead_stage'] ?? '',
                     'last_call_time' => null,
                     'upload_time' => $row['created_at'] ?? null,
-                ]
+                ] + apiFormatLeadWorkflowFields($row, $salesMeta, $caseMeta)
             ]);
         }
         if ($source === 'TEMP') {
@@ -1854,6 +1974,15 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
 
         if (!$row) apiError(404, 'Lead not found');
 
+        $linkedStmt = $link->prepare("SELECT lead_stage_new, login_case_status, is_locked_final, rework_reason, rework_count, other_info_2, custom_fields_json FROM " . tn('TBL_LEADS') . " WHERE cust_id = ? ORDER BY lead_id DESC LIMIT 1");
+        $linkedRow = [];
+        if ($linkedStmt) {
+            $linkedStmt->bind_param('i', $leadId);
+            $linkedStmt->execute();
+            $linkedRow = $linkedStmt->get_result()->fetch_assoc() ?: [];
+            $linkedStmt->close();
+        }
+
         apiSuccess([
             'lead' => [
                 'id' => (int)$row['ID'],
@@ -1867,24 +1996,74 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 'last_status' => $row['last_status'] ?? 'Not Called',
                 'last_call_time' => $row['last_call_time'],
                 'upload_time' => $row['upload_time'],
-            ]
+            ] + apiFormatLeadWorkflowFields($linkedRow, $salesMeta, $caseMeta)
         ]);
     } elseif ($_SERVER['REQUEST_METHOD'] === 'PUT' || $_SERVER['REQUEST_METHOD'] === 'POST') {
         $input = apiReadJson();
+
+        $existingLeadSql = $isCrmLead
+            ? "SELECT lead_id, is_locked_final, login_case_status, lead_stage_new, custom_fields_json FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1"
+            : "SELECT lead_id, is_locked_final, login_case_status, lead_stage_new, custom_fields_json FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? OR cust_id = ? ORDER BY lead_id DESC LIMIT 1";
+        $existingLeadStmt = $link->prepare($existingLeadSql);
+        $existingLeadRow = null;
+        if ($existingLeadStmt) {
+            if ($isCrmLead) {
+                $existingLeadStmt->bind_param('i', $leadId);
+            } else {
+                $existingLeadStmt->bind_param('ii', $leadId, $leadId);
+            }
+            $existingLeadStmt->execute();
+            $existingLeadRow = $existingLeadStmt->get_result()->fetch_assoc() ?: null;
+            $existingLeadStmt->close();
+        }
+
+        if ($existingLeadRow && isLeadLockedFinal($existingLeadRow) && !canChangeFinalLeadStatus($userRole)) {
+            apiError(403, 'Lead is finalized and locked. Only Admin or Super Admin can modify it.');
+        }
+
         $name = trim($input['name'] ?? ($input['customer_name'] ?? ''));
         $mobile = trim($input['mobile'] ?? ($input['customer_mobile'] ?? ''));
         $company = trim($input['company'] ?? ($input['customer_company'] ?? ''));
         $package = trim($input['package'] ?? ($input['customer_package'] ?? ($input['loan_amount'] ?? '')));
         $otherInfo = trim($input['other_info'] ?? ($input['notes'] ?? ($input['remarks'] ?? '')));
+        $otherInfo2 = trim((string)($input['other_info_2'] ?? ''));
         $loanType = trim($input['loan_type'] ?? '');
         $netSalary = trim($input['net_salary'] ?? ($input['monthly_salary'] ?? ''));
-        $bankName = trim($input['bank_name'] ?? ($input['login_bank_name'] ?? ''));
+
+        $canEditBank = canEditBankLoginFields($userRole);
+        $bankName = $canEditBank ? trim($input['bank_name'] ?? ($input['login_bank_name'] ?? '')) : '';
+        $loginBankName = $canEditBank ? trim($input['login_bank_name'] ?? ($input['bank_name'] ?? '')) : '';
+        $loanAppNo = $canEditBank ? trim((string)($input['loan_app_no'] ?? '')) : '';
+        $loginMode = '';
+        if ($canEditBank && !empty($input['login_mode'])) {
+            $candidateMode = strtoupper(trim((string)$input['login_mode']));
+            if (in_array($candidateMode, loginModeOptions(), true)) {
+                $loginMode = $candidateMode;
+            }
+        }
+        $loginLocation = $canEditBank ? trim((string)($input['login_location'] ?? '')) : '';
+        $bankRmName = $canEditBank ? trim((string)($input['bank_rm_name'] ?? '')) : '';
+        $dsaName = $canEditBank ? trim((string)($input['dsa_name'] ?? '')) : '';
+
         $leadStage = trim($input['lead_stage'] ?? ($input['temperature'] ?? ''));
         $status = trim($input['status'] ?? ($input['lead_status_new'] ?? ($input['call_status'] ?? '')));
-        $canMoveLeadStage = in_array(strtolower(trim($userRole)), ['super admin', 'admin', 'manager', 'supervisor'], true) || $userId === 1;
+        $normRole = function_exists('getNormalizedRole') ? getNormalizedRole($userRole) : trim($userRole);
+        $canMoveLeadStage = in_array(strtolower($normRole), ['super admin', 'admin', 'manager', 'supervisor', 'back office'], true) || $userId === 1;
         $pipelineStages = ['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
         if (!$canMoveLeadStage && in_array(strtoupper($status), $pipelineStages, true)) {
             $status = '';
+        }
+
+        $existingCustom = ($existingLeadRow && !empty($existingLeadRow['custom_fields_json']))
+            ? (json_decode((string)$existingLeadRow['custom_fields_json'], true) ?: [])
+            : [];
+        $customFieldsJson = $existingLeadRow['custom_fields_json'] ?? null;
+        if (isset($input['custom_fields']) && is_array($input['custom_fields'])) {
+            $cfRes = extractSanitizedCustomFields($link, $input['custom_fields'], $existingCustom, $userRole);
+            if (!($cfRes['ok'] ?? false)) {
+                apiError(422, (string)($cfRes['message'] ?? 'Invalid custom fields'));
+            }
+            $customFieldsJson = $cfRes['json'];
         }
 
         if ($isCrmLead) {
@@ -1917,71 +2096,34 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                     $custStmt->close();
                 }
             }
-            $lUpd = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET
-                NAME = CASE WHEN ? != '' THEN ? ELSE NAME END,
-                MOBILE = CASE WHEN ? != '' THEN ? ELSE MOBILE END,
-                COMPANY_NAME = CASE WHEN ? != '' THEN ? ELSE COMPANY_NAME END,
-                loan_amount = CASE WHEN ? != '' THEN ? ELSE loan_amount END,
-                loan_type = CASE WHEN ? != '' THEN ? ELSE loan_type END,
-                net_salary = CASE WHEN ? != '' THEN ? ELSE net_salary END,
-                bank_name = CASE WHEN ? != '' THEN ? ELSE bank_name END,
-                login_bank_name = CASE WHEN ? != '' THEN ? ELSE login_bank_name END,
-                lead_stage = CASE WHEN ? != '' THEN ? ELSE lead_stage END,
-                remarks = CASE WHEN ? != '' THEN ? ELSE remarks END,
-                OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE OTHER_INFO END,
-                lead_status_new = CASE WHEN ? != '' THEN ? ELSE lead_status_new END,
-                updated_by = ?,
-                updated_at = NOW()
-                WHERE lead_id = ?");
-            if ($lUpd) {
-                $types23 = str_repeat('s', 24) . 'ii';
-                $lUpd->bind_param($types23,
-                    $name, $name,
-                    $mobile, $mobile,
-                    $company, $company,
-                    $package, $package,
-                    $loanType, $loanType,
-                    $netSalary, $netSalary,
-                    $bankName, $bankName,
-                    $bankName, $bankName,
-                    $leadStage, $leadStage,
-                    $otherInfo, $otherInfo,
-                    $otherInfo, $otherInfo,
-                    $status, $status,
-                    $userId,
-                    $leadId
-                );
-                $lUpd->execute();
-                $lUpd->close();
-            }
-            apiSuccess(['message' => 'Lead updated successfully']);
-        }
-
-        if ($source === 'TEMP') {
-            $stmt = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET 
-                CUST_NAME = CASE WHEN ? != '' THEN ? ELSE CUST_NAME END,
-                CUST_MOBILE = CASE WHEN ? != '' THEN ? ELSE CUST_MOBILE END,
-                CUST_COMPANY = CASE WHEN ? != '' THEN ? ELSE CUST_COMPANY END,
-                CUST_PACKAGE = CASE WHEN ? != '' THEN ? ELSE CUST_PACKAGE END,
-                CUST_OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE CUST_OTHER_INFO END,
-                CALL_DIALED_STATUS = CASE WHEN ? != '' THEN ? ELSE CALL_DIALED_STATUS END
-                WHERE ID = ?");
-            $stmt->bind_param('ssssssssssssi', $name, $name, $mobile, $mobile, $company, $company, $package, $package, $otherInfo, $otherInfo, $status, $status, $leadId);
         } else {
-            $stmt = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET 
-                MAINDATABASE_NAME = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_NAME END,
-                MAINDATABASE_MOBILE = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_MOBILE END,
-                MAINDATABASE_COMPANY = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_COMPANY END,
-                MAINDATABASE_PACKAGE = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_PACKAGE END,
-                MAINDATABASE_OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_OTHER_INFO END,
-                MAINDATABASE_CALL_DIALED_STATUS = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_CALL_DIALED_STATUS END
-                WHERE ID = ?");
-            $stmt->bind_param('ssssssssssssi', $name, $name, $mobile, $mobile, $company, $company, $package, $package, $otherInfo, $otherInfo, $status, $status, $leadId);
+            if ($source === 'TEMP') {
+                $stmt = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET 
+                    CUST_NAME = CASE WHEN ? != '' THEN ? ELSE CUST_NAME END,
+                    CUST_MOBILE = CASE WHEN ? != '' THEN ? ELSE CUST_MOBILE END,
+                    CUST_COMPANY = CASE WHEN ? != '' THEN ? ELSE CUST_COMPANY END,
+                    CUST_PACKAGE = CASE WHEN ? != '' THEN ? ELSE CUST_PACKAGE END,
+                    CUST_OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE CUST_OTHER_INFO END,
+                    CALL_DIALED_STATUS = CASE WHEN ? != '' THEN ? ELSE CALL_DIALED_STATUS END
+                    WHERE ID = ?");
+                $stmt->bind_param('ssssssssssssi', $name, $name, $mobile, $mobile, $company, $company, $package, $package, $otherInfo, $otherInfo, $status, $status, $leadId);
+            } else {
+                $stmt = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET 
+                    MAINDATABASE_NAME = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_NAME END,
+                    MAINDATABASE_MOBILE = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_MOBILE END,
+                    MAINDATABASE_COMPANY = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_COMPANY END,
+                    MAINDATABASE_PACKAGE = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_PACKAGE END,
+                    MAINDATABASE_OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_OTHER_INFO END,
+                    MAINDATABASE_CALL_DIALED_STATUS = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_CALL_DIALED_STATUS END
+                    WHERE ID = ?");
+                $stmt->bind_param('ssssssssssssi', $name, $name, $mobile, $mobile, $company, $company, $package, $package, $otherInfo, $otherInfo, $status, $status, $leadId);
+            }
+            $stmt->execute();
+            $stmt->close();
         }
-        $stmt->execute();
-        $stmt->close();
 
-        $lUpd = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET 
+        $whereLeadClause = $isCrmLead ? "lead_id = ?" : "(lead_id = ? OR cust_id = ?)";
+        $lUpd = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET
             NAME = CASE WHEN ? != '' THEN ? ELSE NAME END,
             MOBILE = CASE WHEN ? != '' THEN ? ELSE MOBILE END,
             COMPANY_NAME = CASE WHEN ? != '' THEN ? ELSE COMPANY_NAME END,
@@ -1990,31 +2132,71 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             net_salary = CASE WHEN ? != '' THEN ? ELSE net_salary END,
             bank_name = CASE WHEN ? != '' THEN ? ELSE bank_name END,
             login_bank_name = CASE WHEN ? != '' THEN ? ELSE login_bank_name END,
+            loan_app_no = CASE WHEN ? != '' THEN ? ELSE loan_app_no END,
+            login_mode = CASE WHEN ? != '' THEN ? ELSE login_mode END,
+            login_location = CASE WHEN ? != '' THEN ? ELSE login_location END,
+            bank_rm_name = CASE WHEN ? != '' THEN ? ELSE bank_rm_name END,
+            dsa_name = CASE WHEN ? != '' THEN ? ELSE dsa_name END,
             lead_stage = CASE WHEN ? != '' THEN ? ELSE lead_stage END,
             remarks = CASE WHEN ? != '' THEN ? ELSE remarks END,
             OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE OTHER_INFO END,
+            other_info_2 = CASE WHEN ? != '' THEN ? ELSE other_info_2 END,
             lead_status_new = CASE WHEN ? != '' THEN ? ELSE lead_status_new END,
+            custom_fields_json = ?,
             updated_by = ?,
             updated_at = NOW()
-            WHERE lead_id = ? OR cust_id = ?");
+            WHERE {$whereLeadClause}");
         if ($lUpd) {
-            $types24 = str_repeat('s', 24) . 'iii';
-            $lUpd->bind_param($types24,
-                $name, $name,
-                $mobile, $mobile,
-                $company, $company,
-                $package, $package,
-                $loanType, $loanType,
-                $netSalary, $netSalary,
-                $bankName, $bankName,
-                $bankName, $bankName,
-                $leadStage, $leadStage,
-                $otherInfo, $otherInfo,
-                $otherInfo, $otherInfo,
-                $status, $status,
-                $userId,
-                $leadId, $leadId
-            );
+            $sTypes = str_repeat('s', 37);
+            if ($isCrmLead) {
+                $lUpd->bind_param($sTypes . 'ii',
+                    $name, $name,
+                    $mobile, $mobile,
+                    $company, $company,
+                    $package, $package,
+                    $loanType, $loanType,
+                    $netSalary, $netSalary,
+                    $bankName, $bankName,
+                    $loginBankName, $loginBankName,
+                    $loanAppNo, $loanAppNo,
+                    $loginMode, $loginMode,
+                    $loginLocation, $loginLocation,
+                    $bankRmName, $bankRmName,
+                    $dsaName, $dsaName,
+                    $leadStage, $leadStage,
+                    $otherInfo, $otherInfo,
+                    $otherInfo, $otherInfo,
+                    $otherInfo2, $otherInfo2,
+                    $status, $status,
+                    $customFieldsJson,
+                    $userId,
+                    $leadId
+                );
+            } else {
+                $lUpd->bind_param($sTypes . 'iii',
+                    $name, $name,
+                    $mobile, $mobile,
+                    $company, $company,
+                    $package, $package,
+                    $loanType, $loanType,
+                    $netSalary, $netSalary,
+                    $bankName, $bankName,
+                    $loginBankName, $loginBankName,
+                    $loanAppNo, $loanAppNo,
+                    $loginMode, $loginMode,
+                    $loginLocation, $loginLocation,
+                    $bankRmName, $bankRmName,
+                    $dsaName, $dsaName,
+                    $leadStage, $leadStage,
+                    $otherInfo, $otherInfo,
+                    $otherInfo, $otherInfo,
+                    $otherInfo2, $otherInfo2,
+                    $status, $status,
+                    $customFieldsJson,
+                    $userId,
+                    $leadId, $leadId
+                );
+            }
             $lUpd->execute();
             $lUpd->close();
         }
