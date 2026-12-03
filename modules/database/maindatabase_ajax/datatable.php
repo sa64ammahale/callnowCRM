@@ -12,7 +12,10 @@ if (!function_exists('dt_fatal')) {
         exit;
     }
 }
-set_exception_handler(function ($e) { dt_fatal($e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine()); });
+set_exception_handler(function ($e) {
+    error_log($e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+    dt_fatal('Server error');
+});
 
 header('Content-Type: application/json; charset=utf-8');
 while (ob_get_level()) ob_end_clean();

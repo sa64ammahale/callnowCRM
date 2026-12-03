@@ -25,6 +25,28 @@ function apiReadJson(): array {
     return $input;
 }
 
+function apiTokenDigest(string $plain): string {
+    return 'sha256:' . hash('sha256', $plain);
+}
+
+function apiIssueToken(mysqli $link, int $userId, string $name, ?string $expiresAt, bool $revokeSameName = false): string {
+    $plain = bin2hex(random_bytes(32));
+    $stored = apiTokenDigest($plain);
+    if ($revokeSameName) {
+        $rev = $link->prepare("UPDATE " . tn('TBL_API_TOKENS') . " SET is_active = 0 WHERE user_id = ? AND name = ? AND is_active = 1");
+        if ($rev) {
+            $rev->bind_param('is', $userId, $name);
+            $rev->execute();
+            $rev->close();
+        }
+    }
+    $stmt = $link->prepare("INSERT INTO " . tn('TBL_API_TOKENS') . " (user_id, token, name, expires_at, is_active) VALUES (?, ?, ?, ?, 1)");
+    $stmt->bind_param('isss', $userId, $stored, $name, $expiresAt);
+    $stmt->execute();
+    $stmt->close();
+    return $plain;
+}
+
 function apiRequireAuth(): array {
     $companyCode = $_SERVER['HTTP_X_COMPANY_CODE'] ?? '';
     if (!$companyCode && function_exists('apache_request_headers')) {
@@ -56,16 +78,34 @@ function apiRequireAuth(): array {
     $token = trim(substr($authHeader, 7));
     
     global $link;
-    $stmt = $link->prepare("
+    $tokenSql = "
         SELECT t.*, u.NAME as user_name, u.ROLE as user_role, u.TEAM_ID as user_team_id, u.STATUS as user_status
         FROM " . tn('TBL_API_TOKENS') . " t
         JOIN " . tn('TBL_USERS') . " u ON t.user_id = u.ID
         WHERE t.token = ? AND t.is_active = 1
-    ");
-    $stmt->bind_param('s', $token);
+    ";
+    $digest = apiTokenDigest($token);
+    $stmt = $link->prepare($tokenSql);
+    $stmt->bind_param('s', $digest);
     $stmt->execute();
     $tokenData = $stmt->get_result()->fetch_assoc();
     $stmt->close();
+
+    if (!$tokenData && !str_starts_with($token, 'sha256:')) {
+        $legacy = $link->prepare($tokenSql);
+        $legacy->bind_param('s', $token);
+        $legacy->execute();
+        $tokenData = $legacy->get_result()->fetch_assoc();
+        $legacy->close();
+        if ($tokenData) {
+            $upgrade = $link->prepare("UPDATE " . tn('TBL_API_TOKENS') . " SET token = ? WHERE id = ?");
+            $legacyId = (int)$tokenData['id'];
+            $upgrade->bind_param('si', $digest, $legacyId);
+            $upgrade->execute();
+            $upgrade->close();
+            $tokenData['token'] = $digest;
+        }
+    }
     
     if (!$tokenData) {
         apiError(401, 'Invalid or inactive API token');

@@ -1,5 +1,7 @@
 # CallNow CRM — Security & Code Quality Audit
 
+> Status, 2026-12-03: the findings below describe an older tree. The current fixes are recorded in `CODEBASE_SUMMARY.md` under "Audit fixes (2026-12-03)". The seeded Super Admin password was intentionally left unchanged until post-deployment rotation.
+
 Scope: All `.php` files (88 files) audited for syntax, SQL injection, XSS, CSRF, auth bypass, DB connection, logic errors, exposed secrets, and AGENTS.md convention adherence.
 
 Reference baseline: PHP 8.x procedural, MySQLi, Bootstrap 5.3, no framework.

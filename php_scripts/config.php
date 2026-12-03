@@ -42,6 +42,10 @@ date_default_timezone_set('Asia/Kolkata');
     require_once __DIR__ . '/tenant.php';
     require_once __DIR__ . '/phone_helper.php';
 
+    if (PHP_SAPI !== 'cli') {
+        startAppSession();
+    }
+
     $DB_SERVERNAME = getenv('DB_SERVERNAME') ?: (getenv('DB_HOST') ?: "localhost");
     $DB_PORT = getenv('DB_PORT') ?: "3306";
     $DB_USERNAME = getenv('DB_USERNAME') ?: "root";
@@ -216,6 +220,30 @@ date_default_timezone_set('Asia/Kolkata');
             return $GLOBALS['__cn_tbl_override'][$name] ?? $name;
         }
     }
+
+    if (!function_exists('crmSchemaMarked')) {
+        function crmSchemaMarked(mysqli $link, string $key): bool {
+            $tbl = tn('TBL_APP_SETTINGS');
+            $stmt = @$link->prepare("SELECT setting_value FROM `{$tbl}` WHERE setting_key = ? LIMIT 1");
+            if (!$stmt) return false;
+            $stmt->bind_param('s', $key);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            return $row && (string)$row['setting_value'] === '1';
+        }
+    }
+
+    if (!function_exists('crmMarkSchema')) {
+        function crmMarkSchema(mysqli $link, string $key): void {
+            $tbl = tn('TBL_APP_SETTINGS');
+            $stmt = @$link->prepare("INSERT INTO `{$tbl}` (setting_key, setting_value) VALUES (?, '1') ON DUPLICATE KEY UPDATE setting_value = '1'");
+            if (!$stmt) return;
+            $stmt->bind_param('s', $key);
+            $stmt->execute();
+            $stmt->close();
+        }
+    }
     unset($__cn_tbl, $__cn_k, $__cn_v, $__cn_cur);
 
     // ─────────────────────────────────────────────────────────────
@@ -262,7 +290,7 @@ date_default_timezone_set('Asia/Kolkata');
 
     if (!function_exists('ensureCsrfToken')) {
         function ensureCsrfToken(): void {
-            if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
+            if (session_status() !== PHP_SESSION_ACTIVE) { startAppSession(); }
             if (empty($_SESSION['csrf_token'])) {
                 $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
             }
@@ -285,6 +313,10 @@ date_default_timezone_set('Asia/Kolkata');
         function ensureApiSchema(mysqli $link): void {
             static $done = false;
             if ($done) return;
+            if (crmSchemaMarked($link, 'api_schema_ready_20261203')) {
+                $done = true;
+                return;
+            }
 
             mysqli_query($link, "CREATE TABLE IF NOT EXISTS " . tn('TBL_API_SETTINGS') . " (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -524,6 +556,21 @@ date_default_timezone_set('Asia/Kolkata');
                 WHERE LOWER(COALESCE(CALL_DIALED_STATUS, '')) IN ('do not call', 'dnd', 'dnc', 'dnd number', 'do not disturb', 'do_not_call', 'do_not_disturb', 'not_connected_dnd')
                   AND LENGTH(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', '')) >= 10");
 
+            $tokenRes = @$link->query("SELECT id, token FROM " . tn('TBL_API_TOKENS') . " WHERE token NOT LIKE 'sha256:%'");
+            if ($tokenRes) {
+                $tokenUp = $link->prepare("UPDATE " . tn('TBL_API_TOKENS') . " SET token = ? WHERE id = ?");
+                if ($tokenUp) {
+                    while ($tokenRow = $tokenRes->fetch_assoc()) {
+                        $tokenId = (int)$tokenRow['id'];
+                        $digest = 'sha256:' . hash('sha256', (string)$tokenRow['token']);
+                        $tokenUp->bind_param('si', $digest, $tokenId);
+                        $tokenUp->execute();
+                    }
+                    $tokenUp->close();
+                }
+            }
+
+            crmMarkSchema($link, 'api_schema_ready_20261203');
             $done = true;
         }
     }

@@ -83,17 +83,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         
-        $token = bin2hex(random_bytes(32));
         $expiry = $expiryDays > 0 ? date('Y-m-d H:i:s', strtotime("+$expiryDays days")) : null;
-        
-        $stmt = @$link->prepare("INSERT INTO " . tn('TBL_API_TOKENS') . " (user_id, token, name, expires_at) VALUES (?, ?, ?, ?)");
-        if ($stmt) {
-            $stmt->bind_param('isss', $userId, $token, $name, $expiry);
-            $stmt->execute();
-        }
+        require_once __DIR__ . '/../../php_scripts/api_auth.php';
+        $token = apiIssueToken($link, $userId, $name, $expiry, false);
 
         // Auto-grant default DB access so the API is usable immediately
-        require_once __DIR__ . '/../../php_scripts/api_auth.php';
         if (function_exists('grantDefaultApiAccess')) {
             grantDefaultApiAccess($userId);
         }
@@ -477,8 +471,8 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <?php foreach ($tokens as $t): ?>
                                 <tr>
                                     <td>
-                                        <code class="text-dark bg-light px-2 py-1 rounded border font-monospace small" style="cursor: pointer;" title="Click to copy full token" onclick="navigator.clipboard.writeText('<?= $t['token'] ?>'); alert('Token copied to clipboard!');">
-                                            <?= substr($t['token'], 0, 8) ?>...<?= substr($t['token'], -8) ?> <i class="bi bi-clipboard ms-1 text-muted"></i>
+                                        <code class="text-dark bg-light px-2 py-1 rounded border font-monospace small" title="The secret is shown only once, when the token is created">
+                                            Hidden after creation
                                         </code>
                                     </td>
                                     <td>

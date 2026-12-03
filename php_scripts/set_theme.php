@@ -11,8 +11,7 @@ if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
     exit;
 }
 
-$theme = $_POST['theme'] ?? 'light';
-$theme = 'light';
+$theme = ($_POST['theme'] ?? 'light') === 'dark' ? 'dark' : 'light';
 
 if (session_status() === PHP_SESSION_ACTIVE) {
     $_SESSION['theme'] = $theme;

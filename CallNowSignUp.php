@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . "/php_scripts/config.php";
-if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); } ensureCsrfToken();
+startAppSession();
+ensureCsrfToken();
 
 // Public self-registration is disabled. This script is only for initial
 // admin provisioning via a one-time SETUP_KEY (set in .env / environment),

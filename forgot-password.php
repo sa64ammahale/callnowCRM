@@ -8,7 +8,7 @@ require_once __DIR__ . '/php_scripts/rate_limiter.php';
 ini_set('display_errors', APP_DEBUG ? '1' : '0');
 ini_set('display_startup_errors', APP_DEBUG ? '1' : '0');
 
-if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
+startAppSession();
 ensureCsrfToken();
 
 $ErrorMessage = $NewPassword = "";
@@ -30,12 +30,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             if ($rateLimitError) {
                 $ErrorMessage = $rateLimitError;
             } else {
-                recordFailedAttemptWeb($link, 'forgot_password', $username);
                 require_once __DIR__ . '/php_scripts/password_reset.php';
                 ensurePasswordResetSchema($link);
                 $stmt = $link->prepare("SELECT ID, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE LOGIN_ID = ? AND STATUS = 'Active' LIMIT 1");
                 $stmt->bind_param('s', $username);
                 $stmt->execute(); $user = $stmt->get_result()->fetch_assoc(); $stmt->close();
+                $sent = false;
                 if ($user && filter_var($user['LOGIN_ID'], FILTER_VALIDATE_EMAIL)) {
                     require_once __DIR__ . '/php_scripts/mailer.php';
                     $token = bin2hex(random_bytes(32));
@@ -47,9 +47,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         $resetUrl = url('reset-password') . '?token=' . rawurlencode($token) . '&company=' . rawurlencode($tenant['company_code']);
                         $sub = 'Reset your CallNow password';
                         $body = "Hello,\n\nOpen this link within 30 minutes to choose a new password:\n" . $resetUrl . "\n\nIf you did not request this, please ignore this email.\n\n— CallNow Support Team";
-                        sendSystemEmail($user['LOGIN_ID'], $sub, $body);
+                        $sent = sendSystemEmail($user['LOGIN_ID'], $sub, $body);
                     }
                     $stmt->close();
+                }
+                if ($sent) {
+                    clearWebRateLimit($link, 'forgot_password', $username);
+                } else {
+                    recordFailedAttemptWeb($link, 'forgot_password', $username);
                 }
                 $success = true;
                 $ErrorMessage = 'If an active account matches these details, a password reset link has been sent.';

@@ -104,6 +104,10 @@ try {
             $stmt->execute();
             $tokens = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $stmt->close();
+            foreach ($tokens as &$tokenRow) {
+                $tokenRow['token'] = 'hidden';
+            }
+            unset($tokenRow);
             
             // Total count
             $countSql = "SELECT COUNT(*) as total FROM " . tn('TBL_API_TOKENS') . " t $where";
@@ -141,14 +145,9 @@ try {
             $user = $stmt->get_result()->fetch_assoc();
             if (!$user) apiError(404, 'User not found or inactive');
             
-            // Generate token
-            $token = bin2hex(random_bytes(32));
             $expiry = $expiryDays > 0 ? date('Y-m-d H:i:s', strtotime("+$expiryDays days")) : null;
-            
-            $stmt = $link->prepare("INSERT INTO " . tn('TBL_API_TOKENS') . " (user_id, token, name, expires_at) VALUES (?, ?, ?, ?)");
-            $stmt->bind_param('isss', $userId, $token, $name, $expiry);
-            $stmt->execute();
-            $tokenId = $link->insert_id;
+            $token = apiIssueToken($link, $userId, $name, $expiry, false);
+            $tokenId = (int)$link->insert_id;
 
             // Auto-grant default DB access so the API is usable immediately
             grantDefaultApiAccess($userId);

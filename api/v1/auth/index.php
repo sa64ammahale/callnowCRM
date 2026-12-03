@@ -123,14 +123,8 @@ if ($endpoint === '/login') {
     $upd->execute();
     $upd->close();
     
-    // Generate API token
-    $token = bin2hex(random_bytes(32));
-    $expiresAt = date('Y-m-d H:i:s', time() + (30 * 24 * 60 * 60)); // 30 days
-    
-    $stmt = $link->prepare("INSERT INTO " . tn('TBL_API_TOKENS') . " (user_id, token, name, expires_at, is_active) VALUES (?, ?, 'Mobile App', ?, 1)");
-    $stmt->bind_param('iss', $userId, $token, $expiresAt);
-    $stmt->execute();
-    $stmt->close();
+    $expiresAt = date('Y-m-d H:i:s', time() + (30 * 24 * 60 * 60));
+    $token = apiIssueToken($link, $userId, 'Mobile App', $expiresAt, true);
 
     // Auto-grant default DB access so the API is usable immediately
     grantDefaultApiAccess($userId);

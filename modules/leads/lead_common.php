@@ -8,6 +8,10 @@ function ensureLeadModuleSchema(mysqli $link): void
     if ($done) {
         return;
     }
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261203')) {
+        $done = true;
+        return;
+    }
 
     mysqli_set_charset($link, 'utf8mb4');
 
@@ -159,6 +163,9 @@ function ensureLeadModuleSchema(mysqli $link): void
     $addIndex('idx_login_bank_name', "ALTER TABLE " . tn('TBL_LEADS') . " ADD INDEX idx_login_bank_name (login_bank_name)");
     $addIndex('idx_loan_type', "ALTER TABLE " . tn('TBL_LEADS') . " ADD INDEX idx_loan_type (loan_type)");
 
+    if (function_exists('crmMarkSchema')) {
+        crmMarkSchema($link, 'lead_module_schema_ready_20261203');
+    }
     $done = true;
 }
 
@@ -565,6 +572,10 @@ function ensureLeadFilterPreferenceSchema(mysqli $link): void
     if ($done) {
         return;
     }
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_filter_schema_ready_20261203')) {
+        $done = true;
+        return;
+    }
 
     mysqli_query(
         $link,
@@ -580,6 +591,9 @@ function ensureLeadFilterPreferenceSchema(mysqli $link): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
 
+    if (function_exists('crmMarkSchema')) {
+        crmMarkSchema($link, 'lead_filter_schema_ready_20261203');
+    }
     $done = true;
 }
 

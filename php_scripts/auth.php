@@ -1,10 +1,5 @@
 <?php
 date_default_timezone_set('Asia/Kolkata');
-if (session_status() === PHP_SESSION_NONE) {
-    ini_set('session.gc_maxlifetime', 14400);
-    session_set_cookie_params(14400);
-    session_start();
-}
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/hierarchy_engine.php';
 require_once __DIR__ . '/super_admin.php';
@@ -19,7 +14,15 @@ if (!isset($_SESSION["loggedin"]) || $_SESSION["loggedin"] !== true) {
     appRedirect('index');
 }
 
-if (isset($_SESSION['LAST_ACTIVITY']) && (time() - $_SESSION['LAST_ACTIVITY'] > 14400)) {
+$idleSeconds = 1800;
+$timeoutRes = @$link->query("SELECT setting_value FROM " . tn('TBL_APP_SETTINGS') . " WHERE setting_key = 'session_timeout' LIMIT 1");
+if ($timeoutRes && ($timeoutRow = $timeoutRes->fetch_assoc())) {
+    $timeoutMinutes = (int)$timeoutRow['setting_value'];
+    if ($timeoutMinutes >= 5 && $timeoutMinutes <= 720) {
+        $idleSeconds = $timeoutMinutes * 60;
+    }
+}
+if (isset($_SESSION['LAST_ACTIVITY']) && (time() - $_SESSION['LAST_ACTIVITY'] > $idleSeconds)) {
     session_unset(); session_destroy();
     appRedirect('index');
 }
@@ -33,12 +36,18 @@ $user_id = (int)($_SESSION['id'] ?? 0);
 if ($user_id <= 0) { appRedirect('index'); }
 
 
-$stmt = mysqli_prepare($link, "SELECT ID, NAME, ROLE, TEAM_ID FROM " . tn('TBL_USERS') . " WHERE ID = ?");
+$stmt = mysqli_prepare($link, "SELECT ID, NAME, ROLE, TEAM_ID, STATUS FROM " . tn('TBL_USERS') . " WHERE ID = ? LIMIT 1");
 mysqli_stmt_bind_param($stmt, "i", $user_id);
 mysqli_stmt_execute($stmt);
 $result = mysqli_stmt_get_result($stmt);
-$user = mysqli_fetch_assoc($result);
+$user = $result ? mysqli_fetch_assoc($result) : null;
+mysqli_stmt_close($stmt);
 
+if (!$user || (string)($user['STATUS'] ?? '') !== 'Active') {
+    session_unset();
+    session_destroy();
+    appRedirect('index');
+}
 
 if (!defined('CURRENT_USER')) define('CURRENT_USER', $user);
 if (!defined('USER_ROLE')) define('USER_ROLE', $user['ROLE']);

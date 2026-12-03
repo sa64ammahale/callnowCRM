@@ -44,13 +44,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $msg_type = 'success';
                 logActivity($link, USER_ID, 'UPDATE', 'Removed application logo');
             } elseif (!empty($_FILES['logo_file']) && $_FILES['logo_file']['error'] === UPLOAD_ERR_OK) {
-                $allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/svg+xml', 'image/gif', 'image/webp'];
+                $allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp'];
                 $finfo = finfo_open(FILEINFO_MIME_TYPE);
                 $mime = finfo_file($finfo, $_FILES['logo_file']['tmp_name']);
                 finfo_close($finfo);
 
                 if (!in_array($mime, $allowed, true)) {
-                    $msg = 'Invalid file type. Use PNG, JPG, SVG, GIF or WebP.';
+                    $msg = 'Invalid file type. Use PNG, JPG, GIF or WebP.';
                     $msg_type = 'danger';
                 } elseif ($_FILES['logo_file']['size'] > 2 * 1024 * 1024) {
                     $msg = 'File too large. Max size is 2 MB.';
@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     $ext = array_search($mime, [
                         'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg',
-                        'svg' => 'image/svg+xml', 'gif' => 'image/gif', 'webp' => 'image/webp'
+                        'gif' => 'image/gif', 'webp' => 'image/webp'
                     ], true);
                     $target = $uploadDir . 'app_logo.' . $ext;
                     foreach (glob($uploadDir . 'app_logo.*') as $old) @unlink($old);
@@ -344,7 +344,7 @@ if ($rc) while ($r = mysqli_fetch_assoc($rc)) $role_counts[$r['ROLE']] = $r['cnt
                     <div class="col-md-9">
                         <label class="form-label small text-muted mb-1">Upload Brand Logo</label>
                         <div class="input-group input-group-sm mb-2">
-                            <input type="file" name="logo_file" class="form-control" accept="image/png,image/jpeg,image/svg+xml,image/gif,image/webp">
+                            <input type="file" name="logo_file" class="form-control" accept="image/png,image/jpeg,image/gif,image/webp">
                             <button type="submit" class="btn btn-primary">
                                 <i class="bi bi-upload me-1"></i> Upload Logo
                             </button>
@@ -355,7 +355,7 @@ if ($rc) while ($r = mysqli_fetch_assoc($rc)) $role_counts[$r['ROLE']] = $r['cnt
                             <?php endif; ?>
                         </div>
                         <div class="text-muted small">
-                            Supported file formats: PNG, SVG, JPG, WebP. Maximum size: 2 MB. Transparent PNG or SVG recommended.
+                            Supported file formats: PNG, JPG, GIF, WebP. Maximum size: 2 MB. Transparent PNG recommended.
                         </div>
                     </div>
                 </div>

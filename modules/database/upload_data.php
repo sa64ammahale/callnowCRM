@@ -179,8 +179,7 @@ if (isset($_POST['import']) || isset($_POST['ajax_upload'])) {
         uploadSendJson(['success' => false, 'error' => $summary]);
     }
 
-    $safe = time() . '_' . preg_replace('/[^a-zA-Z0-9._-]/', '', $file['name']);
-    $path = __DIR__ . '/uploads/' . $safe;
+    $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'callnow_csv_' . bin2hex(random_bytes(16)) . '.csv';
     if (!move_uploaded_file($file['tmp_name'], $path)) {
         uploadSendJson(['success' => false, 'error' => 'Failed to save upload - check permissions.']);
     }
@@ -297,7 +296,11 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
         uploadSendJson(['status' => $meta['status'], 'percent' => $meta['percent'], 'result' => $meta]);
     }
 
-    $path = $meta['path'];
+    $path = (string)($meta['path'] ?? '');
+    $tempPrefix = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'callnow_csv_';
+    if ($path === '' || strncmp($path, $tempPrefix, strlen($tempPrefix)) !== 0) {
+        uploadSendJson(['success' => false, 'error' => 'Uploaded file not found.'], 400);
+    }
     $target = $meta['target'];
     $dryrun = (bool)($meta['dryrun'] ?? 0);
     $has_header = (int)($meta['has_header'] ?? 1) === 1;

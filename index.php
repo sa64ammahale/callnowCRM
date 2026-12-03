@@ -9,7 +9,7 @@ require_once __DIR__ . '/php_scripts/super_admin.php';
 ini_set('display_errors', APP_DEBUG ? '1' : '0');
 ini_set('display_startup_errors', APP_DEBUG ? '1' : '0');
 
-if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
+startAppSession();
 ensureCsrfToken();
 
 // Resolve the application logo for the login screen
@@ -36,12 +36,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     } else {
         $CompanyName = trim($_POST["CompanyName"] ?? '');
         $username    = trim($_POST["username"] ?? '');
-        $password    = trim($_POST["password"] ?? '');
+        $password    = (string)($_POST["password"] ?? '');
 
         if (!empty($username) && !empty($password) && !empty($CompanyName)) {
             $tenant = resolveTenant($CompanyName);
+            $loginFailed = 'Invalid company, username, or password.';
             if (!$tenant) {
-                $ErrorMessage = "Error: The Company Name is not valid OR your organization is inactive.";
+                $ErrorMessage = $loginFailed;
             } else {
                 $link = getTenantConnection($tenant['company_code']);
                 $rateLimitError = checkWebRateLimit($link, 'login', $username);
@@ -95,26 +96,29 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                                 }
                                             } else {
                                                 recordFailedAttemptWeb($link, 'login', $username);
-                                                $ErrorMessage = "Error: The password you entered is not valid.";
+                                                $ErrorMessage = $loginFailed;
                                             }
                                         } else {
                                             recordFailedAttemptWeb($link, 'login', $username);
-                                            $ErrorMessage = "Error: Your user account is not active.";
+                                            $ErrorMessage = $loginFailed;
                                         }
                                     }
                                 } else {
                                     recordFailedAttemptWeb($link, 'login', $username);
-                                    $ErrorMessage = "Error: The username you entered is not valid.";
+                                    $ErrorMessage = $loginFailed;
                                 }
                             } else {
+                                error_log('Login query failed: ' . mysqli_error($link));
                                 $ErrorMessage = "Oops! Something went wrong. Please try again later.";
                             }
                             mysqli_stmt_close($stmt);
                         } else {
-                            $ErrorMessage = "Database error: " . mysqli_error($link);
+                            error_log('Login prepare failed: ' . mysqli_error($link));
+                            $ErrorMessage = "Oops! Something went wrong. Please try again later.";
                         }
                     } catch (\Throwable $e) {
-                        $ErrorMessage = "Error: " . $e->getMessage();
+                        error_log('Login exception: ' . $e->getMessage());
+                        $ErrorMessage = "Oops! Something went wrong. Please try again later.";
                     }
                 }
             }

@@ -18,13 +18,8 @@ require_once __DIR__ . '/../../../php_scripts/api_auth.php';
 require_once __DIR__ . '/../../../php_scripts/engagement_engine.php';
 require_once __DIR__ . '/../../../php_scripts/lead_distribution_engine.php';
 require_once __DIR__ . '/../../../php_scripts/banks_helper.php';
-
-// Ensure call_logs schema has required columns
-try {
-    @$GLOBALS['link']->query("ALTER TABLE " . tn('TBL_CALL_LOGS') . " MODIFY COLUMN call_type VARCHAR(50) DEFAULT 'MAIN'");
-    @$GLOBALS['link']->query("ALTER TABLE " . tn('TBL_CALL_LOGS') . " ADD COLUMN timing_classification VARCHAR(30) NULL DEFAULT NULL AFTER duration_seconds");
-    @$GLOBALS['link']->query("ALTER TABLE " . tn('TBL_CALL_LOGS') . " ADD COLUMN next_followup DATETIME NULL DEFAULT NULL AFTER notes");
-} catch (Throwable $t) {}
+require_once __DIR__ . '/../../../php_scripts/hierarchy_engine.php';
+ensureApiSchema($GLOBALS['link']);
 
 $tokenData = $GLOBALS['api_token_data'];
 $userId = (int)$tokenData['user_id'];
@@ -45,15 +40,40 @@ $relativePath = '/' . trim($relativePath, '/');
 
 // Role check helpers supporting any admin / manager / supervisor variant
 function isSupervisorRole(string $role): bool {
-    $r = strtoupper(trim($role));
-    return str_contains($r, 'SUPERVISOR');
+    return function_exists('getNormalizedRole') && getNormalizedRole($role) === 'Supervisor';
 }
 
 function isManagerOrAdminRole(string $role, int $uid = 0): bool {
     if ($uid === 1) return true;
-    $r = strtoupper(trim($role));
-    if (isSupervisorRole($role)) return false; // Supervisor is strictly NOT Manager or Admin
-    return str_contains($r, 'ADMIN') || str_contains($r, 'MANAGER') || str_contains($r, 'DIRECTOR');
+    $norm = function_exists('getNormalizedRole') ? getNormalizedRole($role) : $role;
+    return in_array($norm, ['Super Admin', 'Admin', 'Manager'], true);
+}
+
+function apiIsSuper(string $role, int $uid): bool {
+    return $uid === 1 || (function_exists('getNormalizedRole') && getNormalizedRole($role) === 'Super Admin');
+}
+
+function apiScopeUserIds(mysqli $link, int $userId, string $role, ?int $teamId): array {
+    $ids = function_exists('getAuthorizedUserIds')
+        ? getAuthorizedUserIds($link, $userId, $role, $teamId)
+        : [$userId];
+    $ids = array_values(array_unique(array_map('intval', $ids)));
+    if (!in_array($userId, $ids, true)) {
+        $ids[] = $userId;
+    }
+    return $ids;
+}
+
+function apiCanSeeRecord(int $ownerA, int $ownerB, array $allowed, bool $super): bool {
+    if ($super) return true;
+    $owners = [];
+    if ($ownerA > 0) $owners[] = $ownerA;
+    if ($ownerB > 0) $owners[] = $ownerB;
+    if (!$owners) return true;
+    foreach ($owners as $id) {
+        if (in_array($id, $allowed, true)) return true;
+    }
+    return false;
 }
 
 /**
@@ -908,16 +928,10 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     }
 
     $scopeSql = '';
-    if (isManagerOrAdminRole($userRole, $userId)) {
-        $scopeSql = '';
-    } elseif (isSupervisorRole($userRole)) {
-        $subordinateIds = getSupervisorSubordinateUserIds($link, $userId, (int)$teamId);
-        $inList = implode(',', $subordinateIds);
+    if (!apiIsSuper($userRole, $userId)) {
+        $historyIds = apiScopeUserIds($link, $userId, $userRole, $teamId);
+        $inList = implode(',', $historyIds);
         $scopeSql = " AND cl.user_id IN ($inList)";
-    } else {
-        $scopeSql = ' AND cl.user_id = ?';
-        $scopeTypes .= 'i';
-        $scopeParams[] = $userId;
     }
 
     $sql = "SELECT id, record_id, lead_id, client_contact_id, source, user_id, call_status, call_duration, total_duration, timing_classification, notes, metadata, next_followup, recording_url, sim_slot, call_time, dial_time, call_end_time, created_at
@@ -955,11 +969,26 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     $officers = [];
 
     if ($isManagerOrAdmin) {
-        $tRes = $link->query("SELECT ID, TEAM_NAME FROM " . tn('TBL_TEAMS') . " ORDER BY TEAM_NAME ASC");
-        while ($t = $tRes->fetch_assoc()) {
-            $teams[] = ['id' => (int)$t['ID'], 'name' => $t['TEAM_NAME']];
+        $teamIds = function_exists('getAuthorizedTeamIds')
+            ? getAuthorizedTeamIds($link, $userId, $userRole, $teamId)
+            : [];
+        $staffIds = apiScopeUserIds($link, $userId, $userRole, $teamId);
+        if ($teamIds) {
+            $teamIn = implode(',', array_map('intval', $teamIds));
+            $tRes = $link->query("SELECT ID, TEAM_NAME FROM " . tn('TBL_TEAMS') . " WHERE ID IN ($teamIn) ORDER BY TEAM_NAME ASC");
+            if ($tRes) {
+                while ($t = $tRes->fetch_assoc()) {
+                    $teams[] = ['id' => (int)$t['ID'], 'name' => $t['TEAM_NAME']];
+                }
+            }
         }
-        $uRes = $link->query("SELECT ID, NAME, TEAM_ID, ROLE FROM " . tn('TBL_USERS') . " WHERE STATUS = 'Active' ORDER BY NAME ASC");
+        if ($staffIds) {
+            $staffIn = implode(',', array_map('intval', $staffIds));
+            $uRes = $link->query("SELECT ID, NAME, TEAM_ID, ROLE FROM " . tn('TBL_USERS') . " WHERE STATUS = 'Active' AND ID IN ($staffIn) ORDER BY NAME ASC");
+        } else {
+            $uRes = false;
+        }
+        if ($uRes) {
         while ($u = $uRes->fetch_assoc()) {
             $officers[] = [
                 'id' => (int)$u['ID'],
@@ -967,6 +996,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 'team_id' => (int)($u['TEAM_ID'] ?? 0),
                 'role' => $u['ROLE'],
             ];
+        }
         }
     } elseif ($isSupervisor) {
         if ($teamId > 0) {
@@ -1197,22 +1227,37 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $filterTeamId = !empty($_GET['team_id']) ? (int)$_GET['team_id'] : null;
 
         if (isManagerOrAdminRole($userRole, $userId)) {
+            $branchIds = apiScopeUserIds($link, $userId, $userRole, $teamId);
+            $branchIn = implode(',', $branchIds);
+            $branchTeams = function_exists('getAuthorizedTeamIds')
+                ? getAuthorizedTeamIds($link, $userId, $userRole, $teamId)
+                : [];
             if ($scope === 'mine') {
                 $whereParts[] = "(l.assigned_to = ? OR l.created_by = ?)";
                 $params[] = $userId;
                 $params[] = $userId;
                 $types .= 'ii';
             } elseif ($filterUserId) {
-                $whereParts[] = "l.assigned_to = ?";
-                $params[] = $filterUserId;
-                $types .= 'i';
+                if (apiIsSuper($userRole, $userId) || in_array($filterUserId, $branchIds, true)) {
+                    $whereParts[] = "l.assigned_to = ?";
+                    $params[] = $filterUserId;
+                    $types .= 'i';
+                } else {
+                    $whereParts[] = "1=0";
+                }
             } elseif ($filterTeamId) {
-                $whereParts[] = "(u.TEAM_ID = ? OR l.team_id = ?)";
-                $params[] = $filterTeamId;
-                $params[] = $filterTeamId;
-                $types .= 'ii';
-            } else {
+                if (apiIsSuper($userRole, $userId) || in_array($filterTeamId, $branchTeams, true)) {
+                    $whereParts[] = "(u.TEAM_ID = ? OR l.team_id = ?) AND (l.assigned_to IN ($branchIn) OR l.created_by IN ($branchIn) OR l.assigned_to IS NULL OR l.assigned_to = 0)";
+                    $params[] = $filterTeamId;
+                    $params[] = $filterTeamId;
+                    $types .= 'ii';
+                } else {
+                    $whereParts[] = "1=0";
+                }
+            } elseif (apiIsSuper($userRole, $userId)) {
                 $whereParts[] = "1=1";
+            } else {
+                $whereParts[] = "(l.assigned_to IN ($branchIn) OR l.created_by IN ($branchIn))";
             }
         } elseif (isSupervisorRole($userRole)) {
             $subordinateIds = getSupervisorSubordinateUserIds($link, $userId, (int)$teamId);
@@ -1434,17 +1479,8 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             if ($exist) {
                 $createdId = (int)$exist['ID'];
                 $leadOwner = (int)($exist['MAINDATABASE_CALL_DIALED_USER'] ?? 0);
-                if ($leadOwner > 0 && $leadOwner !== $userId) {
-                    if (isManagerOrAdminRole($userRole, $userId)) {
-                        // Manager / Admin allowed
-                    } elseif (isSupervisorRole($userRole)) {
-                        $subordinateIds = getSupervisorSubordinateUserIds($link, $userId, (int)$teamId);
-                        if (!in_array($leadOwner, $subordinateIds, true)) {
-                            apiError(403, 'Record belongs to another user outside your supervision');
-                        }
-                    } else {
-                        apiError(403, 'Record belongs to another user');
-                    }
+                if (!apiCanSeeRecord($leadOwner, 0, apiScopeUserIds($link, $userId, $userRole, $teamId), apiIsSuper($userRole, $userId))) {
+                    apiError(403, 'Record belongs to another user');
                 }
                 $isNew = false;
                 $uStmt = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET 
@@ -1489,17 +1525,8 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 $createdId = (int)$exist['ID'];
                 $isNew = false;
                 $leadOwner = (int)($exist['CALL_DIALED_TELECALLER'] ?? 0);
-                if ($leadOwner > 0 && $leadOwner !== $userId) {
-                    if (isManagerOrAdminRole($userRole, $userId)) {
-                        // Manager / Admin allowed
-                    } elseif (isSupervisorRole($userRole)) {
-                        $subordinateIds = getSupervisorSubordinateUserIds($link, $userId, (int)$teamId);
-                        if (!in_array($leadOwner, $subordinateIds, true)) {
-                            apiError(403, 'Record belongs to another user outside your supervision');
-                        }
-                    } else {
-                        apiError(403, 'Record belongs to another user');
-                    }
+                if (!apiCanSeeRecord($leadOwner, 0, apiScopeUserIds($link, $userId, $userRole, $teamId), apiIsSuper($userRole, $userId))) {
+                    apiError(403, 'Record belongs to another user');
                 }
                 $uStmt = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET 
                     CUST_NAME = CASE WHEN ? != '' THEN ? ELSE CUST_NAME END,
@@ -1667,7 +1694,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     }
 
     // Resolve lead in TBL_LEADS (can be lead_id or cust_id)
-    $stmt = $link->prepare("SELECT lead_id, cust_id, assigned_to, team_id, lead_status_new FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? OR cust_id = ? ORDER BY lead_id DESC LIMIT 1");
+    $stmt = $link->prepare("SELECT lead_id, cust_id, assigned_to, created_by, team_id, lead_status_new FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? OR cust_id = ? ORDER BY lead_id DESC LIMIT 1");
     $stmt->bind_param('ii', $leadParamId, $leadParamId);
     $stmt->execute();
     $leadRecord = $stmt->get_result()->fetch_assoc();
@@ -1677,14 +1704,12 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         apiError(404, 'Lead record not found in CRM');
     }
 
-    if (isSupervisorRole($userRole) && !isManagerOrAdminRole($userRole, $userId)) {
-        $subordinateIds = getSupervisorSubordinateUserIds($link, $userId, (int)$teamId);
+    if (!apiIsSuper($userRole, $userId)) {
         $leadAssignedTo = (int)($leadRecord['assigned_to'] ?? 0);
-        $leadTeamId = (int)($leadRecord['team_id'] ?? 0);
-        $isSubordinateLead = in_array($leadAssignedTo, $subordinateIds, true) ||
-                             ($leadAssignedTo === 0 && $leadTeamId === (int)$teamId && (int)$teamId > 0);
-        if (!$isSubordinateLead) {
-            apiError(403, 'Permission denied: Supervisors can only update stage for their own team leads or subordinates');
+        $leadCreatedBy = (int)($leadRecord['created_by'] ?? 0);
+        $allowedIds = apiScopeUserIds($link, $userId, $userRole, $teamId);
+        if (!apiCanSeeRecord($leadAssignedTo, $leadCreatedBy, $allowedIds, false)) {
+            apiError(403, 'Permission denied: this lead is outside your branch');
         }
     }
 
@@ -1708,9 +1733,14 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     if ($custId > 0) {
         $rawSource = strtoupper(trim($_GET['source'] ?? 'MAIN'));
         if ($rawSource === 'TEMP') {
-            @$link->query("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = '$newStage', LAST_DIALED_DATE_TIME = NOW() WHERE ID = $custId");
+            $custUp = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = ?, LAST_DIALED_DATE_TIME = NOW() WHERE ID = ?");
         } else {
-            @$link->query("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = '$newStage', LAST_DIALED_DATE_TIME = NOW() WHERE ID = $custId");
+            $custUp = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = ?, LAST_DIALED_DATE_TIME = NOW() WHERE ID = ?");
+        }
+        if ($custUp) {
+            $custUp->bind_param('si', $newStage, $custId);
+            $custUp->execute();
+            $custUp->close();
         }
     }
 
@@ -1751,6 +1781,8 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     $rawSource = strtoupper(trim($_GET['source'] ?? 'MAIN'));
     $isCrmLead = in_array($rawSource, ['LEAD', 'LEADS'], true);
     $custRecordId = 0;
+    $source = 'MAIN';
+    $recordTable = 'TBL_MAIN';
     if ($isCrmLead) {
         $resolve = $link->prepare('SELECT cust_id, assigned_to, created_by, team_id, created_at FROM ' . tn('TBL_LEADS') . ' WHERE lead_id = ?');
         $resolve->bind_param('i', $leadId);
@@ -1763,22 +1795,11 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $createdBy = (int)($crmLead['created_by'] ?? 0);
         $leadTeamId = (int)($crmLead['team_id'] ?? 0);
 
-        if (isManagerOrAdminRole($userRole, $userId)) {
-            // Full access
-        } elseif (isSupervisorRole($userRole)) {
-            $subIds = getSupervisorSubordinateUserIds($link, $userId, (int)$teamId);
-            $canAccess = in_array($assignedTo, $subIds, true) ||
-                         in_array($createdBy, $subIds, true) ||
-                         ($assignedTo === 0 && $leadTeamId === (int)$teamId && (int)$teamId > 0);
-            if (!$canAccess) {
-                apiError(403, 'Not authorized to access this lead');
-            }
-        } else {
-            if ($assignedTo !== $userId && $createdBy !== $userId) {
-                apiError(403, 'Not authorized to access this lead');
-            }
+        if (!apiCanSeeRecord($assignedTo, $createdBy, apiScopeUserIds($link, $userId, $userRole, $teamId), apiIsSuper($userRole, $userId))) {
+            apiError(403, 'Not authorized to access this lead');
         }
         $custRecordId = (int)($crmLead['cust_id'] ?? 0);
+        $source = 'LEADS';
     } else {
         $source = ($rawSource === 'TEMP' || $rawSource === 'TEMPORARY') ? 'TEMP' : 'MAIN';
         $ownerColumn = $source === 'TEMP' ? 'CALL_DIALED_TELECALLER' : 'MAINDATABASE_CALL_DIALED_USER';
@@ -1790,21 +1811,37 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $guard->close();
         if (!$owner) apiError(404, 'Lead not found');
         $ownerId = (int)($owner['owner_id'] ?? 0);
-        if (isManagerOrAdminRole($userRole, $userId)) {
-            // Full access
-        } elseif (isSupervisorRole($userRole)) {
-            $subIds = getSupervisorSubordinateUserIds($link, $userId, (int)$teamId);
-            if ($ownerId !== 0 && !in_array($ownerId, $subIds, true)) {
-                apiError(403, 'Not authorized to access this record');
-            }
-        } else {
-            if ($ownerId !== 0 && $ownerId !== $userId) {
-                apiError(403, 'Not authorized to access this record');
-            }
+        if (!apiCanSeeRecord($ownerId, 0, apiScopeUserIds($link, $userId, $userRole, $teamId), apiIsSuper($userRole, $userId))) {
+            apiError(403, 'Not authorized to access this record');
         }
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        if ($isCrmLead) {
+            $stmt = $link->prepare("SELECT lead_id, cust_id, NAME, MOBILE, COMPANY_NAME, OTHER_INFO, loan_amount, lead_status_new, lead_stage, created_at FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+            $stmt->bind_param('i', $leadId);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$row) apiError(404, 'Lead not found');
+            apiSuccess([
+                'lead' => [
+                    'id' => (int)$row['lead_id'],
+                    'lead_id' => (int)$row['lead_id'],
+                    'record_id' => (int)($row['cust_id'] ?? 0),
+                    'source' => 'LEADS',
+                    'name' => $row['NAME'] ?? '',
+                    'mobile' => $row['MOBILE'] ?? '',
+                    'company' => $row['COMPANY_NAME'] ?? '',
+                    'package' => $row['loan_amount'] ?? '',
+                    'other_info' => $row['OTHER_INFO'] ?? '',
+                    'last_status' => $row['lead_status_new'] ?? 'LEAD',
+                    'lead_stage' => $row['lead_stage'] ?? '',
+                    'last_call_time' => null,
+                    'upload_time' => $row['created_at'] ?? null,
+                ]
+            ]);
+        }
         if ($source === 'TEMP') {
             $stmt = $link->prepare("SELECT ID, CUST_NAME as name, CUST_MOBILE as mobile, CUST_COMPANY as company, CUST_PACKAGE as package, CUST_OTHER_INFO as other_info, CALL_DIALED_STATUS as last_status, LAST_DIALED_DATE_TIME as last_call_time, TEMP_UPLOAD_DATETIME as upload_time, CALL_DIALED_TELECALLER FROM " . tn('TBL_TEMP') . " WHERE ID = ?");
         } else {
@@ -1848,6 +1885,76 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $pipelineStages = ['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
         if (!$canMoveLeadStage && in_array(strtoupper($status), $pipelineStages, true)) {
             $status = '';
+        }
+
+        if ($isCrmLead) {
+            if ($custRecordId > 0) {
+                $mainExists = $link->prepare("SELECT ID FROM " . tn('TBL_MAIN') . " WHERE ID = ? LIMIT 1");
+                $mainExists->bind_param('i', $custRecordId);
+                $mainExists->execute();
+                $mainRow = $mainExists->get_result()->fetch_assoc();
+                $mainExists->close();
+                if ($mainRow) {
+                    $custStmt = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET
+                        MAINDATABASE_NAME = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_NAME END,
+                        MAINDATABASE_MOBILE = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_MOBILE END,
+                        MAINDATABASE_COMPANY = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_COMPANY END,
+                        MAINDATABASE_PACKAGE = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_PACKAGE END,
+                        MAINDATABASE_OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_OTHER_INFO END
+                        WHERE ID = ?");
+                } else {
+                    $custStmt = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET
+                        CUST_NAME = CASE WHEN ? != '' THEN ? ELSE CUST_NAME END,
+                        CUST_MOBILE = CASE WHEN ? != '' THEN ? ELSE CUST_MOBILE END,
+                        CUST_COMPANY = CASE WHEN ? != '' THEN ? ELSE CUST_COMPANY END,
+                        CUST_PACKAGE = CASE WHEN ? != '' THEN ? ELSE CUST_PACKAGE END,
+                        CUST_OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE CUST_OTHER_INFO END
+                        WHERE ID = ?");
+                }
+                if ($custStmt) {
+                    $custStmt->bind_param('ssssssssssi', $name, $name, $mobile, $mobile, $company, $company, $package, $package, $otherInfo, $otherInfo, $custRecordId);
+                    $custStmt->execute();
+                    $custStmt->close();
+                }
+            }
+            $lUpd = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET
+                NAME = CASE WHEN ? != '' THEN ? ELSE NAME END,
+                MOBILE = CASE WHEN ? != '' THEN ? ELSE MOBILE END,
+                COMPANY_NAME = CASE WHEN ? != '' THEN ? ELSE COMPANY_NAME END,
+                loan_amount = CASE WHEN ? != '' THEN ? ELSE loan_amount END,
+                loan_type = CASE WHEN ? != '' THEN ? ELSE loan_type END,
+                net_salary = CASE WHEN ? != '' THEN ? ELSE net_salary END,
+                bank_name = CASE WHEN ? != '' THEN ? ELSE bank_name END,
+                login_bank_name = CASE WHEN ? != '' THEN ? ELSE login_bank_name END,
+                lead_stage = CASE WHEN ? != '' THEN ? ELSE lead_stage END,
+                remarks = CASE WHEN ? != '' THEN ? ELSE remarks END,
+                OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE OTHER_INFO END,
+                lead_status_new = CASE WHEN ? != '' THEN ? ELSE lead_status_new END,
+                updated_by = ?,
+                updated_at = NOW()
+                WHERE lead_id = ?");
+            if ($lUpd) {
+                $types23 = str_repeat('s', 24) . 'ii';
+                $lUpd->bind_param($types23,
+                    $name, $name,
+                    $mobile, $mobile,
+                    $company, $company,
+                    $package, $package,
+                    $loanType, $loanType,
+                    $netSalary, $netSalary,
+                    $bankName, $bankName,
+                    $bankName, $bankName,
+                    $leadStage, $leadStage,
+                    $otherInfo, $otherInfo,
+                    $otherInfo, $otherInfo,
+                    $status, $status,
+                    $userId,
+                    $leadId
+                );
+                $lUpd->execute();
+                $lUpd->close();
+            }
+            apiSuccess(['message' => 'Lead updated successfully']);
         }
 
         if ($source === 'TEMP') {
@@ -2082,12 +2189,36 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $note = trim($input['note'] ?? ($input['remarks'] ?? ''));
 
         if (!$followupAt) apiError(400, 'followup_at date/time is required');
+        $followAllowed = apiScopeUserIds($link, $userId, $userRole, $teamId);
+        $followSuper = apiIsSuper($userRole, $userId);
+        if ($leadId) {
+            $leadGuard = $link->prepare("SELECT assigned_to, created_by FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+            $leadGuard->bind_param('i', $leadId);
+            $leadGuard->execute();
+            $leadGuardRow = $leadGuard->get_result()->fetch_assoc();
+            $leadGuard->close();
+            if (!$leadGuardRow || !apiCanSeeRecord((int)$leadGuardRow['assigned_to'], (int)$leadGuardRow['created_by'], $followAllowed, $followSuper)) {
+                apiError(403, 'Not authorized to add a follow-up on this lead');
+            }
+        }
+        if ($contactId) {
+            $ownerSql = $contactSource === 'TEMP'
+                ? "SELECT CALL_DIALED_TELECALLER AS owner_id FROM " . tn('TBL_TEMP') . " WHERE ID = ? LIMIT 1"
+                : "SELECT MAINDATABASE_CALL_DIALED_USER AS owner_id FROM " . tn('TBL_MAIN') . " WHERE ID = ? LIMIT 1";
+            $contactGuard = $link->prepare($ownerSql);
+            $contactGuard->bind_param('i', $contactId);
+            $contactGuard->execute();
+            $contactGuardRow = $contactGuard->get_result()->fetch_assoc();
+            $contactGuard->close();
+            if (!$contactGuardRow || !apiCanSeeRecord((int)$contactGuardRow['owner_id'], 0, $followAllowed, $followSuper)) {
+                apiError(403, 'Not authorized to add a follow-up on this contact');
+            }
+        }
         if (!$leadId && !$contactId) {
             $mobile = trim($input['customer_mobile'] ?? ($input['phone_number'] ?? ($input['mobile'] ?? ($input['phone'] ?? ''))));
             $mobile = preg_replace('/[^0-9]/', '', $mobile);
             if (strlen($mobile) > 10 && substr($mobile, 0, 2) === '91') $mobile = substr($mobile, 2);
             if (!empty($mobile) && strlen($mobile) >= 10) {
-                $custName = trim($input['customer_name'] ?? ($input['name'] ?? 'Follow-up Contact'));
                 $mStmt = $link->prepare("SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE = ? LIMIT 1");
                 $mStmt->bind_param('s', $mobile);
                 $mStmt->execute();
@@ -2106,20 +2237,17 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                         $contactId = (int)$tRow['ID'];
                         $contactSource = 'TEMP';
                     } else {
-                        $ins = $link->prepare("INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_CALL_DIALED_USER, MAINDATABASE_UPLOAD_DATETIME) VALUES (?, ?, ?, NOW())");
-                        $ins->bind_param('ssi', $custName, $mobile, $userId);
-                        $ins->execute();
-                        $contactId = (int)$ins->insert_id;
-                        $contactSource = 'MAIN';
-                        $ins->close();
+                        apiError(404, 'No contact or lead exists for this number. Create the lead first.');
                     }
                 }
             }
         }
         if (!$leadId && !$contactId) apiError(400, 'Either lead_id, client_contact_id, or valid phone_number is required');
+        $leadIdBind = $leadId ?: 0;
+        $contactIdBind = $contactId ?: 0;
 
         $stmt = $link->prepare("INSERT INTO " . tn('TBL_LEAD_FOLLOWUPS') . " (lead_id, client_contact_id, contact_source, user_id, followup_at, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'OPEN', NOW())");
-        $stmt->bind_param('iissis', $leadId, $contactId, $contactSource, $userId, $followupAt, $note);
+        $stmt->bind_param('iissis', $leadIdBind, $contactIdBind, $contactSource, $userId, $followupAt, $note);
         $stmt->execute();
         $newId = (int)$stmt->insert_id;
         $stmt->close();
@@ -2134,11 +2262,27 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     $action = $fMatches[2];
     $input = apiReadJson();
 
+    $own = $link->prepare("SELECT f.user_id, l.assigned_to, l.created_by FROM " . tn('TBL_LEAD_FOLLOWUPS') . " f LEFT JOIN " . tn('TBL_LEADS') . " l ON f.lead_id = l.lead_id WHERE f.id = ? LIMIT 1");
+    $own->bind_param('i', $fId);
+    $own->execute();
+    $ownRow = $own->get_result()->fetch_assoc();
+    $own->close();
+    if (!$ownRow) apiError(404, 'Follow-up not found');
+    $followAllowed = apiScopeUserIds($link, $userId, $userRole, $teamId);
+    $followSuper = apiIsSuper($userRole, $userId);
+    $canMutate = $followSuper
+        || in_array((int)$ownRow['user_id'], $followAllowed, true)
+        || in_array((int)($ownRow['assigned_to'] ?? 0), $followAllowed, true)
+        || in_array((int)($ownRow['created_by'] ?? 0), $followAllowed, true);
+    if (!$canMutate) apiError(403, 'Not authorized to change this follow-up');
+
     if ($action === 'complete') {
         $stmt = $link->prepare("UPDATE " . tn('TBL_LEAD_FOLLOWUPS') . " SET status = 'DONE', completed_at = NOW(), completed_by = ? WHERE id = ?");
         $stmt->bind_param('ii', $userId, $fId);
         $stmt->execute();
+        $changed = $stmt->affected_rows;
         $stmt->close();
+        if ($changed < 1) apiError(404, 'Follow-up not found');
         apiSuccess(['message' => 'Follow-up marked as completed', 'followup_id' => $fId]);
     } elseif ($action === 'reschedule') {
         $newTime = !empty($input['followup_at']) ? date('Y-m-d H:i:s', strtotime($input['followup_at'])) : null;
@@ -2157,7 +2301,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
 }
 } catch (Throwable $e) {
     error_log('Telecaller API error: ' . $e->getMessage() . "\n" . $e->getTraceAsString());
-    $debugMsg = (defined('APP_DEBUG') && APP_DEBUG) || getenv('APP_DEBUG') == '1' || isset($_GET['debug'])
+    $debugMsg = (defined('APP_DEBUG') && APP_DEBUG)
         ? ('API error: ' . $e->getMessage() . ' in ' . basename($e->getFile()) . ':' . $e->getLine())
         : 'Unable to process request';
     apiError(500, $debugMsg);

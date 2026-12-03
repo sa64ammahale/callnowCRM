@@ -27,10 +27,12 @@ DirectoryIndex index.php
     RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$ [NC]
     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-    # Block access to hidden/env files
+    # Block access to hidden/env files and non-public project files
     RewriteRule ^\.env$ - [F,L]
     RewriteRule ^(.*/)?\.git - [F,L]
-    RewriteRule ^(tests|project-context|\.kilo|\.agents)(/|$) - [F,L,NC]
+    RewriteRule ^(tests|project-context|\.kilo|\.agents|php_scripts|scratch|database|docs|handover)(/|$) - [F,L,NC]
+    RewriteRule ^(README|AGENTS|DEPLOYMENT)\.md$ - [F,L,NC]
+    RewriteRule ^modules/database/uploads/ - [F,L,NC]
 </IfModule>
 
 # ── Protect internal / sensitive paths ──

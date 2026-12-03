@@ -598,11 +598,18 @@ Strictly aligned the entire project with `zoho-crm-ui-ux-skill.md` (enterprise h
 - Lead deletion now removes dependent notes/follow-ups/assignment history in a transaction and detaches surviving bank applications. The login-status schema accepts REWORK_PENDING, matching the edit form.
 
 ## Remaining Known Issues (not yet fixed)
-- **Call-detail API parity and retrieval (2026-11-05)**: Both `POST /api/v1/telecaller/submit_call` and `POST /api/v1/telecaller/calls/{id}/complete` now persist the full call-detail payload (`total_duration`, `metadata`, `recording_url`, `sim_slot`, and call/dial/end timestamps). Both call retrieval endpoints return those details; per-record history is scoped to the caller, Supervisor team, or Admin/Manager. The web Call History page displays the extra details and expandable metadata. `tests/test_api_module.php` includes full-detail submission/retrieval regression assertions (46 passing assertions as of 2026-11-05).
-- `lead_common.php` `ensureLeadModuleSchema()` self-heals ALL lead-module columns on page load (incl. Phase 0 columns: team_id, rework_flag, rework_stage, login_status, login_submitted_by/at, forwarded_flag, sent_backward_flag, parent_lead_id). The standalone `database/migrate_lead_management.sql` is still the canonical migration but no longer required to be run manually.
-- Default admin `Admin@123` hardcoded in SQL seed (with warning in comments)
-- Mixed procedural/OO `mysqli` style
-- Password recovery now uses hashed, expiring, single-use tokens in `password_reset_tokens` and `reset-password.php`; password reset revokes API tokens. SMTP delivery must be configured and verified on the deployment host.
+- Default admin password remains the seeded value on purpose until it is rotated after deployment. Do not commit a replacement hash unless that rotation has happened.
+- Mixed procedural/OO `mysqli` style.
+- SMTP delivery must be configured and verified on the deployment host.
+
+## Audit fixes (2026-12-03)
+- Web root denies `php_scripts`, `scratch`, `database`, `docs`, `handover`, and the markdown guides. Uploads reject PHP and SVG.
+- Mobile follow-ups, lead reads, stage moves, team lists, and call history use `getAuthorizedUserIds()`. CRM lead GET reads `leads_table` by `lead_id`.
+- API tokens are stored as `sha256:` digests. A new mobile login revokes that user's previous Mobile App tokens. Existing plaintext tokens are hashed once.
+- Sessions re-check `STATUS = Active`, use HttpOnly/SameSite/Secure cookies, and idle out using `app_settings.session_timeout` (seeded at 30 minutes).
+- Login and DataTables errors no longer return SQL text or file paths. `?debug=1` no longer unlocks API traces.
+- Schema self-heal and the DND backfill run once per database, then stop via `app_settings` markers.
+- CSV imports land in the system temp directory under a random name. Logos no longer accept SVG. Role names match exactly. Dark theme can be saved.
 
 ## Full project and Android audit (2026-11-05)
 

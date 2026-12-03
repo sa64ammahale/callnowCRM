@@ -2,6 +2,35 @@
 
 mysqli_report(MYSQLI_REPORT_OFF);
 
+if (!function_exists('startAppSession')) {
+    function startAppSession(): void {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            return;
+        }
+        $https = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+            || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+            || (isset($_SERVER['HTTP_X_FORWARDED_SSL']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_SSL']) === 'on')
+            || (isset($_SERVER['REQUEST_SCHEME']) && strtolower((string)$_SERVER['REQUEST_SCHEME']) === 'https')
+            || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
+        ini_set('session.use_strict_mode', '1');
+        ini_set('session.use_only_cookies', '1');
+        ini_set('session.cookie_httponly', '1');
+        ini_set('session.cookie_samesite', 'Lax');
+        ini_set('session.gc_maxlifetime', '14400');
+        if ($https) {
+            ini_set('session.cookie_secure', '1');
+        }
+        session_set_cookie_params([
+            'lifetime' => 14400,
+            'path' => '/',
+            'secure' => $https,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+        session_start();
+    }
+}
+
 if (!function_exists('sanitizeCompanyCode')) {
     function sanitizeCompanyCode(?string $code): ?string {
         if ($code === null) return null;
@@ -98,7 +127,7 @@ if (!function_exists('getTenantConnection')) {
         static $tenantLinks = [];
 
         if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
-            @session_start();
+            startAppSession();
         }
 
         $resolvedCode = null;

@@ -1,7 +1,15 @@
-# Block PHP execution in uploads
-<IfModule mod_php.c>
-    php_flag engine off
+# Block script execution in uploads. This applies to the PHP file handler
+# Apache actually uses, including PHP-FPM, not only mod_php.
+<IfModule mod_authz_core.c>
+    <FilesMatch "(?i)\.(php|phtml|php3|php4|php5|phar|cgi|pl|py|svg)$">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+    <FilesMatch "(?i)\.(php|phtml|php3|php4|php5|phar|cgi|pl|py|svg)$">
+        Order deny,allow
+        Deny from all
+    </FilesMatch>
 </IfModule>
 
-# Deny directory listing
 Options -Indexes

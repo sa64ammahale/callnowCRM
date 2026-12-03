@@ -13,6 +13,10 @@ require_once __DIR__ . '/config.php';
 function ensureHierarchySchema(mysqli $link): void {
     static $done = false;
     if ($done) return;
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'hierarchy_schema_ready_20261203')) {
+        $done = true;
+        return;
+    }
 
     try {
         $uCols = [];
@@ -57,6 +61,9 @@ function ensureHierarchySchema(mysqli $link): void {
         @$link->query("UPDATE " . tn('TBL_PERMISSIONS') . " SET permission_key = 'manage_teams' WHERE permission_key = 'manage_TBL_TEAMS'");
         @$link->query("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Manager', 'manage_users', 1) ON DUPLICATE KEY UPDATE permission_value = 1");
         @$link->query("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Supervisor', 'manage_users', 1) ON DUPLICATE KEY UPDATE permission_value = 1");
+        if (function_exists('crmMarkSchema')) {
+            crmMarkSchema($link, 'hierarchy_schema_ready_20261203');
+        }
     } catch (\Throwable $e) {}
 
     $done = true;
@@ -69,12 +76,16 @@ ensureHierarchySchema($GLOBALS['link']);
  */
 function getNormalizedRole(string $role): string {
     $r = strtoupper(trim($role));
-    if (str_contains($r, 'SUPER ADMIN') || str_contains($r, 'SUPER_ADMIN') || str_contains($r, 'SUPERADMIN') || $r === 'SUPER ADMIN') return 'Super Admin';
-    if (str_contains($r, 'SUPERVISOR')) return 'Supervisor';
-    if (str_contains($r, 'ADMIN')) return 'Admin';
-    if (str_contains($r, 'MANAGER')) return 'Manager';
-    if (str_contains($r, 'OFFICER') || str_contains($r, 'CALLER') || str_contains($r, 'AGENT') || str_contains($r, 'TELECALLER')) return 'Officer';
-    return 'Officer';
+    $r = str_replace(['-', '_'], ' ', $r);
+    $r = trim((string)preg_replace('/\s+/', ' ', $r));
+    return match ($r) {
+        'SUPER ADMIN', 'SUPERADMIN' => 'Super Admin',
+        'ADMIN' => 'Admin',
+        'MANAGER' => 'Manager',
+        'SUPERVISOR' => 'Supervisor',
+        'OFFICER', 'SALES OFFICER', 'CALLER', 'AGENT', 'TELECALLER' => 'Officer',
+        default => 'Officer',
+    };
 }
 
 /**

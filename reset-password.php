@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/php_scripts/config.php';
 require_once __DIR__ . '/php_scripts/password_reset.php';
-if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+startAppSession();
 ensureCsrfToken();
 $token = (string)($_POST['token'] ?? $_GET['token'] ?? '');
 $companyCode = trim((string)($_POST['company'] ?? $_GET['company'] ?? ''));
