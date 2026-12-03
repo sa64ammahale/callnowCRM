@@ -3846,20 +3846,82 @@ table.dataTable-dark .table-responsive {
 /* ==========================================================================
    Global Dark Theme for All DataTables Across the Project
    ========================================================================== */
-.card:has(table.dataTable) {
+.card:has(table.dataTable),
+.card:has(.dataTables_wrapper),
+.card:has(.dt-container),
+.crm-card:has(table.dataTable),
+.crm-card:has(.dataTables_wrapper),
+.crm-card:has(.dt-container) {
     background-color: #11131c !important;
     border-color: #262b3d !important;
-    color: #cbd5e1;
+    color: #e2e8f0 !important;
 }
 .card:has(table.dataTable) > .card-header,
-.card:has(table.dataTable) > .crm-card-header {
+.card:has(table.dataTable) > .crm-card-header,
+.card:has(.dataTables_wrapper) > .card-header,
+.card:has(.dataTables_wrapper) > .crm-card-header,
+.card:has(.dt-container) > .card-header,
+.card:has(.dt-container) > .crm-card-header,
+.crm-card:has(table.dataTable) > .card-header,
+.crm-card:has(table.dataTable) > .crm-card-header,
+.crm-card:has(.dataTables_wrapper) > .card-header,
+.crm-card:has(.dataTables_wrapper) > .crm-card-header,
+.crm-card:has(.dt-container) > .card-header,
+.crm-card:has(.dt-container) > .crm-card-header {
     background-color: #0f111a !important;
     border-bottom-color: #262b3d !important;
     color: #f8fafc !important;
 }
+.card:has(table.dataTable) > .card-header .card-title,
+.card:has(table.dataTable) > .crm-card-header .crm-card-title,
+.crm-card:has(table.dataTable) > .card-header .card-title,
+.crm-card:has(table.dataTable) > .crm-card-header .crm-card-title,
+.crm-card:has(.dataTables_wrapper) > .card-header .card-title,
+.crm-card:has(.dataTables_wrapper) > .crm-card-header .crm-card-title,
+.crm-card:has(.dt-container) > .card-header .card-title,
+.crm-card:has(.dt-container) > .crm-card-header .crm-card-title {
+    color: #f8fafc !important;
+}
+.card:has(table.dataTable) > .card-body,
+.card:has(table.dataTable) > .crm-card-body,
+.card:has(.dataTables_wrapper) > .card-body,
+.card:has(.dataTables_wrapper) > .crm-card-body,
+.card:has(.dt-container) > .card-body,
+.card:has(.dt-container) > .crm-card-body,
+.crm-card:has(table.dataTable) > .card-body,
+.crm-card:has(table.dataTable) > .crm-card-body,
+.crm-card:has(.dataTables_wrapper) > .card-body,
+.crm-card:has(.dataTables_wrapper) > .crm-card-body,
+.crm-card:has(.dt-container) > .card-body,
+.crm-card:has(.dt-container) > .crm-card-body,
+.crm-card:has(table.dataTable) > .collapse > .card-body,
+.crm-card:has(table.dataTable) > .collapse > .crm-card-body {
+    background-color: #11131c !important;
+    color: #e2e8f0 !important;
+}
+.card:has(table.dataTable) .card-footer,
+.card:has(table.dataTable) .crm-card-footer,
+.crm-card:has(table.dataTable) .card-footer,
+.crm-card:has(table.dataTable) .crm-card-footer,
+.crm-card:has(.dataTables_wrapper) .card-footer,
+.crm-card:has(.dataTables_wrapper) .crm-card-footer,
+.crm-card:has(.dt-container) .card-footer,
+.crm-card:has(.dt-container) .crm-card-footer,
+.crm-card:has(table.dataTable) .border-top.bg-light,
+.card:has(table.dataTable) .border-top.bg-light {
+    background-color: #0f111a !important;
+    border-top-color: #262b3d !important;
+    color: #cbd5e1 !important;
+}
 .dt-container,
 .dataTables_wrapper {
     color: #cbd5e1;
+}
+.dt-container .border-bottom,
+.dt-container .border-top,
+.dataTables_wrapper .border-bottom,
+.dataTables_wrapper .border-top {
+    border-color: #262b3d !important;
 }
 .dt-container .dt-length,
 .dt-container .dt-length label,
@@ -3882,13 +3944,95 @@ table.dataTable-dark .table-responsive {
     white-space: nowrap;
     margin-bottom: 0;
 }
-.dt-container .dt-length select,
-.dt-container .dt-search input,
-.dataTables_wrapper .dataTables_length select,
-.dataTables_wrapper .dataTables_filter input {
+.dt-container input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+.dt-container select,
+.dt-container textarea,
+.dt-container .form-control,
+.dt-container .form-select,
+.dataTables_wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+.dataTables_wrapper select,
+.dataTables_wrapper textarea,
+.dataTables_wrapper .form-control,
+.dataTables_wrapper .form-select,
+.card:has(table.dataTable) input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+.card:has(table.dataTable) select,
+.card:has(table.dataTable) textarea,
+.card:has(table.dataTable) .form-control,
+.card:has(table.dataTable) .form-select,
+.crm-card:has(table.dataTable) input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+.crm-card:has(table.dataTable) select,
+.crm-card:has(table.dataTable) textarea,
+.crm-card:has(table.dataTable) .form-control,
+.crm-card:has(table.dataTable) .form-select,
+table.dataTable input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+table.dataTable select,
+table.dataTable textarea,
+table.dataTable .form-control,
+table.dataTable .form-select {
     background-color: #171923 !important;
     color: #f8fafc !important;
-    border-color: #2d3348 !important;
+    border-color: #334155 !important;
+    color-scheme: dark;
+}
+.dt-container input:not([type="checkbox"]):not([type="radio"]):focus,
+.dt-container select:focus,
+.dt-container textarea:focus,
+.dt-container .form-control:focus,
+.dt-container .form-select:focus,
+.dataTables_wrapper input:not([type="checkbox"]):not([type="radio"]):focus,
+.dataTables_wrapper select:focus,
+.dataTables_wrapper textarea:focus,
+.dataTables_wrapper .form-control:focus,
+.dataTables_wrapper .form-select:focus,
+.card:has(table.dataTable) input:not([type="checkbox"]):not([type="radio"]):focus,
+.card:has(table.dataTable) select:focus,
+.card:has(table.dataTable) textarea:focus,
+.card:has(table.dataTable) .form-control:focus,
+.card:has(table.dataTable) .form-select:focus,
+.crm-card:has(table.dataTable) input:not([type="checkbox"]):not([type="radio"]):focus,
+.crm-card:has(table.dataTable) select:focus,
+.crm-card:has(table.dataTable) textarea:focus,
+.crm-card:has(table.dataTable) .form-control:focus,
+.crm-card:has(table.dataTable) .form-select:focus,
+table.dataTable input:not([type="checkbox"]):not([type="radio"]):focus,
+table.dataTable select:focus,
+table.dataTable textarea:focus,
+table.dataTable .form-control:focus,
+table.dataTable .form-select:focus {
+    background-color: #1e2334 !important;
+    color: #ffffff !important;
+    border-color: #8b5cf6 !important;
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.25) !important;
+    outline: none;
+}
+.dt-container input::placeholder,
+.dt-container textarea::placeholder,
+.dataTables_wrapper input::placeholder,
+.dataTables_wrapper textarea::placeholder,
+.card:has(table.dataTable) input::placeholder,
+.card:has(table.dataTable) textarea::placeholder,
+.crm-card:has(table.dataTable) input::placeholder,
+.crm-card:has(table.dataTable) textarea::placeholder,
+table.dataTable input::placeholder,
+table.dataTable textarea::placeholder {
+    color: #94a3b8 !important;
+    opacity: 1 !important;
+}
+.dt-container select option,
+.dataTables_wrapper select option,
+.card:has(table.dataTable) select option,
+.crm-card:has(table.dataTable) select option,
+table.dataTable select option {
+    background-color: #171923;
+    color: #f8fafc;
+}
+.card:has(table.dataTable) .input-group-text,
+.crm-card:has(table.dataTable) .input-group-text,
+.dt-container .input-group-text,
+.dataTables_wrapper .input-group-text {
+    background-color: #1e2334 !important;
+    color: #94a3b8 !important;
+    border-color: #334155 !important;
 }
 .dt-container .dt-buttons .btn,
 .dataTables_wrapper .dt-buttons .btn {
@@ -3900,6 +4044,7 @@ table.dataTable-dark .table-responsive {
 .dataTables_wrapper .dt-buttons .btn:hover {
     background-color: #212534;
     border-color: #475569;
+    color: #ffffff;
 }
 .dt-container .dt-paging .page-link,
 .dataTables_wrapper .dataTables_paginate .page-link {
@@ -3981,6 +4126,158 @@ table.dataTable tbody tr:nth-of-type(even) > td {
 }
 table.dataTable tbody tr:hover > td {
     background-color: #2b3148 !important;
+}
+
+/* Text & Icon Readability inside Dark DataTables & Card Wrappers */
+.card:has(table.dataTable) .text-dark,
+.card:has(table.dataTable) .text-black,
+.card:has(table.dataTable) .text-body,
+.crm-card:has(table.dataTable) .text-dark,
+.crm-card:has(table.dataTable) .text-black,
+.crm-card:has(table.dataTable) .text-body,
+.crm-card:has(.dataTables_wrapper) .text-dark,
+.crm-card:has(.dataTables_wrapper) .text-black,
+.crm-card:has(.dataTables_wrapper) .text-body,
+.crm-card:has(.dt-container) .text-dark,
+.crm-card:has(.dt-container) .text-black,
+.crm-card:has(.dt-container) .text-body,
+table.dataTable .text-dark,
+table.dataTable .text-black,
+table.dataTable .text-body {
+    color: #f1f5f9 !important;
+}
+.card:has(table.dataTable) .text-muted,
+.card:has(table.dataTable) .text-secondary,
+.crm-card:has(table.dataTable) .text-muted,
+.crm-card:has(table.dataTable) .text-secondary,
+.crm-card:has(.dataTables_wrapper) .text-muted,
+.crm-card:has(.dataTables_wrapper) .text-secondary,
+.crm-card:has(.dt-container) .text-muted,
+.crm-card:has(.dt-container) .text-secondary,
+table.dataTable .text-muted,
+table.dataTable .text-secondary {
+    color: #94a3b8 !important;
+}
+table.dataTable .bg-light,
+table.dataTable code.bg-light,
+table.dataTable .badge.bg-light {
+    background-color: #1e2334 !important;
+    color: #e2e8f0 !important;
+    border-color: #334155 !important;
+}
+table.dataTable input[type="checkbox"],
+.card:has(table.dataTable) input[type="checkbox"],
+.crm-card:has(table.dataTable) input[type="checkbox"] {
+    background-color: #171923 !important;
+    border: 1.5px solid #64748b !important;
+    accent-color: #7c3aed;
+    cursor: pointer;
+}
+table.dataTable input[type="checkbox"]:checked,
+.card:has(table.dataTable) input[type="checkbox"]:checked,
+.crm-card:has(table.dataTable) input[type="checkbox"]:checked {
+    background-color: #7c3aed !important;
+    border-color: #8b5cf6 !important;
+}
+table.dataTable input[type="checkbox"]:focus,
+.card:has(table.dataTable) input[type="checkbox"]:focus,
+.crm-card:has(table.dataTable) input[type="checkbox"]:focus {
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.3) !important;
+}
+
+/* High-Contrast Action Buttons inside Dark DataTables */
+table.dataTable .btn-outline-primary {
+    color: #a78bfa !important;
+    border-color: rgba(139, 92, 246, 0.55) !important;
+    background-color: rgba(139, 92, 246, 0.12) !important;
+}
+table.dataTable .btn-outline-primary:hover,
+table.dataTable .btn-outline-primary:focus {
+    background-color: #7c3aed !important;
+    border-color: #8b5cf6 !important;
+    color: #ffffff !important;
+}
+table.dataTable .btn-outline-secondary {
+    color: #cbd5e1 !important;
+    border-color: #475569 !important;
+    background-color: rgba(148, 163, 184, 0.12) !important;
+}
+table.dataTable .btn-outline-secondary:hover,
+table.dataTable .btn-outline-secondary:focus {
+    background-color: #334155 !important;
+    border-color: #64748b !important;
+    color: #ffffff !important;
+}
+table.dataTable .btn-outline-info {
+    color: #38bdf8 !important;
+    border-color: rgba(56, 189, 248, 0.5) !important;
+    background-color: rgba(56, 189, 248, 0.12) !important;
+}
+table.dataTable .btn-outline-info:hover,
+table.dataTable .btn-outline-info:focus {
+    background-color: #0284c7 !important;
+    border-color: #38bdf8 !important;
+    color: #ffffff !important;
+}
+table.dataTable .btn-outline-success {
+    color: #34d399 !important;
+    border-color: rgba(52, 211, 153, 0.5) !important;
+    background-color: rgba(52, 211, 153, 0.12) !important;
+}
+table.dataTable .btn-outline-success:hover,
+table.dataTable .btn-outline-success:focus {
+    background-color: #059669 !important;
+    border-color: #34d399 !important;
+    color: #ffffff !important;
+}
+table.dataTable .btn-outline-warning {
+    color: #fbbf24 !important;
+    border-color: rgba(251, 191, 36, 0.5) !important;
+    background-color: rgba(251, 191, 36, 0.12) !important;
+}
+table.dataTable .btn-outline-warning:hover,
+table.dataTable .btn-outline-warning:focus {
+    background-color: #d97706 !important;
+    border-color: #fbbf24 !important;
+    color: #ffffff !important;
+}
+table.dataTable .btn-outline-danger {
+    color: #f87171 !important;
+    border-color: rgba(248, 113, 113, 0.5) !important;
+    background-color: rgba(248, 113, 113, 0.12) !important;
+}
+table.dataTable .btn-outline-danger:hover,
+table.dataTable .btn-outline-danger:focus {
+    background-color: #dc2626 !important;
+    border-color: #f87171 !important;
+    color: #ffffff !important;
+}
+table.dataTable .btn-outline-dark,
+table.dataTable .btn-light,
+table.dataTable .btn-white,
+table.dataTable .btn-icon {
+    color: #e2e8f0 !important;
+    border-color: #475569 !important;
+    background-color: #1e2334 !important;
+}
+table.dataTable .btn-outline-dark:hover,
+table.dataTable .btn-outline-dark:focus,
+table.dataTable .btn-light:hover,
+table.dataTable .btn-light:focus,
+table.dataTable .btn-white:hover,
+table.dataTable .btn-white:focus,
+table.dataTable .btn-icon:hover,
+table.dataTable .btn-icon:focus {
+    background-color: #334155 !important;
+    border-color: #64748b !important;
+    color: #ffffff !important;
+}
+table.dataTable .btn-link {
+    color: #a5b4fc !important;
+}
+table.dataTable .btn-link:hover,
+table.dataTable .btn-link:focus {
+    color: #c4b5fd !important;
 }
 
 
