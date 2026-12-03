@@ -391,9 +391,29 @@ include __DIR__ . '/../../php_scripts/header.php';
     background-color: #2e3452 !important;
 }
 #leadSheetTable .ls-inline-input {
-    background-color: #0f111a;
+    background-color: #0f111a !important;
+    color: #f8fafc !important;
+    border: 1px solid #4c5678 !important;
+    border-radius: 6px !important;
+    font-size: 0.75rem !important;
+    padding: 0.22rem 0.45rem !important;
+    min-width: 90px;
+    color-scheme: dark;
+}
+#leadSheetTable .ls-inline-input:focus {
+    background-color: #161927 !important;
+    color: #ffffff !important;
+    border-color: #8b5cf6 !important;
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.28) !important;
+    outline: none !important;
+}
+#leadSheetTable .ls-inline-input::selection {
+    background-color: #6d45f9 !important;
+    color: #ffffff !important;
+}
+#leadSheetTable select.ls-inline-input option {
+    background-color: #171923;
     color: #f8fafc;
-    border-color: #4c5678;
 }
 .dt-container .dt-length,
 .dataTables_wrapper .dataTables_length label {
