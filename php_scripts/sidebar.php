@@ -14,7 +14,7 @@ function navActive($patterns) {
 }
 
 $isWorkspaceActive = navActive(['dashboard.php', 'profile.php']);
-$isLeadsActive     = navActive(['lead_pipeline.php', 'lead_list.php', 'lead_view.php', 'leads_dashboard.php', 'lead_insert.php']);
+$isLeadsActive     = navActive(['lead_pipeline.php', 'lead_list.php', 'lead_sheet.php', 'lead_view.php', 'leads_dashboard.php', 'lead_insert.php']);
 $isDataActive      = navActive(['data_management_main.php', 'data_management_temporary.php', 'upload_data.php', 'add_single_number.php', 'add_update_status.php', 'ViewDND.php', 'download_bach.php']);
 $isReportsActive   = navActive(['call_history.php', 'Reports.php', 'manage_activity.php']);
 $isUsersActive     = navActive(['users_view.php', 'users_add.php', 'teams_dashboard.php', 'team_members.php']);
@@ -79,6 +79,10 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                     <a class="app-sidebar-link <?= navActive(['lead_list.php', 'lead_view.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_list.php') ?>" title="View Leads Register">
                         <i class="bi bi-person-lines-fill"></i>
                         <span class="link-text">View Leads</span>
+                    </a>
+                    <a class="app-sidebar-link <?= navActive(['lead_sheet.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_sheet.php') ?>" title="Login &amp; Case Tracking Sheet">
+                        <i class="bi bi-file-earmark-spreadsheet"></i>
+                        <span class="link-text">Login Sheet</span>
                     </a>
                     <a class="app-sidebar-link <?= navActive(['leads_dashboard.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/leads_dashboard.php') ?>" title="Leads Analytics">
                         <i class="bi bi-bar-chart-line"></i>

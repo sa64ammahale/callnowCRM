@@ -390,5 +390,180 @@ try {
     }
 }
 
+echo "\n=== Section 4: Google Sheet Data Service, Tabs, Search & Back Office Scoping ===\n";
+
+$sheetServiceFile = __DIR__ . '/../modules/leads/lead_sheet_service.php';
+assertTrue(file_exists($sheetServiceFile), 'lead_sheet_service.php exists');
+if (file_exists($sheetServiceFile)) {
+    require_once $sheetServiceFile;
+}
+
+assertTrue(function_exists('buildLeadSheetTabCondition'), 'buildLeadSheetTabCondition() exists');
+assertTrue(function_exists('fetchLeadSheetDataset'), 'fetchLeadSheetDataset() exists');
+
+if (function_exists('buildLeadSheetTabCondition')) {
+    assertSameValue('1=1', buildLeadSheetTabCondition('all'), 'Tab all condition');
+    assertTrue(strpos(buildLeadSheetTabCondition('login_queue'), "LOGIN_QUEUE") !== false, 'Tab login_queue condition');
+    assertTrue(strpos(buildLeadSheetTabCondition('rework'), "REWORK") !== false, 'Tab rework condition');
+    assertTrue(strpos(buildLeadSheetTabCondition('login_cases'), "BANK_UNDERWRITING") !== false, 'Tab login_cases condition');
+    assertTrue(strpos(buildLeadSheetTabCondition('disbursed'), "DISBURSED") !== false, 'Tab disbursed condition');
+    assertTrue(strpos(buildLeadSheetTabCondition('rejected'), "REJECT") !== false, 'Tab rejected condition');
+}
+
+if (function_exists('fetchLeadSheetDataset')) {
+    $s4Tag = 'SheetTest' . random_int(1000, 9999);
+    $s4MobileBase = '98888' . str_pad((string)random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
+    $s4CustIds = [];
+    $s4LeadIds = [];
+
+    try {
+        $createS4Lead = static function (array $cfg) use ($link, $s4Tag, &$s4CustIds, &$s4LeadIds): int {
+            $stmtM = mysqli_prepare($link, "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_UPLOAD_DATETIME) VALUES (?, ?, ?, NOW())");
+            $cName = $s4Tag . ' ' . $cfg['name'];
+            $cMob = $cfg['mobile'];
+            $cComp = $cfg['company'] ?? 'Sheet Corp';
+            mysqli_stmt_bind_param($stmtM, 'sss', $cName, $cMob, $cComp);
+            mysqli_stmt_execute($stmtM);
+            $cid = (int)mysqli_insert_id($link);
+            mysqli_stmt_close($stmtM);
+            $s4CustIds[] = $cid;
+
+            $stmtL = mysqli_prepare(
+                $link,
+                "INSERT INTO " . tn('TBL_LEADS') . " (cust_id, assigned_to, team_id, assigned_by, lead_status, lead_stage, priority, created_by, updated_by, lead_stage_new, login_case_status, lead_status_new, login_bank_name, loan_app_no, login_mode, rework_flag, rework_reason, is_locked_final, other_info_2, login_date, created_at, updated_at)
+                 VALUES (?, ?, 0, 1, 'New', 'Cold', 'Medium', 1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), NOW(), NOW())"
+            );
+            $assigned = (int)($cfg['assigned_to'] ?? 1);
+            $stageNew = $cfg['lead_stage_new'] ?? 'NEW';
+            $caseStatus = $cfg['login_case_status'];
+            $statusNew = $cfg['lead_status_new'] ?? 'LEAD';
+            $bankName = $cfg['login_bank_name'] ?? '';
+            $appNo = $cfg['loan_app_no'] ?? '';
+            $mode = $cfg['login_mode'] ?? 'ONLINE';
+            $reworkFlag = (int)($cfg['rework_flag'] ?? 0);
+            $reworkReason = $cfg['rework_reason'] ?? null;
+            $lockedFinal = (int)($cfg['is_locked_final'] ?? 0);
+            $otherInfo2 = $cfg['other_info_2'] ?? 'Alt Info';
+            mysqli_stmt_bind_param($stmtL, 'iissssssisis', $cid, $assigned, $stageNew, $caseStatus, $statusNew, $bankName, $appNo, $mode, $reworkFlag, $reworkReason, $lockedFinal, $otherInfo2);
+            mysqli_stmt_execute($stmtL);
+            $lid = (int)mysqli_insert_id($link);
+            mysqli_stmt_close($stmtL);
+            $s4LeadIds[] = $lid;
+            return $lid;
+        };
+
+        $idSales = $createS4Lead([
+            'name' => 'Alpha Sales',
+            'mobile' => $s4MobileBase . '1',
+            'lead_stage_new' => 'NEW',
+            'login_case_status' => null,
+            'lead_status_new' => 'LEAD',
+            'assigned_to' => $branchOwnerId,
+        ]);
+        $idQueue = $createS4Lead([
+            'name' => 'Beta Queue',
+            'mobile' => $s4MobileBase . '2',
+            'lead_stage_new' => 'DOC_PICKUP',
+            'login_case_status' => 'LOGIN_QUEUE',
+            'lead_status_new' => 'INTERNAL_UNDERWRITING',
+            'login_bank_name' => 'ICICI Bank',
+            'loan_app_no' => $s4Tag . '-APP01',
+            'assigned_to' => $branchOwnerId,
+        ]);
+        $idRework = $createS4Lead([
+            'name' => 'Gamma Rework',
+            'mobile' => $s4MobileBase . '3',
+            'lead_stage_new' => 'DOC_PICKUP',
+            'login_case_status' => 'REWORK',
+            'lead_status_new' => 'INTERNAL_UNDERWRITING',
+            'rework_flag' => 1,
+            'rework_reason' => 'Missing KYC',
+            'assigned_to' => $branchOwnerId,
+        ]);
+        $idLogin = $createS4Lead([
+            'name' => 'Delta Login',
+            'mobile' => $s4MobileBase . '4',
+            'lead_stage_new' => 'DOC_PICKUP',
+            'login_case_status' => 'LOGIN',
+            'lead_status_new' => 'LOGIN',
+            'login_bank_name' => 'Axis Bank',
+            'loan_app_no' => $s4Tag . '-APP02',
+            'login_mode' => 'EXPRESS',
+            'assigned_to' => $branchOwnerId,
+        ]);
+        $idDisbursed = $createS4Lead([
+            'name' => 'Epsilon Disbursed',
+            'mobile' => $s4MobileBase . '5',
+            'lead_stage_new' => 'DOC_PICKUP',
+            'login_case_status' => 'DISBURSED',
+            'lead_status_new' => 'DISBURSED',
+            'is_locked_final' => 1,
+            'assigned_to' => $branchOwnerId,
+        ]);
+        $idRejected = $createS4Lead([
+            'name' => 'Zeta Rejected',
+            'mobile' => $s4MobileBase . '6',
+            'lead_stage_new' => 'DOC_PICKUP',
+            'login_case_status' => 'REJECT',
+            'lead_status_new' => 'REJECT',
+            'is_locked_final' => 1,
+            'assigned_to' => $branchOwnerId,
+        ]);
+        $outBranchRes = mysqli_query($link, "SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id IS NOT NULL AND admin_id != " . (int)$testAdminId . " LIMIT 1");
+        $outBranchRow = $outBranchRes ? mysqli_fetch_assoc($outBranchRes) : null;
+        $outBranchOwnerId = $outBranchRow ? (int)$outBranchRow['ID'] : 1;
+
+        $idOutBranch = $createS4Lead([
+            'name' => 'Omega OutBranch',
+            'mobile' => $s4MobileBase . '7',
+            'lead_stage_new' => 'DOC_PICKUP',
+            'login_case_status' => 'LOGIN_QUEUE',
+            'lead_status_new' => 'INTERNAL_UNDERWRITING',
+            'assigned_to' => $outBranchOwnerId,
+        ]);
+
+        // Test as Super Admin (USER_ID=1, USER_ROLE='Back Office' in this process, so test via Admin/SuperAdmin subprocess for full dataset)
+        $saScript = "require '__ROOT__/php_scripts/config.php'; require '__ROOT__/php_scripts/hierarchy_engine.php'; define('USER_ID', 1); define('USER_ROLE', 'Super Admin'); function isSuperAdmin() { return true; } function isAdmin() { return false; } function isManager() { return false; } function isSupervisor() { return false; } function isOfficer() { return false; } function isBackOffice() { return false; } function can(\$k) { return true; } function getAccessibleUserIds(\$l) { return []; } require '__ROOT__/modules/leads/lead_common.php'; require '__ROOT__/modules/leads/lead_sheet_service.php'; \$resAll = fetchLeadSheetDataset(\$link, ['tab' => 'all', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$resQueue = fetchLeadSheetDataset(\$link, ['tab' => 'login_queue', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$resRework = fetchLeadSheetDataset(\$link, ['tab' => 'rework', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$resCases = fetchLeadSheetDataset(\$link, ['tab' => 'login_cases', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$resDisb = fetchLeadSheetDataset(\$link, ['tab' => 'disbursed', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$resRej = fetchLeadSheetDataset(\$link, ['tab' => 'rejected', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$resAppSearch = fetchLeadSheetDataset(\$link, ['tab' => 'all', 'search' => '__TAG__-APP01', 'range' => 'all', 'length' => -1]); \$resBankSearch = fetchLeadSheetDataset(\$link, ['tab' => 'all', 'search' => 'Axis Bank', 'range' => 'all', 'length' => -1]); echo json_encode(['all' => \$resAll, 'queue' => \$resQueue, 'rework' => \$resRework, 'cases' => \$resCases, 'disb' => \$resDisb, 'rej' => \$resRej, 'app' => \$resAppSearch, 'bank' => \$resBankSearch]);";
+        $saScript = str_replace(['__ROOT__', '__TAG__'], [$repoRoot, $s4Tag], $saScript);
+        $saOut = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($saScript));
+        $saData = is_string($saOut) ? json_decode(trim($saOut), true) : null;
+
+        assertTrue(is_array($saData) && isset($saData['all']['rows']), 'Super Admin fetchLeadSheetDataset returns valid payload');
+        if (is_array($saData)) {
+            $extractIds = static fn (array $r): array => array_map(static fn ($row) => (int)$row['lead_id'], $r['rows'] ?? []);
+            assertSameValue(7, count($saData['all']['rows'] ?? []), 'Tab all returns all 7 tagged test leads');
+            assertTrue(in_array($idQueue, $extractIds($saData['queue']), true), 'Tab login_queue includes Beta Queue');
+            assertTrue(!in_array($idSales, $extractIds($saData['queue']), true), 'Tab login_queue excludes Alpha Sales');
+            assertTrue(in_array($idRework, $extractIds($saData['rework']), true), 'Tab rework includes Gamma Rework');
+            assertTrue(in_array($idLogin, $extractIds($saData['cases']), true), 'Tab login_cases includes Delta Login');
+            assertTrue(in_array($idDisbursed, $extractIds($saData['disb']), true), 'Tab disbursed includes Epsilon Disbursed');
+            assertTrue(in_array($idRejected, $extractIds($saData['rej']), true), 'Tab rejected includes Zeta Rejected');
+            assertTrue(in_array($idQueue, $extractIds($saData['app']), true), 'Search by loan_app_no finds Beta Queue');
+            assertTrue(in_array($idLogin, $extractIds($saData['bank']), true), 'Search by bank name finds Delta Login');
+
+            $sampleRow = $saData['rework']['rows'][0] ?? [];
+            assertTrue(isset($sampleRow['tsa_display'], $sampleRow['other_info_2'], $sampleRow['rework_reason'], $sampleRow['is_locked_final']), 'Sheet row includes TSA, other_info_2, rework_reason, is_locked_final');
+        }
+
+        // Test Back Office branch scoping
+        $boSheetScript = "require '__ROOT__/php_scripts/config.php'; require '__ROOT__/php_scripts/hierarchy_engine.php'; define('USER_ID', __TEST_USER_ID__); define('USER_ROLE', 'Back Office'); function isSuperAdmin() { return false; } function isAdmin() { return false; } function isManager() { return false; } function isSupervisor() { return false; } function isOfficer() { return false; } function isBackOffice() { return true; } function can(\$k) { return true; } function getAccessibleUserIds(\$l) { return [USER_ID]; } require '__ROOT__/modules/leads/lead_common.php'; require '__ROOT__/modules/leads/lead_sheet_service.php'; \$resBo = fetchLeadSheetDataset(\$link, ['tab' => 'all', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); echo json_encode(\$resBo);";
+        $boSheetScript = str_replace(['__ROOT__', '__TEST_USER_ID__', '__TAG__'], [$repoRoot, (string)$testUserId, $s4Tag], $boSheetScript);
+        $boSheetOut = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($boSheetScript));
+        $boSheetData = is_string($boSheetOut) ? json_decode(trim($boSheetOut), true) : null;
+        $boIds = array_map(static fn ($row) => (int)$row['lead_id'], $boSheetData['rows'] ?? []);
+        assertTrue(in_array($idQueue, $boIds, true), 'Back Office sees in-branch LOGIN_QUEUE lead');
+        assertTrue(!in_array($idSales, $boIds, true), 'Back Office does NOT see non-login sales lead');
+        assertTrue(!in_array($idOutBranch, $boIds, true), 'Back Office does NOT see out-of-branch LOGIN_QUEUE lead');
+    } finally {
+        if (!empty($s4LeadIds)) {
+            mysqli_query($link, "DELETE FROM " . tn('TBL_LEAD_NOTES') . " WHERE lead_id IN (" . implode(',', array_map('intval', $s4LeadIds)) . ")");
+            mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id IN (" . implode(',', array_map('intval', $s4LeadIds)) . ")");
+        }
+        if (!empty($s4CustIds)) {
+            mysqli_query($link, "DELETE FROM " . tn('TBL_MAIN') . " WHERE ID IN (" . implode(',', array_map('intval', $s4CustIds)) . ")");
+        }
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);

@@ -22,6 +22,7 @@ $viewParams = array_filter([
 $viewQs = !empty($viewParams) ? ('?' . http_build_query($viewParams)) : '';
 $listUrl = url('modules/leads/lead_list.php') . $viewQs;
 $pipelineUrl = url('modules/leads/lead_pipeline.php') . $viewQs;
+$sheetUrl = url('modules/leads/lead_sheet.php') . $viewQs;
 $dashUrl = url('modules/leads/leads_dashboard.php') . $viewQs;
 
 $baseConditions = [];
@@ -142,6 +143,9 @@ $canDelete = isAdmin() || isManager() || isSupervisor() || isSuperAdmin();
     <div class="crm-module-header-actions">
         <a href="<?= htmlspecialchars($pipelineUrl) ?>" class="btn btn-secondary btn-sm">
             <i class="bi bi-kanban"></i> Pipeline Board
+        </a>
+        <a href="<?= htmlspecialchars($sheetUrl) ?>" class="btn btn-secondary btn-sm">
+            <i class="bi bi-file-earmark-spreadsheet"></i> Login Sheet
         </a>
         <a href="<?= htmlspecialchars($dashUrl) ?>" class="btn btn-secondary btn-sm">
             <i class="bi bi-bar-chart"></i> Analytics

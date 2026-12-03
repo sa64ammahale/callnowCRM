@@ -10,6 +10,7 @@ mysqli_set_charset($link, 'utf8mb4');
 $statusMeta = leadStatusMeta();
 $pipelineOrder = ['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
 $canMoveStage = canMoveLeadStage();
+$canOverrideFinal = canChangeFinalLeadStatus();
 
 $stageColors = [
     'LEAD' => ['bg' => '#713BFF', 'soft' => '#F5F3FF', 'border' => '#DDD6FE', 'accent' => '#713BFF'],
@@ -55,6 +56,7 @@ $viewParams = array_filter([
 ]);
 $viewQs = !empty($viewParams) ? ('?' . http_build_query($viewParams)) : '';
 $listUrl = url('modules/leads/lead_list.php') . $viewQs;
+$sheetUrl = url('modules/leads/lead_sheet.php') . $viewQs;
 $dashUrl = url('modules/leads/leads_dashboard.php') . $viewQs;
 $pipelineUrl = url('modules/leads/lead_pipeline.php') . $viewQs;
 
@@ -150,6 +152,10 @@ foreach ($pipelineOrder as $st) {
         <a href="<?= htmlspecialchars($listUrl) ?>" class="pl-btn-secondary">
             <i class="bi bi-table"></i>
             <span>Register</span>
+        </a>
+        <a href="<?= htmlspecialchars($sheetUrl) ?>" class="pl-btn-secondary">
+            <i class="bi bi-file-earmark-spreadsheet"></i>
+            <span>Login Sheet</span>
         </a>
         <?php if (can('manage_leads')): ?>
         <a href="<?= url('modules/leads/lead_insert.php') ?>" class="pl-btn-primary">
@@ -464,8 +470,15 @@ document.addEventListener('DOMContentLoaded', function() {
             var targetStage = this.getAttribute('data-stage');
             var cardLeadId = draggedCard.getAttribute('data-lead-id');
             var fromStage = sourceStage;
+            var canOverrideFinal = <?= $canOverrideFinal ? 'true' : 'false' ?>;
 
             if (fromStage === targetStage) return;
+
+            if (!canOverrideFinal && (targetStage === 'DISBURSED' || targetStage === 'REJECT')) {
+                if (!confirm('Warning: Once marked ' + targetStage + ', this lead will be locked and only Admin or Super Admin can change it later. Do you want to proceed?')) {
+                    return;
+                }
+            }
 
             var cardsContainer = this.querySelector('.pl-cards-container');
             var targetEmpty = this.querySelector('.pl-empty');

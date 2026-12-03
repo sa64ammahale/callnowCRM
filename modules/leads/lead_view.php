@@ -13,15 +13,15 @@ mysqli_set_charset($link, 'utf8mb4');
 
 $leadId = (int)$_GET['id'];
 $statusOptions = leadStatusOptions();
+$salesStageOptions = leadSalesStageOptions();
+$caseStatusOptions = loginCaseStatusOptions();
+$caseStatusMeta = loginCaseStatusMeta();
 $loginModeOptions = loginModeOptions();
 $loanTypeOptions = loanTypeOptions();
 $bankOptions = indianBankOptions();
 
-$accessibleUserIds = getAccessibleUserIds($link);
-$accessWhere = '';
-if (!isSuperAdmin() && !empty($accessibleUserIds)) {
-    $accessWhere = ' AND l.assigned_to IN (' . implode(',', array_map('intval', $accessibleUserIds)) . ')';
-}
+$accessCondition = getLeadAccessCondition($link, 'l');
+$accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
 
 $leadSql = "
     SELECT
@@ -58,6 +58,11 @@ $canPull = canPullToTray($lead);
 $TBL_USERS = getLeadAssignableTBL_USERS($link);
 $canEditAssignment = canEditLeadAssignment();
 $canMoveStage = canMoveLeadStage();
+$canOverrideFinal = canChangeFinalLeadStatus();
+$isLockedFinal = isLeadLockedFinal($lead);
+$canBackOfficeQueue = isSuperAdmin() || isAdmin() || isManager() || can('back_office_queue');
+$currentSalesStage = strtoupper(trim((string)($lead['lead_stage_new'] ?? 'NEW')));
+$currentCaseStatus = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
 
 // Threaded notes
 $notes = [];
@@ -142,6 +147,9 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
             <i class="bi bi-person-badge text-primary"></i>
             <h1><?= htmlspecialchars($lead['customer_name'] ?? 'Lead #' . $leadId) ?> <span class="text-muted fw-normal fs-6">#<?= $leadId ?></span></h1>
             <span class="badge <?= leadStatusBadgeClass($currentStatus) ?> ms-2"><?= htmlspecialchars($currentStatus) ?></span>
+            <?php if ($isLockedFinal): ?>
+                <span class="badge bg-dark ms-1" title="Status is finalized and locked"><i class="bi bi-lock-fill me-1"></i>Finalized &amp; Locked</span>
+            <?php endif; ?>
         </div>
         <p class="crm-module-header-desc">
             Assigned to <strong><?= htmlspecialchars($lead['assigned_name'] ?? 'Unassigned') ?></strong>
@@ -152,9 +160,25 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
     <div class="crm-module-header-actions">
         <a href="<?= url('modules/leads/lead_list.php') ?>" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Register</a>
         <a href="<?= url('modules/leads/lead_pipeline.php') ?>" class="btn btn-secondary btn-sm"><i class="bi bi-kanban me-1"></i> Pipeline</a>
+        <a href="<?= url('modules/leads/lead_sheet.php') ?>" class="btn btn-secondary btn-sm"><i class="bi bi-file-earmark-spreadsheet me-1"></i> Login Sheet</a>
         <a href="<?= url('modules/leads/leads_dashboard.php') ?>" class="btn btn-secondary btn-sm"><i class="bi bi-bar-chart me-1"></i> Analytics</a>
     </div>
 </div>
+
+<?php if ((int)($lead['rework_flag'] ?? 0) === 1 || $currentCaseStatus === 'REWORK'): ?>
+    <div class="alert alert-warning d-flex align-items-start gap-2 mb-3" role="alert">
+        <i class="bi bi-exclamation-triangle-fill fs-5 mt-1"></i>
+        <div>
+            <div class="fw-bold">
+                Rework Required
+                <?php if ((int)($lead['rework_count'] ?? 0) > 0): ?>
+                    <span class="badge bg-dark ms-1">Count: <?= (int)$lead['rework_count'] ?></span>
+                <?php endif; ?>
+            </div>
+            <div class="small"><?= htmlspecialchars($lead['rework_reason'] ?: 'Back Office requested rework on this case.') ?></div>
+        </div>
+    </div>
+<?php endif; ?>
 
 <?php if ($flashMessage): ?>
     <div class="alert alert-<?= htmlspecialchars($flashClass) ?> alert-dismissible fade show mb-3" role="alert">
@@ -165,15 +189,20 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
 
 <!-- Quick Actions & Handover Toolbar -->
 <div class="crm-toolbar mb-3">
-    <div class="crm-toolbar-left">
-        <button type="button" class="btn btn-sm <?= ((int)($lead['forwarded_flag'] ?? 0) === 1) ? 'btn-success' : 'btn-secondary' ?>" id="forwardBtn">
-            <i class="bi bi-send me-1"></i> Forward to Back Office: <strong><?= ((int)($lead['forwarded_flag'] ?? 0) === 1) ? 'Sent' : 'Not sent' ?></strong>
-        </button>
-        <button type="button" class="btn btn-sm <?= ((int)($lead['sent_backward_flag'] ?? 0) === 1) ? 'btn-warning' : 'btn-secondary' ?>" id="backwardBtn">
-            <i class="bi bi-arrow-return-left me-1"></i> Send Backward: <strong><?= ((int)($lead['sent_backward_flag'] ?? 0) === 1) ? 'Sent' : 'N/A' ?></strong>
-        </button>
+    <div class="crm-toolbar-left d-flex flex-wrap gap-2">
+        <?php if ($canEdit && (!$isLockedFinal || $canOverrideFinal)): ?>
+            <?php if ($currentCaseStatus === '' || $currentCaseStatus === 'REWORK'): ?>
+                <button type="button" class="btn btn-sm btn-info text-white" id="lvPushLoginQueueBtn"><i class="bi bi-send-check me-1"></i> Push to Login Queue</button>
+            <?php endif; ?>
+            <?php if ($canBackOfficeQueue && $currentCaseStatus === 'LOGIN_QUEUE'): ?>
+                <button type="button" class="btn btn-sm btn-success" id="lvPushForLoginBtn"><i class="bi bi-box-arrow-in-right me-1"></i> Push for Login</button>
+            <?php endif; ?>
+            <?php if ($canBackOfficeQueue && in_array($currentCaseStatus, ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'], true)): ?>
+                <button type="button" class="btn btn-sm btn-warning" id="lvSendReworkBtn"><i class="bi bi-arrow-counterclockwise me-1"></i> Send to Rework</button>
+            <?php endif; ?>
+        <?php endif; ?>
         <?php if ($canEdit): ?>
-        <button type="button" class="btn btn-sm btn-outline-primary" id="cloneBankBtn"><i class="bi bi-bank2 me-1"></i> Log in another bank</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="cloneBankBtn"><i class="bi bi-bank2 me-1"></i> Copy to Other Bank</button>
         <?php endif; ?>
     </div>
     <div class="crm-toolbar-right">
@@ -277,24 +306,35 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
                 </div>
                 <div class="card-body p-3">
                     <div class="row g-2">
+                        <?php $statusDisabled = ($isLockedFinal && !$canOverrideFinal); ?>
                         <div class="col-sm-6">
-                            <label class="form-label">Current Pipeline Status <span class="req">*</span></label>
-                            <?php if ($canMoveStage): ?>
-                                <select name="lead_status_new" class="form-select">
-                                    <?php foreach ($statusOptions as $status): ?>
-                                        <option value="<?= htmlspecialchars($status) ?>" <?= $currentStatus === $status ? 'selected' : '' ?>><?= htmlspecialchars($status) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            <?php else: ?>
-                                <div class="input-group">
-                                    <input type="text" class="form-control bg-light" value="<?= htmlspecialchars($currentStatus) ?>" readonly>
-                                    <span class="input-group-text bg-white text-muted" title="Sales Officers / Telecallers cannot change lead status. Contact your Supervisor or Admin.">
-                                        <i class="bi bi-lock-fill text-secondary"></i>
-                                    </span>
-                                </div>
-                                <input type="hidden" name="lead_status_new" value="<?= htmlspecialchars($currentStatus) ?>">
-                                <small class="text-muted d-block mt-1" style="font-size:0.75rem;"><i class="bi bi-info-circle me-1"></i>Stage movement is restricted to Supervisor &amp; Admin.</small>
+                            <label class="form-label">Sales Stage</label>
+                            <select name="lead_stage_new" id="lvSalesStage" class="form-select" <?= $statusDisabled ? 'disabled' : '' ?>>
+                                <?php foreach ($salesStageOptions as $sg): ?>
+                                    <option value="<?= htmlspecialchars($sg) ?>" <?= $currentSalesStage === $sg ? 'selected' : '' ?>><?= htmlspecialchars($sg) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php if ($statusDisabled): ?>
+                                <input type="hidden" name="lead_stage_new" value="<?= htmlspecialchars($currentSalesStage) ?>">
                             <?php endif; ?>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">Login / Case Status</label>
+                            <select name="login_case_status" id="lvCaseStatus" class="form-select" <?= $statusDisabled ? 'disabled' : '' ?>>
+                                <option value="">— (Sales Only)</option>
+                                <?php foreach ($caseStatusOptions as $st): ?>
+                                    <option value="<?= htmlspecialchars($st) ?>" <?= $currentCaseStatus === $st ? 'selected' : '' ?>><?= htmlspecialchars($caseStatusMeta[$st]['label'] ?? $st) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php if ($statusDisabled): ?>
+                                <input type="hidden" name="login_case_status" value="<?= htmlspecialchars($currentCaseStatus) ?>">
+                                <small class="text-muted d-block mt-1" style="font-size:0.75rem;"><i class="bi bi-lock-fill me-1"></i>Finalized &amp; locked. Only Admin/Super Admin can change.</small>
+                            <?php endif; ?>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">Legacy Pipeline Status</label>
+                            <input type="text" class="form-control bg-light" value="<?= htmlspecialchars($currentStatus) ?>" readonly>
+                            <input type="hidden" name="lead_status_new" value="<?= htmlspecialchars($currentStatus) ?>">
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label">Assigned Agent</label>
@@ -360,9 +400,13 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
                             <label class="form-label">DSA Channel Partner</label>
                             <input type="text" name="dsa_name" class="form-control" value="<?= htmlspecialchars($lead['dsa_name'] ?? '') ?>">
                         </div>
-                        <div class="col-12">
+                        <div class="col-sm-6">
                             <label class="form-label">Other Customer Information</label>
                             <textarea name="other_info" class="form-control" rows="2"><?= htmlspecialchars($lead['other_info'] ?? '') ?></textarea>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">Other Info 2</label>
+                            <textarea name="other_info_2" class="form-control" rows="2"><?= htmlspecialchars($lead['other_info_2'] ?? '') ?></textarea>
                         </div>
                     </div>
                 </div>
@@ -549,6 +593,102 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
     </div>
 </form>
 
+<!-- Rework Reason Modal -->
+<div class="modal fade" id="lvReworkModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-arrow-counterclockwise text-warning me-2"></i>Send Case to Rework</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="lvReworkForm">
+                <div class="modal-body">
+                    <label class="form-label small fw-semibold">Rework Reason <span class="text-danger">*</span></label>
+                    <textarea id="lvReworkReasonInput" class="form-control" rows="3" placeholder="Explain what needs correction..." required></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning btn-sm">Send to Rework</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Copy to Other Bank Modal -->
+<div class="modal fade" id="lvCloneBankModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-bank2 text-primary me-2"></i>Copy Case to Other Bank</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="lvCloneBankForm">
+                <div class="modal-body">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Target Bank Name <span class="text-danger">*</span></label>
+                            <input type="text" id="lvCbBankName" class="form-control form-control-sm" list="bankOptions" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Application No</label>
+                            <input type="text" id="lvCbAppNo" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Bank RM Name</label>
+                            <input type="text" id="lvCbRmName" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">DSA</label>
+                            <input type="text" id="lvCbDsaName" class="form-control form-control-sm" value="<?= htmlspecialchars($lead['dsa_name'] ?? '') ?>">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Login Mode</label>
+                            <select id="lvCbLoginMode" class="form-select form-select-sm">
+                                <option value="">Keep Original</option>
+                                <?php foreach ($loginModeOptions as $m): ?>
+                                    <option value="<?= htmlspecialchars($m) ?>"><?= htmlspecialchars($m) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Remark</label>
+                            <textarea id="lvCbRemarks" class="form-control form-control-sm" rows="2"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Create Bank Row</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Finality Confirmation Modal -->
+<div class="modal fade" id="lvFinalityConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-danger">
+            <div class="modal-header bg-danger-subtle text-danger">
+                <h5 class="modal-title"><i class="bi bi-shield-exclamation me-2"></i>Confirm Final Status Lock</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">You are about to mark this lead as <strong id="lvFcStatusLabel"></strong>.</p>
+                <div class="alert alert-warning small mb-0">
+                    <i class="bi bi-lock-fill me-1"></i>
+                    Once marked <strong>Disbursed</strong> or <strong>Reject</strong>, this lead will be locked and only an <strong>Admin or Super Admin</strong> can change it later.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="lvFcProceedBtn">Yes, Lock &amp; Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <?php include __DIR__ . '/../../php_scripts/footer.php'; ?>
 
 <script>
@@ -613,22 +753,48 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
         });
     }
 
-    // Forward to Back Office toggle
-    var forwardBtn = document.getElementById('forwardBtn');
-    if (forwardBtn) {
-        forwardBtn.addEventListener('click', function () {
-            lvPost('modules/leads/php_scripts/lead_forward_toggle.php', {
-                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>', lead_id: <?= $leadId ?>
-            }, function (j) { location.reload(); });
+    // Push to Login Queue
+    var pushQueueBtn = document.getElementById('lvPushLoginQueueBtn');
+    if (pushQueueBtn) {
+        pushQueueBtn.addEventListener('click', function () {
+            lvPost('modules/leads/php_scripts/lead_queue_action.php', {
+                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
+                lead_id: <?= $leadId ?>,
+                action: 'push_to_login_queue'
+            }, function () { location.reload(); });
         });
     }
 
-    // Send Backward toggle
-    var backwardBtn = document.getElementById('backwardBtn');
-    if (backwardBtn) {
-        backwardBtn.addEventListener('click', function () {
-            lvPost('modules/leads/php_scripts/lead_send_backward_toggle.php', {
-                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>', lead_id: <?= $leadId ?>
+    // Push for Login
+    var pushLoginBtn = document.getElementById('lvPushForLoginBtn');
+    if (pushLoginBtn) {
+        pushLoginBtn.addEventListener('click', function () {
+            lvPost('modules/leads/php_scripts/lead_queue_action.php', {
+                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
+                lead_id: <?= $leadId ?>,
+                action: 'back_office_push_login'
+            }, function () { location.reload(); });
+        });
+    }
+
+    // Send to Rework
+    var sendReworkBtn = document.getElementById('lvSendReworkBtn');
+    if (sendReworkBtn) {
+        sendReworkBtn.addEventListener('click', function () {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('lvReworkModal')).show();
+        });
+    }
+    var reworkForm = document.getElementById('lvReworkForm');
+    if (reworkForm) {
+        reworkForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var reason = (document.getElementById('lvReworkReasonInput').value || '').trim();
+            if (!reason) { alert('Rework reason is required.'); return; }
+            lvPost('modules/leads/php_scripts/lead_queue_action.php', {
+                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
+                lead_id: <?= $leadId ?>,
+                action: 'back_office_rework',
+                rework_reason: reason
             }, function () { location.reload(); });
         });
     }
@@ -637,14 +803,56 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
     var cloneBtn = document.getElementById('cloneBankBtn');
     if (cloneBtn) {
         cloneBtn.addEventListener('click', function () {
-            if (!confirm('Create a new lead record for logging into another bank? The customer will be linked.')) return;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('lvCloneBankModal')).show();
+        });
+    }
+    var cloneForm = document.getElementById('lvCloneBankForm');
+    if (cloneForm) {
+        cloneForm.addEventListener('submit', function (e) {
+            e.preventDefault();
             lvPost('modules/leads/php_scripts/lead_clone_bank.php', {
-                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>', lead_id: <?= $leadId ?>
+                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
+                lead_id: <?= $leadId ?>,
+                login_bank_name: (document.getElementById('lvCbBankName').value || '').trim(),
+                loan_app_no: (document.getElementById('lvCbAppNo').value || '').trim(),
+                bank_rm_name: (document.getElementById('lvCbRmName').value || '').trim(),
+                dsa_name: (document.getElementById('lvCbDsaName').value || '').trim(),
+                login_mode: document.getElementById('lvCbLoginMode').value || '',
+                remarks: (document.getElementById('lvCbRemarks').value || '').trim()
             }, function (j) {
                 if (j.new_lead_id) location.href = '<?= url("modules/leads/lead_view.php") ?>?id=' + j.new_lead_id;
                 else location.reload();
             });
         });
+    }
+
+    // Finality Confirmation Warning on Form Submit for Non-Admins
+    var canOverrideFinal = <?= $canOverrideFinal ? 'true' : 'false' ?>;
+    var mainForm = document.querySelector('form.lv-form');
+    var finalityConfirmed = false;
+    if (mainForm && !canOverrideFinal) {
+        mainForm.addEventListener('submit', function (e) {
+            if (finalityConfirmed) return;
+            var stageEl = document.getElementById('lvSalesStage');
+            var caseEl = document.getElementById('lvCaseStatus');
+            var nextStage = stageEl ? stageEl.value.toUpperCase() : '';
+            var nextCase = caseEl ? caseEl.value.toUpperCase() : '';
+            if (nextCase === 'DISBURSED' || nextCase === 'REJECT' || nextStage === 'REJECT') {
+                e.preventDefault();
+                var lbl = (nextCase === 'DISBURSED' || nextCase === 'REJECT') ? nextCase : nextStage;
+                document.getElementById('lvFcStatusLabel').textContent = lbl;
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('lvFinalityConfirmModal')).show();
+            }
+        });
+        var fcProceed = document.getElementById('lvFcProceedBtn');
+        if (fcProceed) {
+            fcProceed.addEventListener('click', function () {
+                finalityConfirmed = true;
+                var m = bootstrap.Modal.getInstance(document.getElementById('lvFinalityConfirmModal'));
+                if (m) m.hide();
+                mainForm.submit();
+            });
+        }
     }
 })();
 </script>

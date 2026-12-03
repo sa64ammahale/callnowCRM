@@ -31,6 +31,7 @@ $viewParams = array_filter([
 $viewQs = !empty($viewParams) ? ('?' . http_build_query($viewParams)) : '';
 $listUrl = url('modules/leads/lead_list.php') . $viewQs;
 $pipelineUrl = url('modules/leads/lead_pipeline.php') . $viewQs;
+$sheetUrl = url('modules/leads/lead_sheet.php') . $viewQs;
 $dashUrl = url('modules/leads/leads_dashboard.php') . $viewQs;
 
 $statusMeta = leadStatusMeta();
@@ -119,6 +120,9 @@ $userName = $_SESSION['name'] ?? 'User';
         </a>
         <a href="<?= htmlspecialchars($listUrl) ?>" class="btn btn-secondary btn-sm">
             <i class="bi bi-person-lines-fill me-1"></i> View Leads Register
+        </a>
+        <a href="<?= htmlspecialchars($sheetUrl) ?>" class="btn btn-secondary btn-sm">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i> Login Sheet
         </a>
         <?php if (can('manage_leads')): ?>
         <a href="<?= url('modules/leads/lead_insert.php') ?>" class="btn btn-primary btn-sm">

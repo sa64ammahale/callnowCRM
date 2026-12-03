@@ -1,0 +1,348 @@
+<?php
+
+function buildLeadSheetTabCondition(string $tab): string
+{
+    $tab = strtolower(trim($tab));
+    return match ($tab) {
+        'login_queue' => "l.login_case_status = 'LOGIN_QUEUE'",
+        'rework' => "(l.login_case_status = 'REWORK' OR (l.rework_flag = 1 AND (l.login_case_status IS NULL OR l.login_case_status NOT IN ('DISBURSED', 'REJECT'))))",
+        'login_cases' => "l.login_case_status IN ('LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED')",
+        'disbursed' => "(l.login_case_status = 'DISBURSED' OR l.lead_status_new = 'DISBURSED')",
+        'rejected' => "(l.login_case_status = 'REJECT' OR l.lead_stage_new = 'REJECT' OR l.lead_status_new = 'REJECT')",
+        default => '1=1',
+    };
+}
+
+function formatLeadTsaDisplay(?string $officerName, ?string $supervisorName, int $officerId = 0, int $supervisorId = 0): string
+{
+    $officer = trim((string)$officerName);
+    $supervisor = trim((string)$supervisorName);
+    if ($officer === '') {
+        return 'Unassigned';
+    }
+    if ($supervisor !== '' && ($supervisorId <= 0 || $supervisorId !== $officerId)) {
+        return $officer . ' (' . $supervisor . ')';
+    }
+    return $officer;
+}
+
+function resolveLeadSheetStatusDisplay(array $row): array
+{
+    $caseStatus = strtoupper(trim((string)($row['login_case_status'] ?? '')));
+    $salesStage = strtoupper(trim((string)($row['lead_stage_new'] ?? 'NEW')));
+    $legacyStatus = strtoupper(trim((string)($row['lead_status_new'] ?? 'LEAD')));
+
+    if ($caseStatus !== '' && function_exists('loginCaseStatusMeta')) {
+        $meta = loginCaseStatusMeta();
+        if (isset($meta[$caseStatus])) {
+            return [
+                'key' => $caseStatus,
+                'label' => $meta[$caseStatus]['label'],
+                'badge_class' => $meta[$caseStatus]['badge_class'],
+            ];
+        }
+    }
+
+    $stageKey = $salesStage !== '' ? $salesStage : $legacyStatus;
+    $stageLabels = [
+        'NEW' => ['label' => 'New Lead', 'badge_class' => 'bg-primary-subtle text-primary'],
+        'FOLLOWUP' => ['label' => 'Follow-up', 'badge_class' => 'bg-info-subtle text-info'],
+        'DOC_PICKUP' => ['label' => 'Doc Pickup', 'badge_class' => 'bg-indigo-subtle text-primary'],
+        'REJECT' => ['label' => 'Rejected', 'badge_class' => 'bg-danger text-white'],
+    ];
+    if (isset($stageLabels[$stageKey])) {
+        return [
+            'key' => $stageKey,
+            'label' => $stageLabels[$stageKey]['label'],
+            'badge_class' => $stageLabels[$stageKey]['badge_class'],
+        ];
+    }
+
+    return [
+        'key' => $legacyStatus,
+        'label' => $legacyStatus,
+        'badge_class' => leadStatusBadgeClass($legacyStatus),
+    ];
+}
+
+function executePreparedLeadSheetQuery(mysqli $link, string $sql, string $types, array $values): array
+{
+    $stmt = mysqli_prepare($link, $sql);
+    if (!$stmt) {
+        return [];
+    }
+    if ($types !== '' && !empty($values)) {
+        mysqli_stmt_bind_param($stmt, $types, ...$values);
+    }
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    $rows = $res ? mysqli_fetch_all($res, MYSQLI_ASSOC) : [];
+    mysqli_stmt_close($stmt);
+    return $rows;
+}
+
+function fetchLeadSheetDataset(mysqli $link, array $params): array
+{
+    $tab = strtolower(trim((string)($params['tab'] ?? 'all')));
+    $search = trim((string)($params['search'] ?? ''));
+    $range = trim((string)($params['range'] ?? 'all'));
+    $from = trim((string)($params['from'] ?? ''));
+    $to = trim((string)($params['to'] ?? ''));
+    $bank = trim((string)($params['bank'] ?? ''));
+    $status = strtoupper(trim((string)($params['status'] ?? '')));
+    $assignedTo = (int)($params['assigned_to'] ?? 0);
+    $teamId = (int)($params['team_id'] ?? 0);
+    $loanType = trim((string)($params['loan_type'] ?? ''));
+    $start = max(0, (int)($params['start'] ?? 0));
+    $length = (int)($params['length'] ?? 25);
+    $orderCol = trim((string)($params['order_col'] ?? 'updated_at'));
+    $orderDir = strtoupper(trim((string)($params['order_dir'] ?? 'DESC'))) === 'ASC' ? 'ASC' : 'DESC';
+
+    $joins = "
+        FROM " . tn('TBL_LEADS') . " l
+        LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
+        LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = l.assigned_to
+        LEFT JOIN " . tn('TBL_TEAMS') . " t ON t.ID = COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID)
+        LEFT JOIN " . tn('TBL_USERS') . " sup ON sup.ID = t.SUPERVISOR_ID
+    ";
+
+    $baseWhere = ['1=1'];
+    $baseTypes = '';
+    $baseValues = [];
+
+    $accessCondition = getLeadAccessCondition($link, 'l');
+    if ($accessCondition !== null && $accessCondition !== '') {
+        $baseWhere[] = $accessCondition;
+    }
+
+    if ($range !== '' && $range !== 'all') {
+        $dateConfig = getLeadDateFilterConfig($range, $from, $to, 'l');
+        if (!empty($dateConfig['sql']) && $dateConfig['sql'] !== '1=1') {
+            $baseWhere[] = $dateConfig['sql'];
+        }
+    }
+
+    $facetWhere = $baseWhere;
+    $facetTypes = $baseTypes;
+    $facetValues = $baseValues;
+
+    if ($bank !== '') {
+        $facetWhere[] = "(l.login_bank_name = ? OR l.bank_name = ?)";
+        $facetTypes .= 'ss';
+        $facetValues[] = $bank;
+        $facetValues[] = $bank;
+    }
+
+    if ($status !== '') {
+        $facetWhere[] = "(l.login_case_status = ? OR l.lead_stage_new = ? OR l.lead_status_new = ?)";
+        $facetTypes .= 'sss';
+        $facetValues[] = $status;
+        $facetValues[] = $status;
+        $facetValues[] = $status;
+    }
+
+    if ($assignedTo > 0) {
+        $facetWhere[] = "l.assigned_to = ?";
+        $facetTypes .= 'i';
+        $facetValues[] = $assignedTo;
+    }
+
+    if ($teamId > 0) {
+        $facetWhere[] = "COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID) = ?";
+        $facetTypes .= 'i';
+        $facetValues[] = $teamId;
+    }
+
+    if ($loanType !== '') {
+        $facetWhere[] = "l.loan_type = ?";
+        $facetTypes .= 's';
+        $facetValues[] = $loanType;
+    }
+
+    if ($search !== '') {
+        $like = '%' . $search . '%';
+        $facetWhere[] = "(
+            COALESCE(NULLIF(m.MAINDATABASE_NAME, ''), l.NAME, '') LIKE ?
+            OR COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE, '') LIKE ?
+            OR COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), l.COMPANY_NAME, '') LIKE ?
+            OR COALESCE(l.login_bank_name, '') LIKE ?
+            OR COALESCE(l.bank_name, '') LIKE ?
+            OR COALESCE(l.loan_app_no, '') LIKE ?
+            OR COALESCE(l.promo_code, '') LIKE ?
+            OR COALESCE(l.remarks, '') LIKE ?
+            OR COALESCE(l.dsa_name, '') LIKE ?
+            OR COALESCE(l.bank_rm_name, '') LIKE ?
+            OR COALESCE(u.NAME, '') LIKE ?
+            OR COALESCE(sup.NAME, '') LIKE ?
+        )";
+        $facetTypes .= str_repeat('s', 12);
+        for ($i = 0; $i < 12; $i++) {
+            $facetValues[] = $like;
+        }
+    }
+
+    $baseSqlWhere = 'WHERE ' . implode(' AND ', $baseWhere);
+    $facetSqlWhere = 'WHERE ' . implode(' AND ', $facetWhere);
+
+    $totalRows = executePreparedLeadSheetQuery(
+        $link,
+        "SELECT COUNT(*) AS cnt {$joins} {$baseSqlWhere}",
+        $baseTypes,
+        $baseValues
+    );
+    $recordsTotal = (int)($totalRows[0]['cnt'] ?? 0);
+
+    $tabCondQueue = buildLeadSheetTabCondition('login_queue');
+    $tabCondRework = buildLeadSheetTabCondition('rework');
+    $tabCondCases = buildLeadSheetTabCondition('login_cases');
+    $tabCondDisb = buildLeadSheetTabCondition('disbursed');
+    $tabCondRej = buildLeadSheetTabCondition('rejected');
+
+    $tabCountRows = executePreparedLeadSheetQuery(
+        $link,
+        "SELECT
+            COUNT(*) AS cnt_all,
+            SUM(CASE WHEN {$tabCondQueue} THEN 1 ELSE 0 END) AS cnt_login_queue,
+            SUM(CASE WHEN {$tabCondRework} THEN 1 ELSE 0 END) AS cnt_rework,
+            SUM(CASE WHEN {$tabCondCases} THEN 1 ELSE 0 END) AS cnt_login_cases,
+            SUM(CASE WHEN {$tabCondDisb} THEN 1 ELSE 0 END) AS cnt_disbursed,
+            SUM(CASE WHEN {$tabCondRej} THEN 1 ELSE 0 END) AS cnt_rejected
+         {$joins}
+         {$facetSqlWhere}",
+        $facetTypes,
+        $facetValues
+    );
+    $tc = $tabCountRows[0] ?? [];
+    $tabCounts = [
+        'all' => (int)($tc['cnt_all'] ?? 0),
+        'login_queue' => (int)($tc['cnt_login_queue'] ?? 0),
+        'rework' => (int)($tc['cnt_rework'] ?? 0),
+        'login_cases' => (int)($tc['cnt_login_cases'] ?? 0),
+        'disbursed' => (int)($tc['cnt_disbursed'] ?? 0),
+        'rejected' => (int)($tc['cnt_rejected'] ?? 0),
+    ];
+
+    $tabCondition = buildLeadSheetTabCondition($tab);
+    $fullWhere = $facetWhere;
+    if ($tabCondition !== '1=1') {
+        $fullWhere[] = $tabCondition;
+    }
+    $fullSqlWhere = 'WHERE ' . implode(' AND ', $fullWhere);
+
+    $filteredRows = executePreparedLeadSheetQuery(
+        $link,
+        "SELECT COUNT(*) AS cnt {$joins} {$fullSqlWhere}",
+        $facetTypes,
+        $facetValues
+    );
+    $recordsFiltered = (int)($filteredRows[0]['cnt'] ?? 0);
+
+    $orderMap = [
+        'login_date' => 'COALESCE(l.login_date, DATE(l.created_at))',
+        'customer_name' => "COALESCE(NULLIF(m.MAINDATABASE_NAME, ''), NULLIF(l.NAME, ''), '')",
+        'mobile' => "COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), NULLIF(l.MOBILE, ''), '')",
+        'company_name' => "COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), NULLIF(l.COMPANY_NAME, ''), '')",
+        'net_salary' => 'l.net_salary',
+        'salary_account' => 'l.salary_account',
+        'loan_amount' => 'l.loan_amount',
+        'loan_tenure' => 'l.loan_tenure',
+        'promo_code' => 'l.promo_code',
+        'tsa_display' => 'u.NAME',
+        'bank_name' => "COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, ''), '')",
+        'status_label' => "COALESCE(NULLIF(l.login_case_status, ''), NULLIF(l.lead_stage_new, ''), l.lead_status_new)",
+        'login_mode' => 'l.login_mode',
+        'loan_type' => 'l.loan_type',
+        'loan_app_no' => 'l.loan_app_no',
+        'login_location' => 'l.login_location',
+        'bank_rm_name' => 'l.bank_rm_name',
+        'dsa_name' => 'l.dsa_name',
+        'updated_at' => 'l.updated_at',
+        'lead_id' => 'l.lead_id',
+    ];
+    $orderExpr = $orderMap[$orderCol] ?? 'l.updated_at';
+
+    $limitSql = '';
+    $queryTypes = $facetTypes;
+    $queryValues = $facetValues;
+    if ($length > 0) {
+        $limitSql = ' LIMIT ?, ?';
+        $queryTypes .= 'ii';
+        $queryValues[] = $start;
+        $queryValues[] = $length;
+    }
+
+    $selectSql = "
+        SELECT
+            l.lead_id,
+            l.cust_id,
+            l.assigned_to,
+            COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID, 0) AS team_id,
+            COALESCE(l.login_date, DATE(l.created_at)) AS sheet_date,
+            l.login_date,
+            COALESCE(NULLIF(m.MAINDATABASE_NAME, ''), NULLIF(l.NAME, ''), CONCAT('Lead #', l.lead_id)) AS customer_name,
+            COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), NULLIF(l.MOBILE, ''), '') AS mobile,
+            COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), NULLIF(l.COMPANY_NAME, ''), '') AS company_name,
+            COALESCE(l.net_salary, '') AS net_salary,
+            COALESCE(l.salary_account, '') AS salary_account,
+            COALESCE(l.loan_amount, '') AS loan_amount,
+            COALESCE(l.loan_tenure, '') AS loan_tenure,
+            COALESCE(l.promo_code, '') AS promo_code,
+            COALESCE(u.NAME, '') AS officer_name,
+            COALESCE(sup.NAME, '') AS supervisor_name,
+            COALESCE(sup.ID, 0) AS supervisor_id,
+            COALESCE(t.TEAM_NAME, '') AS team_name,
+            COALESCE(l.bank_name, '') AS target_bank_name,
+            COALESCE(l.login_bank_name, '') AS login_bank_name,
+            COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, ''), '') AS bank_name,
+            l.lead_stage_new,
+            l.login_case_status,
+            l.lead_status_new,
+            l.is_locked_final,
+            l.rework_flag,
+            COALESCE(l.rework_reason, '') AS rework_reason,
+            COALESCE(l.rework_count, 0) AS rework_count,
+            COALESCE(l.login_mode, '') AS login_mode,
+            COALESCE(l.loan_type, '') AS loan_type,
+            COALESCE(l.loan_app_no, '') AS loan_app_no,
+            COALESCE(l.login_location, '') AS login_location,
+            COALESCE(l.bank_rm_name, '') AS bank_rm_name,
+            COALESCE(l.bt_details, '') AS bt_details,
+            COALESCE(l.remarks, '') AS remarks,
+            COALESCE(l.dsa_name, '') AS dsa_name,
+            COALESCE(m.MAINDATABASE_OTHER_INFO, '') AS other_info,
+            COALESCE(l.other_info_2, '') AS other_info_2,
+            l.parent_lead_id,
+            l.created_at,
+            l.updated_at
+        {$joins}
+        {$fullSqlWhere}
+        ORDER BY {$orderExpr} {$orderDir}, l.lead_id DESC
+        {$limitSql}
+    ";
+
+    $rawRows = executePreparedLeadSheetQuery($link, $selectSql, $queryTypes, $queryValues);
+    $rows = [];
+    foreach ($rawRows as $r) {
+        $statusDisplay = resolveLeadSheetStatusDisplay($r);
+        $r['tsa_display'] = formatLeadTsaDisplay(
+            $r['officer_name'],
+            $r['supervisor_name'],
+            (int)$r['assigned_to'],
+            (int)$r['supervisor_id']
+        );
+        $r['status_key'] = $statusDisplay['key'];
+        $r['status_label'] = $statusDisplay['label'];
+        $r['status_badge_class'] = $statusDisplay['badge_class'];
+        $r['is_locked_final'] = (int)$r['is_locked_final'];
+        $r['rework_flag'] = (int)$r['rework_flag'];
+        $r['rework_count'] = (int)$r['rework_count'];
+        $rows[] = $r;
+    }
+
+    return [
+        'recordsTotal' => $recordsTotal,
+        'recordsFiltered' => $recordsFiltered,
+        'tabCounts' => $tabCounts,
+        'rows' => $rows,
+    ];
+}

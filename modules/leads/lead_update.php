@@ -22,14 +22,11 @@ if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
 $leadId = (int)$_POST['lead_id'];
 $action = trim((string)($_POST['action'] ?? 'save_lead'));
 
-$accessibleUserIds = getAccessibleUserIds($link);
-$accessWhere = '';
-if (!isSuperAdmin() && !empty($accessibleUserIds)) {
-    $accessWhere = ' AND l.assigned_to IN (' . implode(',', array_map('intval', $accessibleUserIds)) . ')';
-}
+$accessCondition = getLeadAccessCondition($link, 'l');
+$accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
 
 $leadSql = "
-    SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status, l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, m.MAINDATABASE_MOBILE
+    SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status, l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE) AS MAINDATABASE_MOBILE
     FROM " . tn('TBL_LEADS') . " l
     LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
     WHERE l.lead_id = ?{$accessWhere}
@@ -53,7 +50,12 @@ $leadForCheck = [
     'team_id' => (int)($leadRow['team_id'] ?? 0),
     'login_case_status' => $leadRow['login_case_status'] ?? null,
 ];
+$isAjaxRequest = (($_POST['ajax'] ?? '') === '1') || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+
 if (!canEditLead($leadForCheck)) {
+    if ($isAjaxRequest) {
+        api_error('This lead is not in your tray. Pull it into your tray first.', 403);
+    }
     $_SESSION['success_message'] = 'This lead is not in your tray. Pull it into your tray first.';
     $_SESSION['flash_class'] = 'danger';
     header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId));
@@ -119,6 +121,9 @@ try {
         'rework_stage' => trim((string)($_POST['rework_stage'] ?? ''))
     ];
 
+    if (($_POST['keep_existing_mobile'] ?? '') === '1' && !empty($leadRow['MAINDATABASE_MOBILE'])) {
+        $payload['mobile'] = (string)$leadRow['MAINDATABASE_MOBILE'];
+    }
     if ($payload['customer_name'] === '' || $payload['mobile'] === '') {
         throw new RuntimeException('Customer name and mobile number are required.');
     }
@@ -336,11 +341,17 @@ try {
 
     mysqli_commit($link);
     $transactionStarted = false;
+    if ($isAjaxRequest) {
+        api_send_json(['success' => true, 'message' => 'Lead updated successfully.', 'lead_id' => $leadId]);
+    }
     $_SESSION['success_message'] = 'Lead updated successfully.';
     $_SESSION['flash_class'] = 'success';
 } catch (Throwable $e) {
     if ($transactionStarted) {
         mysqli_rollback($link);
+    }
+    if ($isAjaxRequest) {
+        api_error('Update failed: ' . $e->getMessage(), 400);
     }
     $_SESSION['success_message'] = 'Update failed: ' . $e->getMessage();
     $_SESSION['flash_class'] = 'danger';
