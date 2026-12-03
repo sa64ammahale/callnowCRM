@@ -65,6 +65,79 @@ function resolveLeadSheetStatusDisplay(array $row): array
     ];
 }
 
+function formatLeadInrCompact(float $amount): string
+{
+    if ($amount >= 10000000) {
+        return '₹' . number_format($amount / 10000000, 2) . ' Cr';
+    }
+    if ($amount >= 100000) {
+        return '₹' . number_format($amount / 100000, 2) . ' L';
+    }
+    return '₹' . number_format($amount, 0);
+}
+
+function fetchLeadSheetKpiSummaryFromWhere(mysqli $link, string $joins, string $baseSqlWhere, string $baseTypes, array $baseValues): array
+{
+    $tabCondQueue = buildLeadSheetTabCondition('login_queue');
+    $tabCondRework = buildLeadSheetTabCondition('rework');
+    $tabCondDisb = buildLeadSheetTabCondition('disbursed');
+    $tabCondRej = buildLeadSheetTabCondition('rejected');
+
+    $rows = executePreparedLeadSheetQuery(
+        $link,
+        "SELECT
+            COUNT(*) AS total_leads,
+            SUM(CASE WHEN {$tabCondQueue} THEN 1 ELSE 0 END) AS login_queue,
+            SUM(CASE WHEN {$tabCondRework} THEN 1 ELSE 0 END) AS rework,
+            SUM(CASE WHEN l.login_case_status IN ('LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING') THEN 1 ELSE 0 END) AS in_login_uw,
+            SUM(CASE WHEN l.login_case_status = 'SANCTIONED' THEN 1 ELSE 0 END) AS sanctioned,
+            SUM(CASE WHEN {$tabCondDisb} THEN 1 ELSE 0 END) AS disbursed,
+            SUM(CASE WHEN {$tabCondDisb} THEN COALESCE(l.loan_amount, 0) ELSE 0 END) AS disbursed_volume,
+            SUM(CASE WHEN {$tabCondRej} THEN 1 ELSE 0 END) AS rejected
+         {$joins}
+         {$baseSqlWhere}",
+        $baseTypes,
+        $baseValues
+    );
+
+    $r = $rows[0] ?? [];
+    $disbursedVol = (float)($r['disbursed_volume'] ?? 0);
+
+    return [
+        'total' => (int)($r['total_leads'] ?? 0),
+        'login_queue' => (int)($r['login_queue'] ?? 0),
+        'rework' => (int)($r['rework'] ?? 0),
+        'in_login_uw' => (int)($r['in_login_uw'] ?? 0),
+        'sanctioned' => (int)($r['sanctioned'] ?? 0),
+        'disbursed' => (int)($r['disbursed'] ?? 0),
+        'disbursed_volume' => $disbursedVol,
+        'disbursed_volume_formatted' => formatLeadInrCompact($disbursedVol),
+        'rejected' => (int)($r['rejected'] ?? 0),
+    ];
+}
+
+function fetchLeadSheetKpiSummary(mysqli $link, string $range = 'all', string $from = '', string $to = ''): array
+{
+    $joins = "
+        FROM " . tn('TBL_LEADS') . " l
+        LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
+        LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = l.assigned_to
+    ";
+    $baseWhere = ['1=1'];
+    $accessCondition = getLeadAccessCondition($link, 'l');
+    if ($accessCondition !== null && $accessCondition !== '') {
+        $baseWhere[] = $accessCondition;
+    }
+    if ($range !== '' && $range !== 'all') {
+        $dateConfig = getLeadDateFilterConfig($range, $from, $to, 'l');
+        if (!empty($dateConfig['sql']) && $dateConfig['sql'] !== '1=1') {
+            $baseWhere[] = $dateConfig['sql'];
+        }
+    }
+    $baseSqlWhere = 'WHERE ' . implode(' AND ', $baseWhere);
+    return fetchLeadSheetKpiSummaryFromWhere($link, $joins, $baseSqlWhere, '', []);
+}
+
 function executePreparedLeadSheetQuery(mysqli $link, string $sql, string $types, array $values): array
 {
     $stmt = mysqli_prepare($link, $sql);
@@ -339,10 +412,13 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
         $rows[] = $r;
     }
 
+    $kpiSummary = fetchLeadSheetKpiSummaryFromWhere($link, $joins, $baseSqlWhere, $baseTypes, $baseValues);
+
     return [
         'recordsTotal' => $recordsTotal,
         'recordsFiltered' => $recordsFiltered,
         'tabCounts' => $tabCounts,
+        'kpiSummary' => $kpiSummary,
         'rows' => $rows,
     ];
 }

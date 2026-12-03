@@ -80,9 +80,7 @@ $viewParams = array_filter([
 $viewQs = !empty($viewParams) ? ('?' . http_build_query($viewParams)) : '';
 $salesBoardUrl = url('modules/leads/lead_pipeline.php') . '?' . http_build_query(array_merge(['board' => 'sales'], $viewParams));
 $loginBoardUrl = url('modules/leads/lead_pipeline.php') . '?' . http_build_query(array_merge(['board' => 'login'], $viewParams));
-$listUrl = url('modules/leads/lead_list.php') . $viewQs;
 $sheetUrl = url('modules/leads/lead_sheet.php') . $viewQs;
-$dashUrl = url('modules/leads/leads_dashboard.php') . $viewQs;
 $pipelineUrl = url('modules/leads/lead_pipeline.php') . '?' . http_build_query(array_merge(['board' => $board], $viewParams));
 
 $salespeople = getLeadAssignableUsers($link);
@@ -156,7 +154,7 @@ foreach ($pipelineOrder as $st) {
 <div class="pl-breadcrumb">
     <a href="<?= url('dashboard.php') ?>">Home</a>
     <i class="bi bi-chevron-right pl-breadcrumb-divider"></i>
-    <a href="<?= url('modules/leads/leads_dashboard.php') ?>">Leads</a>
+    <a href="<?= htmlspecialchars($sheetUrl, ENT_QUOTES, 'UTF-8') ?>">Leads</a>
     <i class="bi bi-chevron-right pl-breadcrumb-divider"></i>
     <span class="pl-breadcrumb-active">Pipeline Board</span>
 </div>
@@ -175,20 +173,16 @@ foreach ($pipelineOrder as $st) {
         </div>
     </div>
     <div class="pl-header-actions">
-        <a href="<?= htmlspecialchars($dashUrl) ?>" class="pl-btn-secondary">
-            <i class="bi bi-bar-chart"></i>
-            <span>Analytics</span>
-        </a>
-        <a href="<?= htmlspecialchars($listUrl) ?>" class="pl-btn-secondary">
-            <i class="bi bi-table"></i>
-            <span>Register</span>
-        </a>
-        <a href="<?= htmlspecialchars($sheetUrl) ?>" class="pl-btn-secondary">
+        <a href="<?= htmlspecialchars($sheetUrl, ENT_QUOTES, 'UTF-8') ?>" class="pl-btn-secondary">
             <i class="bi bi-file-earmark-spreadsheet"></i>
             <span>Login Sheet</span>
         </a>
+        <a href="<?= htmlspecialchars($pipelineUrl, ENT_QUOTES, 'UTF-8') ?>" class="pl-btn-secondary active" aria-current="page" style="background: rgba(255,255,255,0.28); border-color: rgba(255,255,255,0.65); font-weight: 700;">
+            <i class="bi bi-kanban"></i>
+            <span>Kanban Board</span>
+        </a>
         <?php if (can('manage_leads')): ?>
-        <a href="<?= url('modules/leads/lead_insert.php') ?>" class="pl-btn-primary">
+        <a href="<?= url('modules/leads/lead_view.php') ?>" class="pl-btn-primary">
             <i class="bi bi-plus-lg"></i>
             <span>Add Lead</span>
         </a>

@@ -14,6 +14,8 @@ if (!in_array($activeTab, $validTabs, true)) {
     $activeTab = 'all';
 }
 
+$prefillSearch = trim((string)($_GET['q'] ?? ''));
+
 $leadDateFilter = getLeadDateFilterConfig($_GET['range'] ?? 'all', $_GET['from'] ?? '', $_GET['to'] ?? '');
 $viewParams = array_filter([
     'range' => $leadDateFilter['range'] !== 'this_month' && $leadDateFilter['range'] !== 'all' ? $leadDateFilter['range'] : null,
@@ -23,9 +25,8 @@ $viewParams = array_filter([
 $viewQs = !empty($viewParams) ? ('?' . http_build_query($viewParams)) : '';
 
 $pipelineUrl = url('modules/leads/lead_pipeline.php') . $viewQs;
-$listUrl = url('modules/leads/lead_list.php') . $viewQs;
 $sheetUrl = url('modules/leads/lead_sheet.php') . $viewQs;
-$dashUrl = url('modules/leads/leads_dashboard.php') . $viewQs;
+$kpiSummary = fetchLeadSheetKpiSummary($link, $leadDateFilter['range'], $leadDateFilter['from'], $leadDateFilter['to']);
 
 $accessCondition = getLeadAccessCondition($link, 'l');
 $accessWhere = $accessCondition ? ('WHERE ' . $accessCondition) : '';
@@ -82,6 +83,53 @@ include __DIR__ . '/../../php_scripts/header.php';
 ?>
 
 <style>
+.ls-kpi-bar {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.55rem;
+    margin-bottom: 0.875rem;
+}
+@media (max-width: 1199.98px) {
+    .ls-kpi-bar {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+@media (max-width: 575.98px) {
+    .ls-kpi-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+.ls-kpi-card {
+    background: var(--surface, #fff);
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 0.6rem;
+    padding: 0.55rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.ls-kpi-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-secondary, #64748b);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ls-kpi-val {
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--text-primary, #0f172a);
+}
+.ls-kpi-sub {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #059669;
+}
 .ls-tabs-wrap {
     display: flex;
     flex-wrap: wrap;
@@ -208,7 +256,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb mb-2">
         <li class="breadcrumb-item"><a href="<?= url('dashboard.php') ?>">Home</a></li>
-        <li class="breadcrumb-item"><a href="<?= url('modules/leads/leads_dashboard.php') ?>">Leads</a></li>
+        <li class="breadcrumb-item"><a href="<?= htmlspecialchars($sheetUrl, ENT_QUOTES, 'UTF-8') ?>">Leads</a></li>
         <li class="breadcrumb-item active" aria-current="page">Login Sheet</li>
     </ol>
 </nav>
@@ -222,23 +270,52 @@ include __DIR__ . '/../../php_scripts/header.php';
         <p class="crm-module-header-desc">21-column operational sheet with live queue tabs, rework loop, multi-bank cloning, and finality lock</p>
     </div>
     <div class="crm-module-header-actions">
-        <a href="<?= htmlspecialchars($pipelineUrl) ?>" class="btn btn-secondary btn-sm">
-            <i class="bi bi-kanban"></i> Pipeline Board
-        </a>
-        <a href="<?= htmlspecialchars($listUrl) ?>" class="btn btn-secondary btn-sm">
-            <i class="bi bi-person-lines-fill"></i> Lead Register
-        </a>
-        <a href="<?= htmlspecialchars($sheetUrl) ?>" class="btn btn-primary btn-sm active">
-            <i class="bi bi-file-earmark-spreadsheet"></i> Login Sheet
-        </a>
-        <a href="<?= htmlspecialchars($dashUrl) ?>" class="btn btn-secondary btn-sm">
-            <i class="bi bi-bar-chart"></i> Analytics
-        </a>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Leads View Toggle">
+            <a href="<?= htmlspecialchars($sheetUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary active">
+                <i class="bi bi-file-earmark-spreadsheet"></i> Login Sheet
+            </a>
+            <a href="<?= htmlspecialchars($pipelineUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-secondary">
+                <i class="bi bi-kanban"></i> Kanban Board
+            </a>
+        </div>
         <?php if (can('manage_leads')): ?>
-        <a href="<?= url('modules/leads/lead_insert.php') ?>" class="btn btn-success btn-sm">
+        <a href="<?= url('modules/leads/lead_view.php') ?>" class="btn btn-success btn-sm">
             <i class="bi bi-plus-lg"></i> Add Lead
         </a>
         <?php endif; ?>
+    </div>
+</div>
+
+<!-- Compact KPI Summary Bar -->
+<div class="ls-kpi-bar" id="lsKpiBar">
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label">Total Leads</span>
+        <span class="ls-kpi-val" id="kpiTotalLeads"><?= number_format($kpiSummary['total']) ?></span>
+    </div>
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label text-primary">Login Queue</span>
+        <span class="ls-kpi-val text-primary" id="kpiLoginQueue"><?= number_format($kpiSummary['login_queue']) ?></span>
+    </div>
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label text-warning">Rework</span>
+        <span class="ls-kpi-val text-warning" id="kpiRework"><?= number_format($kpiSummary['rework']) ?></span>
+    </div>
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label text-info">In Login / Bank UW</span>
+        <span class="ls-kpi-val text-info" id="kpiInLoginUw"><?= number_format($kpiSummary['in_login_uw']) ?></span>
+    </div>
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label text-success">Sanctioned</span>
+        <span class="ls-kpi-val text-success" id="kpiSanctioned"><?= number_format($kpiSummary['sanctioned']) ?></span>
+    </div>
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label text-success">Disbursed</span>
+        <span class="ls-kpi-val text-success" id="kpiDisbursed"><?= number_format($kpiSummary['disbursed']) ?></span>
+        <span class="ls-kpi-sub" id="kpiDisbursedVol"><?= htmlspecialchars($kpiSummary['disbursed_volume_formatted'], ENT_QUOTES, 'UTF-8') ?></span>
+    </div>
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label text-danger">Rejected</span>
+        <span class="ls-kpi-val text-danger" id="kpiRejected"><?= number_format($kpiSummary['rejected']) ?></span>
     </div>
 </div>
 
@@ -345,7 +422,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <label class="form-label small fw-semibold mb-1">Search</label>
                 <div class="input-group input-group-sm">
                     <span class="input-group-text"><i class="bi bi-search"></i></span>
-                    <input type="text" id="lsFilterSearch" class="form-control" placeholder="Customer, mobile, bank, app no, TSA...">
+                    <input type="text" id="lsFilterSearch" class="form-control" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Customer, mobile, bank, app no, TSA...">
                 </div>
             </div>
             <div class="col-auto">
@@ -706,6 +783,18 @@ include __DIR__ . '/../../php_scripts/header.php';
         });
     }
 
+    function updateKpiBar(kpi) {
+        if (!kpi) return;
+        if (kpi.total !== undefined) $('#kpiTotalLeads').text(Number(kpi.total).toLocaleString());
+        if (kpi.login_queue !== undefined) $('#kpiLoginQueue').text(Number(kpi.login_queue).toLocaleString());
+        if (kpi.rework !== undefined) $('#kpiRework').text(Number(kpi.rework).toLocaleString());
+        if (kpi.in_login_uw !== undefined) $('#kpiInLoginUw').text(Number(kpi.in_login_uw).toLocaleString());
+        if (kpi.sanctioned !== undefined) $('#kpiSanctioned').text(Number(kpi.sanctioned).toLocaleString());
+        if (kpi.disbursed !== undefined) $('#kpiDisbursed').text(Number(kpi.disbursed).toLocaleString());
+        if (kpi.disbursed_volume_formatted !== undefined) $('#kpiDisbursedVol').text(kpi.disbursed_volume_formatted);
+        if (kpi.rejected !== undefined) $('#kpiRejected').text(Number(kpi.rejected).toLocaleString());
+    }
+
     var dtButtons = [];
     if (CAN_EXPORT) {
         dtButtons.push(
@@ -756,6 +845,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                 rowCache = {};
                 if (json && json.tabCounts) {
                     updateTabBadges(json.tabCounts);
+                }
+                if (json && json.kpiSummary) {
+                    updateKpiBar(json.kpiSummary);
                 }
                 var rows = (json && json.data) ? json.data : [];
                 rows.forEach(function (r) {

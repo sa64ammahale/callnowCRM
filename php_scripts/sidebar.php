@@ -14,7 +14,7 @@ function navActive($patterns) {
 }
 
 $isWorkspaceActive = navActive(['dashboard.php', 'profile.php']);
-$isLeadsActive     = navActive(['lead_pipeline.php', 'lead_list.php', 'lead_sheet.php', 'lead_view.php', 'leads_dashboard.php', 'lead_insert.php']);
+$isLeadsActive     = navActive(['lead_sheet.php', 'lead_pipeline.php', 'lead_view.php', 'leads_dashboard.php', 'lead_insert.php', 'lead_list.php']);
 $isDataActive      = navActive(['data_management_main.php', 'data_management_temporary.php', 'upload_data.php', 'add_single_number.php', 'add_update_status.php', 'ViewDND.php', 'download_bach.php']);
 $isReportsActive   = navActive(['call_history.php', 'Reports.php', 'manage_activity.php']);
 $isUsersActive     = navActive(['users_view.php', 'users_add.php', 'teams_dashboard.php', 'team_members.php']);
@@ -72,26 +72,18 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             </button>
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
-                    <a class="app-sidebar-link <?= navActive(['lead_pipeline.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_pipeline.php') ?>" title="Pipeline Kanban Board">
-                        <i class="bi bi-kanban"></i>
-                        <span class="link-text">Pipeline Board</span>
-                    </a>
-                    <a class="app-sidebar-link <?= navActive(['lead_list.php', 'lead_view.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_list.php') ?>" title="View Leads Register">
-                        <i class="bi bi-person-lines-fill"></i>
-                        <span class="link-text">View Leads</span>
-                    </a>
-                    <a class="app-sidebar-link <?= navActive(['lead_sheet.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_sheet.php') ?>" title="Login &amp; Case Tracking Sheet">
+                    <a class="app-sidebar-link <?= navActive(['lead_sheet.php', 'lead_list.php', 'leads_dashboard.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_sheet.php') ?>" title="Leads &amp; Login Sheet">
                         <i class="bi bi-file-earmark-spreadsheet"></i>
-                        <span class="link-text">Login Sheet</span>
+                        <span class="link-text">Leads &amp; Login Sheet</span>
                     </a>
-                    <a class="app-sidebar-link <?= navActive(['leads_dashboard.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/leads_dashboard.php') ?>" title="Leads Analytics">
-                        <i class="bi bi-bar-chart-line"></i>
-                        <span class="link-text">Leads Analytics</span>
+                    <a class="app-sidebar-link <?= navActive(['lead_pipeline.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_pipeline.php') ?>" title="Kanban Pipeline">
+                        <i class="bi bi-kanban"></i>
+                        <span class="link-text">Kanban Pipeline</span>
                     </a>
                     <?php if (can('manage_leads')): ?>
-                    <a class="app-sidebar-link <?= navActive(['lead_insert.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_insert.php') ?>" title="Add New Lead">
+                    <a class="app-sidebar-link <?= navActive(['lead_view.php', 'lead_insert.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_view.php') ?>" title="Add New Lead">
                         <i class="bi bi-plus-circle"></i>
-                        <span class="link-text">Add New Lead</span>
+                        <span class="link-text">+ Add New Lead</span>
                     </a>
                     <?php endif; ?>
                 </div>

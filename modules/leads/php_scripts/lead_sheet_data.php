@@ -95,5 +95,6 @@ api_send_json([
     'recordsTotal' => $dataset['recordsTotal'],
     'recordsFiltered' => $dataset['recordsFiltered'],
     'tabCounts' => $dataset['tabCounts'],
+    'kpiSummary' => $dataset['kpiSummary'],
     'data' => $data,
 ]);
