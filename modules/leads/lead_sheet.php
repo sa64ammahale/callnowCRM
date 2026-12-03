@@ -215,41 +215,56 @@ include __DIR__ . '/../../php_scripts/header.php';
     border-collapse: separate;
     border-spacing: 0;
     width: 100% !important;
+    background-color: #171923;
+    color: #e2e8f0;
+    --bs-table-bg: transparent;
+    --bs-table-accent-bg: transparent;
+    --bs-table-striped-bg: transparent;
+    --bs-table-hover-bg: transparent;
 }
 #leadSheetTable thead th {
     white-space: nowrap;
     font-size: 0.7rem;
     font-weight: 700;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
-    background: #f8fafc;
+    background: #0f111a;
+    color: #f8fafc;
     border-top: none;
     border-left: none;
     border-right: none;
-    border-bottom: 1px solid #eef0f4;
-    padding: 0.5rem 0.6rem;
+    border-bottom: 2px solid #2d3348;
+    padding: 0.55rem 0.65rem;
     vertical-align: middle;
 }
 #leadSheetTable tbody td {
     white-space: nowrap;
-    padding: 0.42rem 0.6rem;
+    padding: 0.45rem 0.65rem;
     vertical-align: middle;
     max-width: 240px;
     overflow: hidden;
     text-overflow: ellipsis;
+    color: #e2e8f0;
     border-top: none;
     border-left: none;
     border-right: none;
-    border-bottom: 1px solid #eef0f4;
+    border-bottom: 1px solid #262b3d;
+    box-shadow: none !important;
+}
+#leadSheetTable tbody td a {
+    color: #a5b4fc;
+}
+#leadSheetTable tbody td a:hover {
+    color: #c4b5fd;
 }
 #leadSheetTable tbody tr:nth-of-type(odd) > td {
-    background-color: #ffffff;
+    background-color: #171923 !important;
 }
 #leadSheetTable tbody tr:nth-of-type(even) > td {
-    background-color: #f8fafc;
+    background-color: #212534 !important;
 }
 #leadSheetTable tbody tr:hover > td {
-    background-color: #eef2ff !important;
+    background-color: #2b3148 !important;
 }
 #leadSheetTable th.ls-sticky-col-1,
 #leadSheetTable td.ls-sticky-col-1 {
@@ -258,11 +273,11 @@ include __DIR__ . '/../../php_scripts/header.php';
     z-index: 3;
     min-width: 170px;
     max-width: 210px;
-    box-shadow: 1px 0 0 var(--border-color, #e2e8f0);
+    box-shadow: 1px 0 0 #2d3348 !important;
 }
 #leadSheetTable thead th.ls-sticky-col-1 {
     z-index: 5;
-    background: #f8fafc;
+    background: #0f111a;
 }
 #leadSheetTable th.ls-sticky-col-2,
 #leadSheetTable td.ls-sticky-col-2 {
@@ -270,43 +285,55 @@ include __DIR__ . '/../../php_scripts/header.php';
     left: 170px;
     z-index: 3;
     min-width: 135px;
-    box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.12);
+    box-shadow: 2px 0 8px -2px rgba(0, 0, 0, 0.45) !important;
 }
 #leadSheetTable thead th.ls-sticky-col-2 {
     z-index: 5;
-    background: #f8fafc;
+    background: #0f111a;
 }
 #leadSheetTable th.ls-sticky-col-right,
 #leadSheetTable td.ls-sticky-col-right {
     position: sticky;
     right: 0;
     z-index: 3;
-    box-shadow: -2px 0 6px -2px rgba(15, 23, 42, 0.12);
+    box-shadow: -2px 0 8px -2px rgba(0, 0, 0, 0.45) !important;
 }
 #leadSheetTable thead th.ls-sticky-col-right {
     z-index: 5;
-    background: #f8fafc;
+    background: #0f111a;
 }
 #leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-1,
 #leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-2,
 #leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-right {
-    background-color: #ffffff;
+    background-color: #171923 !important;
 }
 #leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-1,
 #leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-2,
 #leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-right {
-    background-color: #f8fafc;
+    background-color: #212534 !important;
 }
 #leadSheetTable tbody tr:hover > td.ls-sticky-col-1,
 #leadSheetTable tbody tr:hover > td.ls-sticky-col-2,
 #leadSheetTable tbody tr:hover > td.ls-sticky-col-right {
-    background-color: #eef2ff !important;
+    background-color: #2b3148 !important;
 }
 #leadSheetTable tbody tr.ls-row-editing > td,
 #leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-1,
 #leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-2,
 #leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-right {
-    background-color: #eef2ff !important;
+    background-color: #2e3452 !important;
+}
+#leadSheetTable .ls-inline-input {
+    background-color: #0f111a;
+    color: #f8fafc;
+    border-color: #4c5678;
+}
+.dataTables_wrapper .dataTables_length label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    white-space: nowrap;
+    margin-bottom: 0;
 }
 #leadSheetTable tbody tr.ls-row-editing > td {
     overflow: visible;
