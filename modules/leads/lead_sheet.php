@@ -210,8 +210,48 @@ include __DIR__ . '/../../php_scripts/header.php';
     overflow-x: auto;
     position: relative;
 }
+#leadSheetTableCard {
+    background-color: #11131c !important;
+    border-color: #262b3d !important;
+    color: #cbd5e1;
+}
+#leadSheetTableCard .dt-length,
+#leadSheetTableCard .dt-length label,
+#leadSheetTableCard .dt-info {
+    color: #cbd5e1 !important;
+    font-size: 0.76rem;
+}
+#leadSheetTableCard .dt-length select {
+    background-color: #171923 !important;
+    color: #f8fafc !important;
+    border-color: #2d3348 !important;
+}
+#leadSheetTableCard .dt-paging .page-link {
+    background-color: #171923;
+    border-color: #2d3348;
+    color: #cbd5e1;
+    font-size: 0.75rem;
+}
+#leadSheetTableCard .dt-paging .page-item.active .page-link {
+    background-color: var(--primary, #6d45f9);
+    border-color: var(--primary, #6d45f9);
+    color: #fff;
+}
+#leadSheetTableCard .dt-paging .page-item.disabled .page-link {
+    background-color: #11131c;
+    color: #475569;
+}
+#leadSheetTableCard .dt-buttons .btn {
+    background-color: #171923;
+    border-color: #2d3348;
+    color: #e2e8f0;
+}
+#leadSheetTableCard .dt-buttons .btn:hover {
+    background-color: #212534;
+    border-color: #475569;
+}
 #leadSheetTable {
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     border-collapse: separate;
     border-spacing: 0;
     width: 100% !important;
@@ -224,17 +264,17 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 #leadSheetTable thead th {
     white-space: nowrap;
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
     text-transform: uppercase;
     background-color: #0f111a !important;
     color: #f8fafc !important;
     border-top: none;
     border-left: none;
-    border-right: none;
+    border-right: 1px solid #2a3045 !important;
     border-bottom: 2px solid #2d3348 !important;
-    padding: 0.6rem 0.7rem;
+    padding: 0.45rem 0.45rem;
     vertical-align: middle;
 }
 #leadSheetTable thead th .dt-column-order {
@@ -256,17 +296,26 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 #leadSheetTable tbody td {
     white-space: nowrap;
-    padding: 0.45rem 0.65rem;
+    padding: 0.34rem 0.45rem;
     vertical-align: middle;
-    max-width: 240px;
+    max-width: 220px;
     overflow: hidden;
     text-overflow: ellipsis;
     color: #e2e8f0;
     border-top: none;
     border-left: none;
-    border-right: none;
+    border-right: 1px solid #282e42 !important;
     border-bottom: 1px solid #262b3d;
     box-shadow: none !important;
+}
+#leadSheetTable th.ls-col-date,
+#leadSheetTable td.ls-col-date {
+    width: 80px;
+    min-width: 80px;
+    max-width: 86px;
+    font-size: 0.71rem;
+    padding-left: 0.35rem;
+    padding-right: 0.35rem;
 }
 #leadSheetTable tbody td a {
     color: #a5b4fc;
@@ -288,8 +337,8 @@ include __DIR__ . '/../../php_scripts/header.php';
     position: sticky;
     left: 0;
     z-index: 3;
-    min-width: 170px;
-    max-width: 210px;
+    min-width: 148px;
+    max-width: 185px;
     box-shadow: 1px 0 0 #2d3348 !important;
 }
 #leadSheetTable thead th.ls-sticky-col-1 {
@@ -299,9 +348,9 @@ include __DIR__ . '/../../php_scripts/header.php';
 #leadSheetTable th.ls-sticky-col-2,
 #leadSheetTable td.ls-sticky-col-2 {
     position: sticky;
-    left: 170px;
+    left: 148px;
     z-index: 3;
-    min-width: 135px;
+    min-width: 112px;
     box-shadow: 2px 0 8px -2px rgba(0, 0, 0, 0.45) !important;
 }
 #leadSheetTable thead th.ls-sticky-col-2 {
@@ -612,7 +661,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 </div>
 
 <!-- Google Sheet DataTable -->
-<div class="card shadow-sm">
+<div class="card shadow-sm" id="leadSheetTableCard">
     <div class="card-body p-2">
         <div class="ls-table-scroll">
             <table id="leadSheetTable" class="table table-striped table-hover table-sm align-middle mb-0">
@@ -1067,7 +1116,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     }, $sheetColumns), JSON_UNESCAPED_UNICODE) ?>;
 
     var SYSTEM_COL_DEFS = {
-        login_date: { data: 'sheet_date', render: function (d) { return esc(d || '—'); } },
+        login_date: { data: 'sheet_date', className: 'ls-col-date', render: function (d) { return esc(d || '—'); } },
         customer_name: {
             data: 'customer_name',
             className: 'ls-sticky-col-1',
