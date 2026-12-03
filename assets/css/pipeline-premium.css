@@ -500,13 +500,13 @@ body {
 
 /* Dark Kanban Board & Cards Override */
 .pl-col {
-    background: #11131c !important;
+    background: #0d0f17 !important;
     border: 1px solid #262b3d !important;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35) !important;
 }
 .pl-col-head {
-    background: #0f111a !important;
-    border-bottom: 1px solid #262b3d !important;
+    background: #141724 !important;
+    border-bottom: 1px solid #2a3146 !important;
 }
 .pl-col-title {
     color: #f8fafc !important;
@@ -522,47 +522,81 @@ body {
     outline: 2px dashed #8b5cf6 !important;
 }
 .pl-card {
-    background: #171923 !important;
-    border: 1px solid #2a3045 !important;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+    background: #1c2131 !important;
+    border: 1px solid #303850 !important;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3) !important;
 }
 .pl-card:hover {
-    background: #212534 !important;
-    border-color: #475569 !important;
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35) !important;
+    background: #242b3f !important;
+    border-color: #4f5d80 !important;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45) !important;
 }
+.pl-card.status-card-new,
+.pl-card.status-card-lead { border-left: 4px solid #713BFF !important; border-bottom: 3px solid #713BFF !important; }
+.pl-card.status-card-followup { border-left: 4px solid #0EA5E9 !important; border-bottom: 3px solid #0EA5E9 !important; }
+.pl-card.status-card-doc_pickup,
+.pl-card.status-card-internal_underwriting { border-left: 4px solid #F59E0B !important; border-bottom: 3px solid #F59E0B !important; }
+.pl-card.status-card-login_queue { border-left: 4px solid #06B6D4 !important; border-bottom: 3px solid #06B6D4 !important; }
+.pl-card.status-card-rework { border-left: 4px solid #F97316 !important; border-bottom: 3px solid #F97316 !important; background: #261f1d !important; }
+.pl-card.status-card-login { border-left: 4px solid #3B82F6 !important; border-bottom: 3px solid #3B82F6 !important; }
+.pl-card.status-card-hold { border-left: 4px solid #EAB308 !important; border-bottom: 3px solid #EAB308 !important; }
+.pl-card.status-card-pending { border-left: 4px solid #A855F7 !important; border-bottom: 3px solid #A855F7 !important; }
+.pl-card.status-card-bank_underwriting { border-left: 4px solid #8B5CF6 !important; border-bottom: 3px solid #8B5CF6 !important; }
+.pl-card.status-card-sanctioned { border-left: 4px solid #10B981 !important; border-bottom: 3px solid #10B981 !important; }
+.pl-card.status-card-disbursed { border-left: 4px solid #059669 !important; border-bottom: 3px solid #059669 !important; background: #132620 !important; }
+.pl-card.status-card-reject { border-left: 4px solid #F43F5E !important; border-bottom: 3px solid #F43F5E !important; background: #28171e !important; }
 .pl-card-title,
 .pl-card-title a {
     color: #f8fafc !important;
 }
 .pl-card-title:hover,
 .pl-card-title a:hover {
-    color: #a78bfa !important;
+    color: #c4b5fd !important;
 }
 .pl-card-sub {
-    color: #94a3b8 !important;
-}
-.pl-card-chip,
-.pl-card-meta-pill {
-    background: #0f111a !important;
-    border-color: #2d3348 !important;
     color: #cbd5e1 !important;
 }
+.pl-badge-phone {
+    background: rgba(59, 130, 246, 0.16) !important;
+    color: #93c5fd !important;
+    border: 1px solid rgba(59, 130, 246, 0.35) !important;
+}
+.pl-badge-phone:hover {
+    background: rgba(59, 130, 246, 0.28) !important;
+    color: #dbeafe !important;
+}
+.pl-badge-loan {
+    background: rgba(139, 92, 246, 0.2) !important;
+    color: #c4b5fd !important;
+    border: 1px solid rgba(139, 92, 246, 0.42) !important;
+}
+.pl-badge-type {
+    background: rgba(148, 163, 184, 0.14) !important;
+    color: #e2e8f0 !important;
+    border: 1px solid rgba(148, 163, 184, 0.3) !important;
+}
+.pl-badge-rework {
+    background: rgba(245, 158, 11, 0.22) !important;
+    color: #fcd34d !important;
+    border: 1px solid rgba(245, 158, 11, 0.45) !important;
+}
 .pl-card-footer {
-    border-top-color: #262b3d !important;
+    border-top-color: #2d354c !important;
 }
 .pl-card-date {
     color: #94a3b8 !important;
 }
+.pl-card-actions a,
 .pl-card-actions .btn,
 .pl-expand-btn {
-    background: #0f111a !important;
-    border-color: #2d3348 !important;
+    background: #111420 !important;
+    border: 1px solid #333c57 !important;
     color: #cbd5e1 !important;
 }
+.pl-card-actions a:hover,
 .pl-card-actions .btn:hover,
 .pl-expand-btn:hover {
-    background: #2b3148 !important;
+    background: #2b334b !important;
     color: #ffffff !important;
 }
 .pl-card-detail {
