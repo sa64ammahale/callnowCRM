@@ -565,5 +565,80 @@ if (function_exists('fetchLeadSheetDataset')) {
     }
 }
 
+echo "\n=== Section 5: Mobile API Backwards Compatibility & Lead Sheet Sync ===\n";
+
+$apiAuthFile = __DIR__ . '/../php_scripts/api_auth.php';
+assertTrue(file_exists($apiAuthFile), 'php_scripts/api_auth.php exists');
+if (file_exists($apiAuthFile)) {
+    if (!defined('API_SKIP_AUTO_AUTH')) {
+        define('API_SKIP_AUTO_AUTH', true);
+    }
+    require_once $apiAuthFile;
+}
+
+assertTrue(function_exists('syncCallToLeadsAndPipeline'), 'syncCallToLeadsAndPipeline() exists');
+
+if (function_exists('syncCallToLeadsAndPipeline')) {
+    $s5Tag = 'MobileApiTest' . random_int(1000, 9999);
+    $s5Mobile = '97777' . str_pad((string)random_int(10000, 99999), 5, '0', STR_PAD_LEFT);
+    $s5CustId = 0;
+    $s5LeadId = 0;
+
+    try {
+        $stmtM5 = mysqli_prepare($link, "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_UPLOAD_DATETIME) VALUES (?, ?, 'Mobile Corp', NOW())");
+        mysqli_stmt_bind_param($stmtM5, 'ss', $s5Tag, $s5Mobile);
+        mysqli_stmt_execute($stmtM5);
+        $s5CustId = (int)mysqli_insert_id($link);
+        mysqli_stmt_close($stmtM5);
+        assertTrue($s5CustId > 0, 'Created Section 5 test customer in TBL_MAIN');
+
+        $nextFollow1 = date('Y-m-d H:i:s', strtotime('+1 day'));
+        $s5LeadId = (int)syncCallToLeadsAndPipeline($link, 'MAIN', $s5CustId, 1, 'Interested', 'Mobile API interested call', $nextFollow1);
+        assertTrue($s5LeadId > 0, 'syncCallToLeadsAndPipeline creates lead on Interested call');
+
+        $st5 = mysqli_prepare($link, "SELECT lead_id, lead_status_new, lead_stage_new, login_case_status FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($st5, 'i', $s5LeadId);
+        mysqli_stmt_execute($st5);
+        $row5 = mysqli_stmt_get_result($st5)->fetch_assoc();
+        mysqli_stmt_close($st5);
+
+        assertSameValue('LEAD', $row5['lead_status_new'] ?? null, 'Mobile API insert sets lead_status_new = LEAD');
+        assertSameValue('NEW', $row5['lead_stage_new'] ?? null, 'Mobile API insert sets lead_stage_new = NEW');
+
+        $nextFollow2 = date('Y-m-d H:i:s', strtotime('+2 days'));
+        $s5CbLeadId = (int)syncCallToLeadsAndPipeline($link, 'MAIN', $s5CustId, 1, 'Callback', 'Mobile API callback update', $nextFollow2);
+        assertSameValue($s5LeadId, $s5CbLeadId, 'syncCallToLeadsAndPipeline returns existing lead_id on Callback');
+
+        $st5b = mysqli_prepare($link, "SELECT lead_id, lead_status_new, lead_stage_new FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($st5b, 'i', $s5LeadId);
+        mysqli_stmt_execute($st5b);
+        $row5b = mysqli_stmt_get_result($st5b)->fetch_assoc();
+        mysqli_stmt_close($st5b);
+
+        assertSameValue('FOLLOWUP', $row5b['lead_status_new'] ?? null, 'Mobile API callback sets lead_status_new = FOLLOWUP');
+        assertSameValue('FOLLOWUP', $row5b['lead_stage_new'] ?? null, 'Mobile API callback sets lead_stage_new = FOLLOWUP');
+
+        $s5SheetScript = "require '__ROOT__/php_scripts/config.php'; require '__ROOT__/php_scripts/hierarchy_engine.php'; define('USER_ID', 1); define('USER_ROLE', 'Super Admin'); function isSuperAdmin() { return true; } function isAdmin() { return false; } function isManager() { return false; } function isSupervisor() { return false; } function isOfficer() { return false; } function isBackOffice() { return false; } function can(\$k) { return true; } function getAccessibleUserIds(\$l) { return []; } require '__ROOT__/modules/leads/lead_common.php'; require '__ROOT__/modules/leads/lead_sheet_service.php'; echo json_encode(fetchLeadSheetDataset(\$link, ['tab' => 'all', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]));";
+        $s5SheetScript = str_replace(['__ROOT__', '__TAG__'], [$repoRoot, $s5Tag], $s5SheetScript);
+        $s5SheetOut = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($s5SheetScript));
+        $s5SheetData = is_string($s5SheetOut) ? json_decode(trim($s5SheetOut), true) : null;
+        $s5Rows = $s5SheetData['rows'] ?? [];
+        assertSameValue(1, count($s5Rows), 'fetchLeadSheetDataset returns mobile API lead');
+        if (!empty($s5Rows[0])) {
+            assertSameValue('FOLLOWUP', $s5Rows[0]['lead_stage_new'] ?? null, 'Sheet row exposes lead_stage_new = FOLLOWUP');
+            assertSameValue('FOLLOWUP', $s5Rows[0]['status_key'] ?? null, 'Sheet row status_key resolves to FOLLOWUP');
+        }
+    } finally {
+        if ($s5LeadId > 0) {
+            mysqli_query($link, "DELETE FROM " . tn('TBL_LEAD_FOLLOWUPS') . " WHERE lead_id = " . (int)$s5LeadId);
+            mysqli_query($link, "DELETE FROM " . tn('TBL_CONTACT_LEAD_CONVERSIONS') . " WHERE lead_id = " . (int)$s5LeadId);
+            mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id = " . (int)$s5LeadId);
+        }
+        if ($s5CustId > 0) {
+            mysqli_query($link, "DELETE FROM " . tn('TBL_MAIN') . " WHERE ID = " . (int)$s5CustId);
+        }
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);

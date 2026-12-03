@@ -437,8 +437,8 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
         if ($isLead) {
             if (!$existingL) {
                 $insLead = $link->prepare("INSERT INTO " . tn('TBL_LEADS') . " 
-                    (cust_id, NAME, MOBILE, COMPANY_NAME, loan_amount, loan_type, net_salary, salary_account, bank_name, loan_tenure, OTHER_INFO, assigned_to, assigned_by, created_by, updated_by, lead_status, lead_status_new, lead_stage, priority, remarks, next_followup_at, last_contacted_at, converted_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', 'LEAD', 'Hot', 'High', ?, ?, NOW(), NOW(), NOW(), NOW())");
+                    (cust_id, NAME, MOBILE, COMPANY_NAME, loan_amount, loan_type, net_salary, salary_account, bank_name, loan_tenure, OTHER_INFO, assigned_to, assigned_by, created_by, updated_by, lead_status, lead_status_new, lead_stage_new, lead_stage, priority, remarks, next_followup_at, last_contacted_at, converted_at, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', 'LEAD', 'NEW', 'Hot', 'High', ?, ?, NOW(), NOW(), NOW(), NOW())");
                 if ($insLead) {
                     $insLead->bind_param('issssssssssiiiiss', $mainCustId, $cName, $cMobile, $cCompany, $loanAmount, $loanType, $netSalary, $salaryAccount, $bankName, $loanTenure, $cOther, $userId, $userId, $userId, $userId, $notes, $nextFollowup);
                     $insLead->execute();
@@ -473,6 +473,7 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
                 $updLead = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET 
                     assigned_to = CASE WHEN assigned_to IS NULL OR assigned_to = 0 THEN ? ELSE assigned_to END,
                     lead_status_new = CASE WHEN lead_status_new IN ('LEAD', 'FOLLOWUP') OR lead_status_new IS NULL THEN 'LEAD' ELSE lead_status_new END,
+                    lead_stage_new = CASE WHEN lead_status_new = 'LEAD' AND (lead_stage_new IS NULL OR lead_stage_new IN ('', 'NEW', 'FOLLOWUP')) THEN 'NEW' ELSE lead_stage_new END,
                     lead_stage = CASE WHEN lead_status_new = 'LEAD' THEN 'Hot' ELSE lead_stage END,
                     priority = CASE WHEN lead_status_new = 'LEAD' THEN 'High' ELSE priority END,
                     lead_status = CASE WHEN lead_status_new = 'LEAD' THEN 'New' ELSE lead_status END,
@@ -502,7 +503,7 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
             // Callback: preserve Client Contact, do NOT create Lead, but record scheduled follow-up
             $existingLeadId = $existingL ? (int)$existingL['lead_id'] : null;
             if ($existingLeadId) {
-                $updLead = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET lead_status_new = CASE WHEN lead_status_new IN ('LEAD', 'FOLLOWUP') THEN 'FOLLOWUP' ELSE lead_status_new END, lead_status = CASE WHEN lead_status_new = 'FOLLOWUP' THEN 'Follow_Up' ELSE lead_status END, next_followup_at = COALESCE(?, next_followup_at), last_contacted_at = NOW(), updated_by = ?, updated_at = NOW() WHERE lead_id = ?");
+                $updLead = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET lead_status_new = CASE WHEN lead_status_new IN ('LEAD', 'FOLLOWUP') THEN 'FOLLOWUP' ELSE lead_status_new END, lead_stage_new = CASE WHEN lead_status_new = 'FOLLOWUP' THEN 'FOLLOWUP' ELSE lead_stage_new END, lead_status = CASE WHEN lead_status_new = 'FOLLOWUP' THEN 'Follow_Up' ELSE lead_status END, next_followup_at = COALESCE(?, next_followup_at), last_contacted_at = NOW(), updated_by = ?, updated_at = NOW() WHERE lead_id = ?");
                 $updLead->bind_param('sii', $nextFollowup, $userId, $existingLeadId);
                 $updLead->execute();
                 $updLead->close();
