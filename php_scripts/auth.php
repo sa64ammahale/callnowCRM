@@ -63,6 +63,7 @@ function isSuperAdmin() { return USER_ROLE === 'Super Admin' || USER_ID === 1; }
 function isManager() { return USER_ROLE === 'Manager'; }
 function isSupervisor() { return USER_ROLE === 'Supervisor'; }
 function isOfficer() { return USER_ROLE === 'Officer'; }
+function isBackOffice() { return USER_ROLE === 'Back Office'; }
 function canViewFullPhone(): bool {
     if (defined('USER_ID') && (int)USER_ID === 1) return true;
     $role = defined('USER_ROLE') ? USER_ROLE : ($_SESSION['role'] ?? '');

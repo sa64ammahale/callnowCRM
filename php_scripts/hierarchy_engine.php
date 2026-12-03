@@ -69,7 +69,29 @@ function ensureHierarchySchema(mysqli $link): void {
     $done = true;
 }
 
+function ensureBackOfficeRoleSchema(mysqli $link): void {
+    static $done = false;
+    if ($done) return;
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'back_office_role_ready_20261203')) {
+        $done = true;
+        return;
+    }
+
+    try {
+        @$link->query("INSERT IGNORE INTO " . tn('TBL_ROLES') . " (role_name, description, is_system) VALUES ('Back Office', 'Processes logged-in loan cases and manages post-login documentation.', 1)");
+        @$link->query("INSERT IGNORE INTO " . tn('TBL_PERMISSIONS') . " (permission_key, label, category, description, is_system) VALUES ('back_office_queue', 'Back Office Queue', 'Leads', 'Access the Back Office logged-in case queue and update case status', 1)");
+        @$link->query("INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Back Office', 'manage_leads', 1), ('Back Office', 'back_office_queue', 1), ('Back Office', 'view_reports', 1), ('Back Office', 'view_activity', 1), ('Super Admin', 'back_office_queue', 1), ('Admin', 'back_office_queue', 1)");
+
+        if (function_exists('crmMarkSchema')) {
+            crmMarkSchema($link, 'back_office_role_ready_20261203');
+        }
+    } catch (\Throwable $e) {}
+
+    $done = true;
+}
+
 ensureHierarchySchema($GLOBALS['link']);
+ensureBackOfficeRoleSchema($GLOBALS['link']);
 
 /**
  * Normalize role to one of the 4 primary hierarchy roles
@@ -83,6 +105,7 @@ function getNormalizedRole(string $role): string {
         'ADMIN' => 'Admin',
         'MANAGER' => 'Manager',
         'SUPERVISOR' => 'Supervisor',
+        'BACK OFFICE', 'BACKOFFICE', 'BACK OFFICE EXECUTIVE' => 'Back Office',
         'OFFICER', 'SALES OFFICER', 'CALLER', 'AGENT', 'TELECALLER' => 'Officer',
         default => 'Officer',
     };
@@ -97,6 +120,7 @@ function getRoleHierarchyLevel(string $role): int {
         'Admin'       => 4,
         'Manager'     => 3,
         'Supervisor'  => 2,
+        'Back Office' => 2,
         'Officer'     => 1,
         default       => 0,
     };
@@ -425,6 +449,10 @@ function getAuthorizedUserIds(mysqli $link, int $userId, string $role, ?int $use
         $combined = array_merge([$userId], $offIds);
         $accessible = array_diff($combined, $superAdminIds);
         return array_values(array_unique($accessible));
+    }
+
+    if ($normRole === 'Back Office') {
+        return [$userId];
     }
 
     // Officer: strictly self-only

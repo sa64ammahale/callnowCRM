@@ -84,7 +84,8 @@ INSERT IGNORE INTO `roles` (`id`, `role_name`, `description`, `is_system`, `crea
 (2, 'Admin',      'Full system access — all permissions.', 1, NOW()),
 (3, 'Manager',    'Manages teams, users, leads, and data operations.', 1, NOW()),
 (4, 'Supervisor', 'Oversees team leads and reports.', 1, NOW()),
-(5, 'Officer',    'Basic lead management only.', 1, NOW());
+(5, 'Officer',    'Basic lead management only.', 1, NOW()),
+(6, 'Back Office', 'Processes logged-in loan cases and manages post-login documentation.', 1, NOW());
 
 -- ============================================================
 -- 3. PERMISSIONS
@@ -111,6 +112,7 @@ INSERT IGNORE INTO `permissions` (`permission_key`, `label`, `category`, `descri
 ('export_data',         'Export Data',       'Data', 'Export database lists to CSV', 1, NOW()),
 ('assign_leads',        'Assign Leads',      'Leads', 'Assign leads / numbers to telecallers', 1, NOW()),
 ('manage_leads',        'Manage Leads',      'Leads', 'Create and edit leads', 1, NOW()),
+('back_office_queue',   'Back Office Queue', 'Leads', 'Access the Back Office logged-in case queue and update case status', 1, NOW()),
 ('delete_leads',        'Delete Leads',      'Leads', 'Delete lead records', 1, NOW()),
 ('view_reports',        'View Reports',      'Reporting', 'Access call-performance reports', 1, NOW()),
 ('manage_api',          'Manage API Access', 'Administration', 'Configure mobile API settings and tokens', 1, NOW()),
@@ -149,7 +151,9 @@ INSERT IGNORE INTO `role_permissions` (`role`, `permission_key`, `permission_val
 ('Officer','manage_users',0),('Officer','manage_teams',0),('Officer','manage_settings',0),
 ('Officer','view_activity',0),('Officer','manage_database',0),('Officer','upload_data',0),
 ('Officer','export_data',0),('Officer','assign_leads',0),('Officer','manage_leads',1),
-('Officer','delete_leads',0),('Officer','view_reports',1);
+('Officer','delete_leads',0),('Officer','view_reports',1),
+('Back Office','manage_leads',1),('Back Office','back_office_queue',1),('Back Office','view_reports',1),('Back Office','view_activity',1),
+('Super Admin','back_office_queue',1),('Admin','back_office_queue',1);
 
 -- ============================================================
 -- 5. USER_PERMISSIONS

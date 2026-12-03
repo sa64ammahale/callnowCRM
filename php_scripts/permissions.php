@@ -23,6 +23,7 @@ if (!function_exists('getTBL_PERMISSIONSeed')) {
             'export_db'           => ['label' => 'Export Database',   'category' => 'Data', 'description' => 'Export and download complete database records (Main & Temporary DB)', 'is_system' => 1],
             'assign_leads'        => ['label' => 'Assign Leads',      'category' => 'Leads', 'description' => 'Assign leads / numbers to telecallers', 'is_system' => 1],
             'manage_leads'        => ['label' => 'Manage Leads',      'category' => 'Leads', 'description' => 'Create and edit leads', 'is_system' => 1],
+            'back_office_queue'   => ['label' => 'Back Office Queue', 'category' => 'Leads', 'description' => 'Access the Back Office logged-in case queue and update case status', 'is_system' => 1],
             'delete_leads'        => ['label' => 'Delete Leads',      'category' => 'Leads', 'description' => 'Delete lead records', 'is_system' => 1],
             'view_reports'        => ['label' => 'View Reports',      'category' => 'Reporting', 'description' => 'Access call-performance reports', 'is_system' => 1],
             'manage_super_admin'  => ['label' => 'Manage Super Admin Panel', 'category' => 'Administration', 'description' => 'Access the super admin panel for limits, plans, and payment settings', 'is_system' => 1],
@@ -45,6 +46,9 @@ if (!function_exists('getTBL_PERMISSIONSeed')) {
                 'manage_users' => 1, 'manage_teams' => 0, 'assign_leads' => 1, 'manage_leads' => 1,
                 'export_data' => 0, 'export_db' => 0, 'view_reports' => 1, 'view_activity' => 1,
                 'manage_settings' => 0, 'manage_super_admin' => 0,
+            ],
+            'Back Office' => [
+                'manage_leads' => 1, 'back_office_queue' => 1, 'view_reports' => 1, 'view_activity' => 1, 'export_db' => 0,
             ],
             'Officer' => [
                 'manage_leads' => 1, 'view_reports' => 1, 'view_activity' => 1, 'export_db' => 0,
