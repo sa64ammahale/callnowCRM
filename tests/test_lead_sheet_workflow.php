@@ -1008,5 +1008,183 @@ if (function_exists('createLeadFromPayload')) {
     }
 }
 
+echo "\n=== Section 8A: Leads Customizer Schema & Service ===\n";
+
+$customizerServiceFile = __DIR__ . '/../modules/leads/lead_customizer_service.php';
+assertTrue(file_exists($customizerServiceFile), 'lead_customizer_service.php exists');
+if (file_exists($customizerServiceFile)) {
+    require_once $customizerServiceFile;
+}
+
+if (function_exists('ensureLeadCustomizerSchema')) {
+    ensureLeadCustomizerSchema($link);
+}
+
+$tblColsRes = mysqli_query($link, "SHOW TABLES LIKE 'lead_custom_columns'");
+assertTrue($tblColsRes && mysqli_num_rows($tblColsRes) === 1, 'lead_custom_columns table exists');
+$tblStagesRes = mysqli_query($link, "SHOW TABLES LIKE 'lead_pipeline_stages'");
+assertTrue($tblStagesRes && mysqli_num_rows($tblStagesRes) === 1, 'lead_pipeline_stages table exists');
+$tblDropRes = mysqli_query($link, "SHOW TABLES LIKE 'lead_dropdown_options'");
+assertTrue($tblDropRes && mysqli_num_rows($tblDropRes) === 1, 'lead_dropdown_options table exists');
+
+$leadsCustomJsonCol = mysqli_query($link, "SHOW COLUMNS FROM " . tn('TBL_LEADS') . " LIKE 'custom_fields_json'");
+assertTrue($leadsCustomJsonCol && mysqli_num_rows($leadsCustomJsonCol) === 1, 'leads_table has custom_fields_json column');
+
+$expectedSystemCols = [
+    'login_date', 'customer_name', 'mobile', 'company_name', 'net_salary',
+    'salary_account', 'loan_amount', 'loan_tenure', 'promo_code', 'tsa',
+    'login_bank_name', 'status', 'login_mode', 'loan_type', 'loan_app_no',
+    'login_location', 'bank_rm_name', 'bt_details', 'remarks', 'dsa_name', 'other_info'
+];
+
+if (function_exists('getLeadConfiguredColumns')) {
+    $allCols = getLeadConfiguredColumns($link);
+    $colKeys = array_column($allCols, 'column_key');
+    assertSameValue(21, count(array_intersect($expectedSystemCols, $colKeys)), '21 system columns seeded in lead_custom_columns');
+} else {
+    assertTrue(false, 'getLeadConfiguredColumns() exists');
+}
+
+if (function_exists('getLeadConfiguredStages')) {
+    $salesStages = getLeadConfiguredStages($link, 'sales');
+    $loginStages = getLeadConfiguredStages($link, 'login');
+    assertSameValue(4, count($salesStages), '4 sales stages seeded in lead_pipeline_stages');
+    assertSameValue(9, count($loginStages), '9 login stages seeded in lead_pipeline_stages');
+} else {
+    assertTrue(false, 'getLeadConfiguredStages() exists');
+}
+
+if (function_exists('getLeadConfiguredDropdowns')) {
+    $loanTypeRows = getLeadConfiguredDropdowns($link, 'loan_type');
+    $loginModeRows = getLeadConfiguredDropdowns($link, 'login_mode');
+    assertTrue(count($loanTypeRows) >= 10, 'default loan_type options seeded in lead_dropdown_options');
+    assertTrue(count($loginModeRows) >= 4, 'default login_mode options seeded in lead_dropdown_options');
+} else {
+    assertTrue(false, 'getLeadConfiguredDropdowns() exists');
+}
+
+$createdCustomColId = 0;
+$createdDropdownId = 0;
+
+try {
+    if (function_exists('saveLeadColumnConfig') && function_exists('deleteLeadCustomColumn')) {
+        $addColRes = saveLeadColumnConfig($link, [
+            'column_key' => 'cibil_score',
+            'display_label' => 'CIBIL Score',
+            'field_type' => 'number',
+            'show_in_sheet' => 1,
+            'show_in_form' => 1,
+        ]);
+        assertTrue(($addColRes['ok'] ?? false) === true, 'saveLeadColumnConfig adds custom column cibil_score');
+        $createdCustomColId = (int)($addColRes['id'] ?? 0);
+
+        $colsAfterAdd = getLeadConfiguredColumns($link);
+        $colMap = [];
+        foreach ($colsAfterAdd as $c) {
+            $colMap[$c['column_key']] = $c;
+        }
+        assertTrue(isset($colMap['cibil_score']), 'getLeadConfiguredColumns includes cibil_score');
+        assertSameValue('CIBIL Score', $colMap['cibil_score']['display_label'] ?? null, 'cibil_score display_label matches');
+
+        $sysCol = $colMap['tsa'] ?? null;
+        $sysColId = (int)($sysCol['id'] ?? 0);
+        assertTrue($sysColId > 0, 'System column tsa has valid id');
+
+        $updSysRes = saveLeadColumnConfig($link, [
+            'id' => $sysColId,
+            'display_label' => 'TSA Executive',
+            'sort_order' => 99,
+            'is_visible' => 0,
+            'show_in_sheet' => 0,
+        ]);
+        assertTrue(($updSysRes['ok'] ?? false) === true, 'Renaming/reordering/hiding system column succeeds');
+
+        $delSysRes = deleteLeadCustomColumn($link, $sysColId);
+        assertTrue(($delSysRes['ok'] ?? true) === false, 'deleteLeadCustomColumn rejects deleting system column');
+
+        $delCustomRes = deleteLeadCustomColumn($link, $createdCustomColId);
+        assertTrue(($delCustomRes['ok'] ?? false) === true, 'deleteLeadCustomColumn deletes custom column');
+        $createdCustomColId = 0;
+
+        // Restore tsa system column defaults
+        saveLeadColumnConfig($link, [
+            'id' => $sysColId,
+            'display_label' => 'TSA',
+            'sort_order' => 10,
+            'is_visible' => 1,
+            'show_in_sheet' => 1,
+        ]);
+    } else {
+        assertTrue(false, 'saveLeadColumnConfig() and deleteLeadCustomColumn() exist');
+    }
+
+    if (function_exists('saveLeadStageConfig') && function_exists('resetLeadCustomizerDefaults')) {
+        $updSalesStage = saveLeadStageConfig($link, [
+            'board' => 'sales',
+            'stage_key' => 'DOC_PICKUP',
+            'display_label' => 'Won / Docs Ready',
+            'color_hex' => '#16A34A',
+        ]);
+        assertTrue(($updSalesStage['ok'] ?? false) === true, 'saveLeadStageConfig updates DOC_PICKUP');
+
+        $salesMeta = leadSalesStageMeta();
+        assertSameValue('Won / Docs Ready', $salesMeta['DOC_PICKUP']['label'] ?? null, 'leadSalesStageMeta reflects updated DOC_PICKUP label');
+        assertSameValue('#16A34A', $salesMeta['DOC_PICKUP']['color_hex'] ?? null, 'leadSalesStageMeta reflects updated DOC_PICKUP color_hex');
+
+        $configuredSales = getLeadConfiguredStages($link, 'sales');
+        $docPickupRow = null;
+        foreach ($configuredSales as $stRow) {
+            if (($stRow['stage_key'] ?? '') === 'DOC_PICKUP') {
+                $docPickupRow = $stRow;
+                break;
+            }
+        }
+        assertSameValue('Won / Docs Ready', $docPickupRow['display_label'] ?? null, 'getLeadConfiguredStages(sales) reflects updated DOC_PICKUP');
+
+        $updLoginStage = saveLeadStageConfig($link, [
+            'board' => 'login',
+            'stage_key' => 'BANK_UNDERWRITING',
+            'display_label' => 'Credit Review',
+        ]);
+        assertTrue(($updLoginStage['ok'] ?? false) === true, 'saveLeadStageConfig updates BANK_UNDERWRITING');
+
+        $loginMeta = loginCaseStatusMeta();
+        assertSameValue('Credit Review', $loginMeta['BANK_UNDERWRITING']['label'] ?? null, 'loginCaseStatusMeta reflects updated BANK_UNDERWRITING label');
+
+        $resetRes = resetLeadCustomizerDefaults($link, 'stages');
+        assertTrue(($resetRes['ok'] ?? false) === true, 'resetLeadCustomizerDefaults(stages) succeeds');
+
+        $salesMetaAfterReset = leadSalesStageMeta();
+        $loginMetaAfterReset = loginCaseStatusMeta();
+        assertSameValue('Doc Pickup', $salesMetaAfterReset['DOC_PICKUP']['label'] ?? null, 'DOC_PICKUP label restored after reset');
+        assertSameValue('Bank Underwriting', $loginMetaAfterReset['BANK_UNDERWRITING']['label'] ?? null, 'BANK_UNDERWRITING label restored after reset');
+    } else {
+        assertTrue(false, 'saveLeadStageConfig() and resetLeadCustomizerDefaults() exist');
+    }
+
+    if (function_exists('saveLeadDropdownOption') && function_exists('deleteLeadDropdownOption')) {
+        $addDropRes = saveLeadDropdownOption($link, 'loan_type', 'Gold Loan');
+        assertTrue(($addDropRes['ok'] ?? false) === true, 'saveLeadDropdownOption adds Gold Loan');
+        $createdDropdownId = (int)($addDropRes['id'] ?? 0);
+
+        assertTrue(in_array('Gold Loan', loanTypeOptions(), true), 'loanTypeOptions() includes Gold Loan from DB');
+        assertTrue(in_array('EXPRESS', loginModeOptions(), true), 'loginModeOptions() includes EXPRESS from DB');
+
+        if ($createdDropdownId > 0) {
+            deleteLeadDropdownOption($link, $createdDropdownId);
+            $createdDropdownId = 0;
+        }
+    } else {
+        assertTrue(false, 'saveLeadDropdownOption() and deleteLeadDropdownOption() exist');
+    }
+} finally {
+    if ($createdCustomColId > 0 && function_exists('deleteLeadCustomColumn')) {
+        deleteLeadCustomColumn($link, $createdCustomColId);
+    }
+    if ($createdDropdownId > 0 && function_exists('deleteLeadDropdownOption')) {
+        deleteLeadDropdownOption($link, $createdDropdownId);
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);

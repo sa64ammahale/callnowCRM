@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../php_scripts/phone_helper.php';
+require_once __DIR__ . '/lead_customizer_service.php';
 
 function ensureLeadModuleSchema(mysqli $link): void
 {
@@ -8,6 +9,7 @@ function ensureLeadModuleSchema(mysqli $link): void
     if ($done) {
         return;
     }
+    ensureLeadCustomizerSchema($link);
     if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261204')) {
         $done = true;
         return;
@@ -301,7 +303,15 @@ function leadJourneySteps(): array
 
 function loginModeOptions(): array
 {
-    return ['ONLINE', 'MAIL', 'EXPRESS', 'PHYSICALLY'];
+    $defaults = ['ONLINE', 'MAIL', 'EXPRESS', 'PHYSICALLY'];
+    global $link;
+    if (isset($link) && $link instanceof mysqli && function_exists('getLeadConfiguredDropdowns')) {
+        $rows = getLeadConfiguredDropdowns($link, 'login_mode', true);
+        if (!empty($rows)) {
+            return array_values(array_map(static fn(array $r): string => (string)$r['option_value'], $rows));
+        }
+    }
+    return $defaults;
 }
 
 function leadSalesStageOptions(): array
@@ -311,32 +321,64 @@ function leadSalesStageOptions(): array
 
 function leadSalesStageMeta(): array
 {
-    return [
+    $meta = [
         'NEW' => [
             'label' => 'New',
             'icon' => 'bi-person-badge',
             'badge_class' => 'bg-primary',
+            'color_hex' => '#2563EB',
             'description' => 'Fresh lead in initial qualification.'
         ],
         'FOLLOWUP' => [
             'label' => 'Follow-up',
             'icon' => 'bi-arrow-repeat',
             'badge_class' => 'bg-info text-dark',
+            'color_hex' => '#0EA5E9',
             'description' => 'Waiting on customer response or next follow-up.'
         ],
         'DOC_PICKUP' => [
             'label' => 'Doc Pickup',
             'icon' => 'bi-file-earmark-check',
             'badge_class' => 'bg-warning text-dark',
+            'color_hex' => '#F59E0B',
             'description' => 'Documents collected and ready for login queue.'
         ],
         'REJECT' => [
             'label' => 'Reject',
             'icon' => 'bi-x-octagon',
             'badge_class' => 'bg-danger',
+            'color_hex' => '#DC2626',
             'description' => 'Lead rejected at sales stage.'
         ],
     ];
+
+    global $link;
+    if (isset($link) && $link instanceof mysqli && function_exists('getLeadConfiguredStages')) {
+        $rows = getLeadConfiguredStages($link, 'sales');
+        foreach ($rows as $row) {
+            $key = strtoupper((string)($row['stage_key'] ?? ''));
+            if ($key === '' || !isset($meta[$key])) {
+                continue;
+            }
+            if ((string)($row['display_label'] ?? '') !== '') {
+                $meta[$key]['label'] = (string)$row['display_label'];
+            }
+            if ((string)($row['color_hex'] ?? '') !== '') {
+                $meta[$key]['color_hex'] = (string)$row['color_hex'];
+            }
+            if ((string)($row['badge_class'] ?? '') !== '') {
+                $meta[$key]['badge_class'] = (string)$row['badge_class'];
+            }
+            if ((string)($row['icon'] ?? '') !== '') {
+                $meta[$key]['icon'] = (string)$row['icon'];
+            }
+            if ((string)($row['description'] ?? '') !== '') {
+                $meta[$key]['description'] = (string)$row['description'];
+            }
+        }
+    }
+
+    return $meta;
 }
 
 function loginCaseStatusOptions(): array
@@ -346,62 +388,99 @@ function loginCaseStatusOptions(): array
 
 function loginCaseStatusMeta(): array
 {
-    return [
+    $meta = [
         'LOGIN_QUEUE' => [
             'label' => 'Login Queue',
             'icon' => 'bi-inbox',
             'badge_class' => 'bg-secondary',
+            'color_hex' => '#64748B',
             'description' => 'Queued for Back Office document verification and bank login.'
         ],
         'REWORK' => [
             'label' => 'Rework',
             'icon' => 'bi-arrow-counterclockwise',
             'badge_class' => 'bg-danger',
+            'color_hex' => '#DC2626',
             'description' => 'Returned by Back Office for missing or corrected documents.'
         ],
         'LOGIN' => [
             'label' => 'Login',
             'icon' => 'bi-box-arrow-in-right',
             'badge_class' => 'bg-warning text-dark',
+            'color_hex' => '#F59E0B',
             'description' => 'File logged into the bank or lending partner.'
         ],
         'HOLD' => [
             'label' => 'Hold',
             'icon' => 'bi-pause-circle',
             'badge_class' => 'bg-warning text-dark',
+            'color_hex' => '#D97706',
             'description' => 'Case temporarily on hold pending clarification.'
         ],
         'PENDING' => [
             'label' => 'Pending',
             'icon' => 'bi-hourglass-split',
             'badge_class' => 'bg-info text-dark',
+            'color_hex' => '#0EA5E9',
             'description' => 'Pending additional bank or customer action.'
         ],
         'BANK_UNDERWRITING' => [
             'label' => 'Bank Underwriting',
             'icon' => 'bi-bank',
             'badge_class' => 'bg-purple',
+            'color_hex' => '#7C3AED',
             'description' => 'Under credit evaluation by the bank.'
         ],
         'SANCTIONED' => [
             'label' => 'Sanctioned',
             'icon' => 'bi-patch-check',
             'badge_class' => 'bg-success',
+            'color_hex' => '#16A34A',
             'description' => 'Loan approved by the bank.'
         ],
         'DISBURSED' => [
             'label' => 'Disbursed',
             'icon' => 'bi-cash-stack',
             'badge_class' => 'bg-dark',
+            'color_hex' => '#1E293B',
             'description' => 'Funds disbursed to customer.'
         ],
         'REJECT' => [
             'label' => 'Reject',
             'icon' => 'bi-x-octagon',
             'badge_class' => 'bg-danger',
+            'color_hex' => '#DC2626',
             'description' => 'Case declined or closed.'
         ],
     ];
+
+    global $link;
+    if (isset($link) && $link instanceof mysqli && function_exists('getLeadConfiguredStages')) {
+        $rows = getLeadConfiguredStages($link, 'login');
+        foreach ($rows as $row) {
+            $key = strtoupper((string)($row['stage_key'] ?? ''));
+            if ($key === '' || !isset($meta[$key])) {
+                continue;
+            }
+            if ((string)($row['display_label'] ?? '') !== '') {
+                $meta[$key]['label'] = (string)$row['display_label'];
+            }
+            if ((string)($row['color_hex'] ?? '') !== '') {
+                $meta[$key]['color_hex'] = (string)$row['color_hex'];
+            }
+            if ((string)($row['badge_class'] ?? '') !== '') {
+                $meta[$key]['badge_class'] = (string)$row['badge_class'];
+            }
+            if ((string)($row['icon'] ?? '') !== '') {
+                $meta[$key]['icon'] = (string)$row['icon'];
+            }
+            if ((string)($row['description'] ?? '') !== '') {
+                $meta[$key]['description'] = (string)$row['description'];
+            }
+        }
+    }
+
+    return $meta;
 }
 
 function syncLegacyLeadStatus(string $salesStage, ?string $caseStatus = null): string
@@ -467,7 +546,7 @@ function canEditLeadFields(array $lead, ?string $role = null): bool
 
 function loanTypeOptions(): array
 {
-    return [
+    $defaults = [
         'Personal Loan',
         'Home Loan',
         'Business Loan',
@@ -479,6 +558,14 @@ function loanTypeOptions(): array
         'Working Capital Loan',
         'Professional Loan'
     ];
+    global $link;
+    if (isset($link) && $link instanceof mysqli && function_exists('getLeadConfiguredDropdowns')) {
+        $rows = getLeadConfiguredDropdowns($link, 'loan_type', true);
+        if (!empty($rows)) {
+            return array_values(array_map(static fn(array $r): string => (string)$r['option_value'], $rows));
+        }
+    }
+    return $defaults;
 }
 
 function indianBankOptions(): array
