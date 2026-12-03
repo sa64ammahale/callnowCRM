@@ -7,42 +7,65 @@ requirePermission('manage_leads');
 ensureLeadModuleSchema($link);
 mysqli_set_charset($link, 'utf8mb4');
 
-$statusMeta = leadStatusMeta();
-$pipelineOrder = ['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
-$canMoveStage = canMoveLeadStage();
+$defaultBoard = (function_exists('isBackOffice') && isBackOffice()) ? 'login' : 'sales';
+$board = strtolower(trim((string)($_GET['board'] ?? $defaultBoard)));
+if (!in_array($board, ['sales', 'login'], true)) {
+    $board = $defaultBoard;
+}
+
+$canMoveStage = canMoveLeadStage() || ($board === 'login' && function_exists('isBackOffice') && isBackOffice());
 $canOverrideFinal = canChangeFinalLeadStatus();
 
-$stageColors = [
-    'LEAD' => ['bg' => '#713BFF', 'soft' => '#F5F3FF', 'border' => '#DDD6FE', 'accent' => '#713BFF'],
-    'FOLLOWUP' => ['bg' => '#0EA5E9', 'soft' => '#F0F9FF', 'border' => '#BAE6FD', 'accent' => '#0EA5E9'],
-    'INTERNAL_UNDERWRITING' => ['bg' => '#4F6BFF', 'soft' => '#EEF2FF', 'border' => '#C7D2FE', 'accent' => '#4F6BFF'],
-    'LOGIN' => ['bg' => '#F59E0B', 'soft' => '#FFFBEB', 'border' => '#FDE68A', 'accent' => '#F59E0B'],
-    'BANK_UNDERWRITING' => ['bg' => '#8B5CF6', 'soft' => '#F5F3FF', 'border' => '#DDD6FE', 'accent' => '#8B5CF6'],
-    'SANCTIONED' => ['bg' => '#10B981', 'soft' => '#ECFDF5', 'border' => '#A7F3D0', 'accent' => '#10B981'],
-    'DISBURSED' => ['bg' => '#059669', 'soft' => '#ECFDF5', 'border' => '#6EE7B7', 'accent' => '#059669'],
-    'REJECT' => ['bg' => '#F43F5E', 'soft' => '#FFF1F2', 'border' => '#FECDD3', 'accent' => '#F43F5E'],
-];
-
-$emptyIcons = [
-    'LEAD' => 'bi-person-badge',
-    'FOLLOWUP' => 'bi-arrow-repeat',
-    'INTERNAL_UNDERWRITING' => 'bi-building-check',
-    'LOGIN' => 'bi-box-arrow-in-right',
-    'BANK_UNDERWRITING' => 'bi-bank',
-    'SANCTIONED' => 'bi-shield-check',
-    'DISBURSED' => 'bi-cash-stack',
-    'REJECT' => 'bi-clipboard-x',
-];
+if ($board === 'login') {
+    $statusMeta = loginCaseStatusMeta();
+    $pipelineOrder = loginCaseStatusOptions();
+    $stageColors = [
+        'LOGIN_QUEUE' => ['bg' => '#4F6BFF', 'soft' => '#EEF2FF', 'border' => '#C7D2FE', 'accent' => '#4F6BFF'],
+        'REWORK' => ['bg' => '#EF4444', 'soft' => '#FEF2F2', 'border' => '#FECACA', 'accent' => '#EF4444'],
+        'LOGIN' => ['bg' => '#F59E0B', 'soft' => '#FFFBEB', 'border' => '#FDE68A', 'accent' => '#F59E0B'],
+        'HOLD' => ['bg' => '#D97706', 'soft' => '#FFFBEB', 'border' => '#FDE68A', 'accent' => '#D97706'],
+        'PENDING' => ['bg' => '#0EA5E9', 'soft' => '#F0F9FF', 'border' => '#BAE6FD', 'accent' => '#0EA5E9'],
+        'BANK_UNDERWRITING' => ['bg' => '#8B5CF6', 'soft' => '#F5F3FF', 'border' => '#DDD6FE', 'accent' => '#8B5CF6'],
+        'SANCTIONED' => ['bg' => '#10B981', 'soft' => '#ECFDF5', 'border' => '#A7F3D0', 'accent' => '#10B981'],
+        'DISBURSED' => ['bg' => '#059669', 'soft' => '#ECFDF5', 'border' => '#6EE7B7', 'accent' => '#059669'],
+        'REJECT' => ['bg' => '#F43F5E', 'soft' => '#FFF1F2', 'border' => '#FECDD3', 'accent' => '#F43F5E'],
+    ];
+    $emptyIcons = [
+        'LOGIN_QUEUE' => 'bi-inbox',
+        'REWORK' => 'bi-arrow-counterclockwise',
+        'LOGIN' => 'bi-box-arrow-in-right',
+        'HOLD' => 'bi-pause-circle',
+        'PENDING' => 'bi-hourglass-split',
+        'BANK_UNDERWRITING' => 'bi-bank',
+        'SANCTIONED' => 'bi-shield-check',
+        'DISBURSED' => 'bi-cash-stack',
+        'REJECT' => 'bi-clipboard-x',
+    ];
+} else {
+    $statusMeta = leadSalesStageMeta();
+    $pipelineOrder = leadSalesStageOptions();
+    $stageColors = [
+        'NEW' => ['bg' => '#713BFF', 'soft' => '#F5F3FF', 'border' => '#DDD6FE', 'accent' => '#713BFF'],
+        'FOLLOWUP' => ['bg' => '#0EA5E9', 'soft' => '#F0F9FF', 'border' => '#BAE6FD', 'accent' => '#0EA5E9'],
+        'DOC_PICKUP' => ['bg' => '#F59E0B', 'soft' => '#FFFBEB', 'border' => '#FDE68A', 'accent' => '#F59E0B'],
+        'REJECT' => ['bg' => '#F43F5E', 'soft' => '#FFF1F2', 'border' => '#FECDD3', 'accent' => '#F43F5E'],
+    ];
+    $emptyIcons = [
+        'NEW' => 'bi-person-badge',
+        'FOLLOWUP' => 'bi-arrow-repeat',
+        'DOC_PICKUP' => 'bi-file-earmark-check',
+        'REJECT' => 'bi-clipboard-x',
+    ];
+}
 
 $leadDateFilter = getLeadDateFilterConfig();
 $whereClauses = [];
-$accessibleUserIds = getAccessibleUserIds($link);
-if (!isSuperAdmin()) {
-    if (!empty($accessibleUserIds)) {
-        $whereClauses[] = 'l.assigned_to IN (' . implode(',', array_map('intval', $accessibleUserIds)) . ')';
-    } else {
-        $whereClauses[] = 'l.assigned_to = ' . (int)USER_ID;
-    }
+$accessCond = getLeadAccessCondition($link, 'l');
+if ($accessCond !== null && $accessCond !== '') {
+    $whereClauses[] = $accessCond;
+}
+if ($board === 'login') {
+    $whereClauses[] = 'l.login_case_status IS NOT NULL';
 }
 if (!empty($leadDateFilter['sql']) && $leadDateFilter['sql'] !== '1=1') {
     $whereClauses[] = $leadDateFilter['sql'];
@@ -55,15 +78,19 @@ $viewParams = array_filter([
     'to' => $leadDateFilter['to'] ?: null,
 ]);
 $viewQs = !empty($viewParams) ? ('?' . http_build_query($viewParams)) : '';
+$salesBoardUrl = url('modules/leads/lead_pipeline.php') . '?' . http_build_query(array_merge(['board' => 'sales'], $viewParams));
+$loginBoardUrl = url('modules/leads/lead_pipeline.php') . '?' . http_build_query(array_merge(['board' => 'login'], $viewParams));
 $listUrl = url('modules/leads/lead_list.php') . $viewQs;
 $sheetUrl = url('modules/leads/lead_sheet.php') . $viewQs;
 $dashUrl = url('modules/leads/leads_dashboard.php') . $viewQs;
-$pipelineUrl = url('modules/leads/lead_pipeline.php') . $viewQs;
+$pipelineUrl = url('modules/leads/lead_pipeline.php') . '?' . http_build_query(array_merge(['board' => $board], $viewParams));
 
 $salespeople = getLeadAssignableUsers($link);
 
-// 1. Fetch exact counts per stage for accurate summary and badges
-$countSql = "SELECT UPPER(COALESCE(NULLIF(l.lead_status_new, ''), 'LEAD')) as st, COUNT(*) as cnt FROM " . tn('TBL_LEADS') . " l {$where} GROUP BY st";
+$groupExpr = $board === 'login'
+    ? "UPPER(l.login_case_status)"
+    : "UPPER(COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW'))";
+$countSql = "SELECT {$groupExpr} AS st, COUNT(*) AS cnt FROM " . tn('TBL_LEADS') . " l {$where} GROUP BY st";
 $cntRes = mysqli_query($link, $countSql);
 $rawCounts = [];
 if ($cntRes) {
@@ -84,17 +111,20 @@ foreach ($pipelineOrder as $st) {
     }
 }
 
-// 2. Fetch initial chunk (up to 20 leads) per stage for balanced loading
 $cardsPerStage = 20;
 $columns = [];
 $stageRemaining = [];
 $initialLoadedTotal = 0;
 
 foreach ($pipelineOrder as $st) {
-    $stWhere = $where ? "{$where} AND l.lead_status_new = '{$st}'" : "WHERE l.lead_status_new = '{$st}'";
+    $stageCond = $board === 'login'
+        ? "l.login_case_status = '{$st}'"
+        : "COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW') = '{$st}'";
+    $stWhere = $where ? "{$where} AND {$stageCond}" : "WHERE {$stageCond}";
     $sql = "
         SELECT
-            l.lead_id, l.lead_status_new, l.login_mode, l.loan_type, l.loan_amount,
+            l.lead_id, l.lead_status_new, l.lead_stage_new, l.login_case_status, l.is_locked_final,
+            l.rework_reason, l.rework_count, l.login_mode, l.loan_type, l.loan_amount,
             l.loan_app_no, l.login_bank_name, l.login_date, l.net_salary, l.remarks,
             l.next_followup_at, l.created_at, l.updated_at, l.loan_tenure,
             l.salary_account, l.bank_name, l.bank_rm_name, l.bt_details, l.dsa_name,
@@ -138,9 +168,9 @@ foreach ($pipelineOrder as $st) {
             <i class="bi bi-kanban"></i>
         </div>
         <div>
-            <h1 class="pl-header-title">Lead Pipeline Board</h1>
+            <h1 class="pl-header-title"><?= $board === 'login' ? 'Login &amp; Case Pipeline' : 'Sales Pipeline Board' ?></h1>
             <p class="pl-header-subtitle">
-                <span id="plActivePipelineCount"><?= number_format($totalPipeline) ?></span> active leads across <?= count($pipelineOrder) - 1 ?> pipeline stages
+                <span id="plActivePipelineCount"><?= number_format($totalPipeline) ?></span> active <?= $board === 'login' ? 'cases' : 'leads' ?> across <?= count($pipelineOrder) - 1 ?> pipeline stages
             </p>
         </div>
     </div>
@@ -166,9 +196,26 @@ foreach ($pipelineOrder as $st) {
     </div>
 </div>
 
+<!-- Two-Stage Pipeline Tabs -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <ul class="nav nav-pills bg-white p-1 rounded-3 shadow-sm border">
+        <li class="nav-item">
+            <a class="nav-link <?= $board === 'sales' ? 'active' : 'text-secondary' ?>" href="<?= htmlspecialchars($salesBoardUrl, ENT_QUOTES, 'UTF-8') ?>">
+                <i class="bi bi-funnel me-1"></i>Sales Pipeline
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <?= $board === 'login' ? 'active' : 'text-secondary' ?>" href="<?= htmlspecialchars($loginBoardUrl, ENT_QUOTES, 'UTF-8') ?>">
+                <i class="bi bi-bank me-1"></i>Login &amp; Case Pipeline
+            </a>
+        </li>
+    </ul>
+</div>
+
 <!-- Date-wise Filter Toolbar (Defaults to Current Month) -->
 <div class="pl-date-toolbar mb-3 p-2 bg-white rounded-3 shadow-sm border d-flex flex-wrap align-items-center justify-content-between gap-2">
     <form method="GET" class="d-flex align-items-center flex-wrap gap-2 m-0" id="plDateFilterForm">
+        <input type="hidden" name="board" value="<?= htmlspecialchars($board, ENT_QUOTES, 'UTF-8') ?>">
         <div class="d-flex align-items-center gap-1 text-secondary small fw-bold">
             <i class="bi bi-calendar3 text-primary"></i>
             <span>Time Window:</span>
@@ -190,7 +237,7 @@ foreach ($pipelineOrder as $st) {
             <button type="submit" class="btn btn-primary btn-sm px-2"><i class="bi bi-funnel-fill me-1"></i>Apply</button>
         </div>
         <?php if ($leadDateFilter['range'] !== 'this_month'): ?>
-            <a href="<?= url('modules/leads/lead_pipeline.php') ?>" class="btn btn-outline-secondary btn-sm" title="Reset to This Month">
+            <a href="<?= url('modules/leads/lead_pipeline.php?board=' . urlencode($board)) ?>" class="btn btn-outline-secondary btn-sm" title="Reset to This Month">
                 <i class="bi bi-arrow-counterclockwise me-1"></i>Reset to This Month
             </a>
         <?php endif; ?>
@@ -342,7 +389,8 @@ foreach ($pipelineOrder as $st) {
                     <div class="pl-cards-container">
                         <?php if (!empty($leads)): ?>
                             <?php foreach ($leads as $lead): ?>
-                                <?= renderPipelineCard($lead, $status, $canMoveStage) ?>
+                                <?php $cardCanMove = $canMoveStage && (!isLeadLockedFinal($lead) || $canOverrideFinal); ?>
+                                <?= renderPipelineCard($lead, $status, $cardCanMove) ?>
                             <?php endforeach; ?>
                         <?php endif; ?>
                     </div>
@@ -384,6 +432,7 @@ foreach ($pipelineOrder as $st) {
 document.addEventListener('DOMContentLoaded', function() {
     var csrfToken = '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>';
     var ajaxUrl = '<?= url("modules/leads/php_scripts/lead_pipeline_ajax.php") ?>';
+    var activeBoard = '<?= htmlspecialchars($board, ENT_QUOTES, 'UTF-8') ?>';
     var canMoveStage = <?= $canMoveStage ? 'true' : 'false' ?>;
 
     function showToast(msg, isSuccess) {
@@ -464,6 +513,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         colBody.addEventListener('drop', function(e) {
             if (!canMoveStage || !draggedCard) return;
+            if (draggedCard.getAttribute('draggable') !== 'true') return;
             e.preventDefault();
             this.classList.remove('is-drop-target');
 
@@ -474,22 +524,33 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (fromStage === targetStage) return;
 
+            var reworkReason = '';
+            if (activeBoard === 'login' && targetStage === 'REWORK') {
+                reworkReason = prompt('Please enter the Rework reason (required):');
+                if (reworkReason === null || reworkReason.trim() === '') {
+                    showToast('Rework reason is required to move a lead to Rework.', false);
+                    return;
+                }
+                reworkReason = reworkReason.trim();
+            }
+
             if (!canOverrideFinal && (targetStage === 'DISBURSED' || targetStage === 'REJECT')) {
                 if (!confirm('Warning: Once marked ' + targetStage + ', this lead will be locked and only Admin or Super Admin can change it later. Do you want to proceed?')) {
                     return;
                 }
             }
 
+            var movingCard = draggedCard;
             var cardsContainer = this.querySelector('.pl-cards-container');
             var targetEmpty = this.querySelector('.pl-empty');
             var origContainer = sourceColBody ? sourceColBody.querySelector('.pl-cards-container') : null;
             var origEmpty = sourceColBody ? sourceColBody.querySelector('.pl-empty') : null;
 
-            cardsContainer.prepend(draggedCard);
-            draggedCard.setAttribute('data-stage', targetStage);
+            cardsContainer.prepend(movingCard);
+            movingCard.setAttribute('data-stage', targetStage);
 
-            draggedCard.className = draggedCard.className.replace(/status-card-[a-z_]+/g, '').trim();
-            draggedCard.classList.add('status-card-' + targetStage.toLowerCase());
+            movingCard.className = movingCard.className.replace(/status-card-[a-z_]+/g, '').trim();
+            movingCard.classList.add('status-card-' + targetStage.toLowerCase());
 
             if (targetEmpty) targetEmpty.style.display = 'none';
             if (origContainer && origContainer.children.length === 0 && origEmpty) {
@@ -502,8 +563,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
             var formData = new FormData();
             formData.append('action', 'move_stage');
+            formData.append('board', activeBoard);
             formData.append('lead_id', cardLeadId);
             formData.append('new_stage', targetStage);
+            if (reworkReason !== '') {
+                formData.append('rework_reason', reworkReason);
+            }
             formData.append('range', activeRange);
             formData.append('from', activeFrom);
             formData.append('to', activeTo);
@@ -520,6 +585,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     throw new Error(data.error || 'Failed to update stage');
                 }
                 showToast(data.message || 'Lead moved successfully', true);
+
+                if (data.is_locked_final === 1 && !canOverrideFinal && movingCard) {
+                    movingCard.setAttribute('draggable', 'false');
+                    var handle = movingCard.querySelector('.pl-drag-handle');
+                    if (handle) handle.remove();
+                }
 
                 if (data.counts) {
                     for (var st in data.counts) {
@@ -542,11 +613,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             })
             .catch(function(err) {
-                if (origContainer && draggedCard) {
-                    origContainer.prepend(draggedCard);
-                    draggedCard.setAttribute('data-stage', fromStage);
-                    draggedCard.className = draggedCard.className.replace(/status-card-[a-z_]+/g, '').trim();
-                    draggedCard.classList.add('status-card-' + fromStage.toLowerCase());
+                if (origContainer && movingCard) {
+                    origContainer.prepend(movingCard);
+                    movingCard.setAttribute('data-stage', fromStage);
+                    movingCard.className = movingCard.className.replace(/status-card-[a-z_]+/g, '').trim();
+                    movingCard.classList.add('status-card-' + fromStage.toLowerCase());
                     if (origEmpty) origEmpty.style.display = 'none';
                     if (cardsContainer.children.length === 0 && targetEmpty) {
                         targetEmpty.style.display = '';
@@ -579,6 +650,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 var formData = new FormData();
                 formData.append('action', 'load_more');
+                formData.append('board', activeBoard);
                 formData.append('stage', stage);
                 formData.append('offset', offset);
                 formData.append('limit', limit);

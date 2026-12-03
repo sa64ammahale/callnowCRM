@@ -172,26 +172,7 @@ try {
         $payload['login_mode'] = '';
     }
 
-    if (isset($_POST['lead_stage_new']) || isset($_POST['login_case_status'])) {
-        $payload['lead_status_new'] = syncLegacyLeadStatus($payload['lead_stage_new'], $loginCaseStatusVal);
-    } else {
-        // Legacy stage gating when form only submits lead_status_new
-        $stageOrder = array_flip(['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT']);
-        $canMoveStage = canMoveLeadStage();
-        $prevStage = $leadRow['lead_status_new'] ?? 'LEAD';
-        if (!$canMoveStage) {
-            $payload['lead_status_new'] = $prevStage;
-        }
-        $newStage = $payload['lead_status_new'];
-        $newRank = $stageOrder[$newStage] ?? 0;
-        $prevRank = $stageOrder[$prevStage] ?? 0;
-        if ($newStage !== 'REJECT' && $newRank > $stageOrder['INTERNAL_UNDERWRITING'] && $prevRank < $stageOrder['INTERNAL_UNDERWRITING']) {
-            throw new RuntimeException('Complete Internal Underwriting before Bank Login.');
-        }
-        if (in_array($newStage, ['BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED'], true) && $payload['login_status'] !== 'SUCCESS') {
-            throw new RuntimeException('Set Login Status to Success before Bank Underwriting.');
-        }
-    }
+    $payload['lead_status_new'] = syncLegacyLeadStatus($payload['lead_stage_new'], $loginCaseStatusVal);
 
     $isFinalNow = in_array((string)$loginCaseStatusVal, ['DISBURSED', 'REJECT'], true) || $payload['lead_stage_new'] === 'REJECT';
     $isLockedFinalVal = $isFinalNow ? 1 : 0;
