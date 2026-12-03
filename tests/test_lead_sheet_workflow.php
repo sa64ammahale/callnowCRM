@@ -640,5 +640,198 @@ if (function_exists('syncCallToLeadsAndPipeline')) {
     }
 }
 
+echo "\n=== Section 6: Pipeline AJAX, Lead Cards Data & 12-Stage Dashboard Funnel ===\n";
+
+assertTrue(file_exists(__DIR__ . '/../modules/leads/php_scripts/lead_pipeline_ajax.php'), 'lead_pipeline_ajax.php exists');
+assertTrue(file_exists(__DIR__ . '/../modules/leads/php_scripts/lead_cards_data.php'), 'lead_cards_data.php exists');
+assertTrue(file_exists(__DIR__ . '/../modules/leads/leads_dashboard.php'), 'leads_dashboard.php exists');
+
+$runEndpoint = static function (string $relPath, int $userId, string $method, array $params) use ($repoRoot): ?array {
+    $csrf = 's6_test_csrf_token';
+    $b64 = base64_encode(json_encode($params));
+    $script = "require '__ROOT__/php_scripts/config.php'; \$_SESSION['loggedin']=true; \$_SESSION['id']=__UID__; \$_SESSION['LAST_ACTIVITY']=time(); \$_SESSION['csrf_token']='__CSRF__'; \$_SERVER['REQUEST_METHOD']='__METHOD__'; \$params=json_decode(base64_decode('__B64__'), true); if ('__METHOD__' === 'POST') { \$_POST = \$params; \$_POST['csrf_token'] = '__CSRF__'; } else { \$_GET = \$params; } include '__ROOT__/__REL__';";
+    $script = str_replace(
+        ['__ROOT__', '__UID__', '__CSRF__', '__METHOD__', '__B64__', '__REL__'],
+        [$repoRoot, (string)$userId, $csrf, $method, $b64, $relPath],
+        $script
+    );
+    $out = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script));
+    return is_string($out) ? json_decode(trim($out), true) : null;
+};
+
+$runDashboard = static function (int $userId) use ($repoRoot): ?array {
+    $script = "require '__ROOT__/php_scripts/config.php'; \$_SESSION['loggedin']=true; \$_SESSION['id']=__UID__; \$_SESSION['LAST_ACTIVITY']=time(); \$_GET['range']='all'; ob_start(); include '__ROOT__/modules/leads/leads_dashboard.php'; \$html = ob_get_clean(); echo json_encode(['statusCounts' => \$statusCounts ?? [], 'totalLeads' => \$totalLeads ?? 0, 'activePipeline' => \$activePipeline ?? 0, 'htmlB64' => base64_encode((string)\$html)]);";
+    $script = str_replace(['__ROOT__', '__UID__'], [$repoRoot, (string)$userId], $script);
+    $out = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script));
+    $decoded = is_string($out) ? json_decode(trim($out), true) : null;
+    if (is_array($decoded) && isset($decoded['htmlB64'])) {
+        $html = base64_decode((string)$decoded['htmlB64']) ?: '';
+        $decoded['htmlLen'] = strlen($html);
+        $decoded['hasFunnel'] = strpos($html, 'Pipeline Stage Progression') !== false;
+        $decoded['hasLabels'] = strpos($html, 'Login Queue') !== false && strpos($html, 'Bank UW') !== false && strpos($html, 'Disbursed') !== false;
+        unset($decoded['htmlB64']);
+    }
+    return $decoded;
+};
+
+$s6Tag = 'S6Test' . random_int(1000, 9999);
+$s6MobileBase = '96666' . str_pad((string)random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
+$s6CustIds = [];
+$s6LeadIds = [];
+$origTrialRes = mysqli_query($link, "SELECT id, trial_ends_at FROM super_admin_account LIMIT 1");
+$origTrialRow = $origTrialRes ? mysqli_fetch_assoc($origTrialRes) : null;
+
+try {
+    if ($origTrialRow) {
+        mysqli_query($link, "UPDATE super_admin_account SET trial_ends_at = DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE id = " . (int)$origTrialRow['id']);
+    }
+    $createS6Lead = static function (string $name, string $mobile, string $salesStage, ?string $caseStatus, int $assignedTo = 4) use ($link, $s6Tag, &$s6CustIds, &$s6LeadIds): int {
+        $stmtM = mysqli_prepare($link, "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_UPLOAD_DATETIME) VALUES (?, ?, 'S6 Corp', NOW())");
+        $cName = $s6Tag . ' ' . $name;
+        mysqli_stmt_bind_param($stmtM, 'ss', $cName, $mobile);
+        mysqli_stmt_execute($stmtM);
+        $cid = (int)mysqli_insert_id($link);
+        mysqli_stmt_close($stmtM);
+        $s6CustIds[] = $cid;
+
+        $legacyStatus = syncLegacyLeadStatus($salesStage, $caseStatus);
+        $isFinal = ($salesStage === 'REJECT' || in_array((string)$caseStatus, ['DISBURSED', 'REJECT'], true)) ? 1 : 0;
+        $reworkFlag = ($caseStatus === 'REWORK') ? 1 : 0;
+        $reworkReason = ($caseStatus === 'REWORK') ? 'S6 initial rework' : null;
+        $reworkCount = ($caseStatus === 'REWORK') ? 1 : 0;
+
+        $stmtL = mysqli_prepare(
+            $link,
+            "INSERT INTO " . tn('TBL_LEADS') . " (cust_id, assigned_to, team_id, assigned_by, lead_status, lead_stage, priority, created_by, updated_by, lead_stage_new, login_case_status, lead_status_new, login_mode, rework_flag, rework_reason, rework_count, is_locked_final, other_info_2, login_bank_name, loan_app_no, login_date, created_at, updated_at)
+             VALUES (?, ?, 0, 1, 'New', 'Cold', 'Medium', 1, 1, ?, ?, ?, 'ONLINE', ?, ?, ?, ?, 'S6 Info 2', 'SBI', 'APP-S6', CURDATE(), NOW(), NOW())"
+        );
+        mysqli_stmt_bind_param($stmtL, 'iisssisii', $cid, $assignedTo, $salesStage, $caseStatus, $legacyStatus, $reworkFlag, $reworkReason, $reworkCount, $isFinal);
+        mysqli_stmt_execute($stmtL);
+        $lid = (int)mysqli_insert_id($link);
+        mysqli_stmt_close($stmtL);
+        $s6LeadIds[] = $lid;
+        return $lid;
+    };
+
+    $officerRowRes = mysqli_query($link, "SELECT ID FROM " . tn('TBL_USERS') . " WHERE STATUS = 'Active' AND ROLE = 'Officer' LIMIT 1");
+    $officerRow = $officerRowRes ? mysqli_fetch_assoc($officerRowRes) : null;
+    $s6OfficerId = $officerRow ? (int)$officerRow['ID'] : 4;
+
+    $dashBefore = $runDashboard(1);
+    assertTrue(($dashBefore['hasFunnel'] ?? false) === true && ($dashBefore['hasLabels'] ?? false) === true, 'leads_dashboard.php renders 12-stage funnel cleanly (len=' . ($dashBefore['htmlLen'] ?? -1) . ', funnel=' . var_export($dashBefore['hasFunnel'] ?? null, true) . ', labels=' . var_export($dashBefore['hasLabels'] ?? null, true) . ')');
+
+    $s6PipeLeadId = $createS6Lead('PipelineFlow', $s6MobileBase . '0', 'NEW', null, $s6OfficerId);
+    assertTrue($s6PipeLeadId > 0, 'Created Section 6 pipeline test lead');
+
+    // 6.1 lead_pipeline_ajax.php counts & column loading
+    $salesCounts = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'GET', ['action' => 'counts', 'board' => 'sales', 'range' => 'all']);
+    assertTrue(($salesCounts['success'] ?? false) === true && ($salesCounts['board'] ?? '') === 'sales', 'lead_pipeline_ajax counts (board=sales) succeeds');
+    assertTrue(isset($salesCounts['counts']['NEW']) && (int)$salesCounts['counts']['NEW'] >= 1, 'lead_pipeline_ajax sales counts includes NEW');
+
+    $loginCounts = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'GET', ['action' => 'counts', 'board' => 'login', 'range' => 'all']);
+    assertTrue(($loginCounts['success'] ?? false) === true && ($loginCounts['board'] ?? '') === 'login', 'lead_pipeline_ajax counts (board=login) succeeds');
+
+    $salesCol = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'GET', ['action' => 'load_column', 'board' => 'sales', 'stage' => 'NEW', 'range' => 'all', 'search' => $s6Tag]);
+    assertTrue(($salesCol['success'] ?? false) === true && strpos((string)($salesCol['html'] ?? ''), (string)$s6PipeLeadId) !== false, 'lead_pipeline_ajax load_column (sales/NEW) returns test lead');
+
+    // 6.2 lead_pipeline_ajax.php move_stage on sales board
+    $mvFollowup = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', ['action' => 'move_stage', 'board' => 'sales', 'lead_id' => $s6PipeLeadId, 'new_stage' => 'FOLLOWUP', 'range' => 'all']);
+    assertTrue(($mvFollowup['success'] ?? false) === true && ($mvFollowup['new_stage'] ?? '') === 'FOLLOWUP', 'lead_pipeline_ajax move_stage NEW -> FOLLOWUP succeeds');
+
+    $mvDoc = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', ['action' => 'move_stage', 'board' => 'sales', 'lead_id' => $s6PipeLeadId, 'new_stage' => 'DOC_PICKUP', 'range' => 'all']);
+    assertTrue(($mvDoc['success'] ?? false) === true && ($mvDoc['new_stage'] ?? '') === 'DOC_PICKUP', 'lead_pipeline_ajax move_stage FOLLOWUP -> DOC_PICKUP succeeds');
+
+    // Push to login queue, then test login board column, rework validation, transitions & finality lock
+    if (function_exists('pushLeadToLoginQueue')) {
+        pushLeadToLoginQueue($link, $s6PipeLeadId, 1, 'Admin');
+    }
+
+    $loginCol = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'GET', ['action' => 'load_column', 'board' => 'login', 'stage' => 'LOGIN_QUEUE', 'range' => 'all', 'search' => $s6Tag]);
+    assertTrue(($loginCol['success'] ?? false) === true && strpos((string)($loginCol['html'] ?? ''), (string)$s6PipeLeadId) !== false, 'lead_pipeline_ajax load_column (login/LOGIN_QUEUE) returns test lead');
+
+    $mvReworkEmpty = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', ['action' => 'move_stage', 'board' => 'login', 'lead_id' => $s6PipeLeadId, 'new_stage' => 'REWORK', 'rework_reason' => '   ']);
+    assertTrue(($mvReworkEmpty['error'] ?? false) === true && ($mvReworkEmpty['success'] ?? false) === false, 'lead_pipeline_ajax move_stage to REWORK rejects empty rework_reason');
+
+    $mvReworkOk = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', ['action' => 'move_stage', 'board' => 'login', 'lead_id' => $s6PipeLeadId, 'new_stage' => 'REWORK', 'rework_reason' => 'Missing bank statement']);
+    assertTrue(($mvReworkOk['success'] ?? false) === true && ($mvReworkOk['new_stage'] ?? '') === 'REWORK', 'lead_pipeline_ajax move_stage to REWORK with reason succeeds');
+
+    foreach (['LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED'] as $nextCase) {
+        $mvCase = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', ['action' => 'move_stage', 'board' => 'login', 'lead_id' => $s6PipeLeadId, 'new_stage' => $nextCase, 'range' => 'all']);
+        assertTrue(($mvCase['success'] ?? false) === true && ($mvCase['new_stage'] ?? '') === $nextCase, "lead_pipeline_ajax move_stage -> {$nextCase} succeeds");
+    }
+
+    $mvOfficerBlocked = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', $s6OfficerId, 'POST', ['action' => 'move_stage', 'board' => 'login', 'lead_id' => $s6PipeLeadId, 'new_stage' => 'SANCTIONED']);
+    assertTrue(($mvOfficerBlocked['error'] ?? false) === true && ($mvOfficerBlocked['success'] ?? false) === false, 'lead_pipeline_ajax finality lock blocks non-Admin from moving DISBURSED lead');
+
+    $mvAdminUnlock = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', ['action' => 'move_stage', 'board' => 'login', 'lead_id' => $s6PipeLeadId, 'new_stage' => 'SANCTIONED']);
+    assertTrue(($mvAdminUnlock['success'] ?? false) === true && (int)($mvAdminUnlock['is_locked_final'] ?? 1) === 0, 'lead_pipeline_ajax allows Admin to unlock DISBURSED lead');
+
+    // 6.3 lead_cards_data.php filters & returned fields
+    $cNew = $createS6Lead('CardNew', $s6MobileBase . '1', 'NEW', null, $s6OfficerId);
+    $cQueue = $createS6Lead('CardQueue', $s6MobileBase . '2', 'DOC_PICKUP', 'LOGIN_QUEUE', $s6OfficerId);
+    $cRework = $createS6Lead('CardRework', $s6MobileBase . '3', 'DOC_PICKUP', 'REWORK', $s6OfficerId);
+    $cBankUw = $createS6Lead('CardBankUW', $s6MobileBase . '4', 'DOC_PICKUP', 'BANK_UNDERWRITING', $s6OfficerId);
+    $cSanc = $createS6Lead('CardSanc', $s6MobileBase . '5', 'DOC_PICKUP', 'SANCTIONED', $s6OfficerId);
+    $cDisb = $createS6Lead('CardDisb', $s6MobileBase . '6', 'DOC_PICKUP', 'DISBURSED', $s6OfficerId);
+
+    $cardFilterMap = [
+        'SALES:NEW' => $cNew,
+        'CASE:LOGIN_QUEUE' => $cQueue,
+        'CASE:REWORK' => $cRework,
+        'CASE:BANK_UNDERWRITING' => $cBankUw,
+        'CASE:SANCTIONED' => $cSanc,
+        'CASE:DISBURSED' => $cDisb,
+    ];
+    foreach ($cardFilterMap as $quickFilter => $expectedCardLeadId) {
+        $cardRes = $runEndpoint('modules/leads/php_scripts/lead_cards_data.php', 1, 'POST', [
+            'quickStatus' => $quickFilter,
+            'loginMonth' => '',
+            'range' => 'all',
+            'search' => $s6Tag,
+            'perPage' => 50,
+            'page' => 1,
+        ]);
+        assertTrue(($cardRes['ok'] ?? false) === true, "lead_cards_data quickStatus={$quickFilter} returns ok=true");
+        $cardIds = array_map(static fn ($c) => (int)($c['lead_id'] ?? 0), $cardRes['cards'] ?? []);
+        assertTrue(in_array($expectedCardLeadId, $cardIds, true), "lead_cards_data quickStatus={$quickFilter} includes expected lead");
+        if ($quickFilter === 'CASE:REWORK' && !empty($cardRes['cards'][0])) {
+            $sampleCard = $cardRes['cards'][0];
+            assertTrue(
+                isset($sampleCard['lead_id'], $sampleCard['customer_name'], $sampleCard['mobile'], $sampleCard['lead_stage_new'], $sampleCard['login_case_status'], $sampleCard['is_locked_final'], $sampleCard['rework_reason'], $sampleCard['rework_count'], $sampleCard['other_info_2'], $sampleCard['timeline'], $sampleCard['identity'], $sampleCard['financial'], $sampleCard['banking'], $sampleCard['source'], $sampleCard['notes']),
+                'lead_cards_data card payload includes all required fields'
+            );
+        }
+    }
+
+    // 6.4 leads_dashboard.php 12-stage KPI/funnel counts
+    // Add the remaining stages not yet created in Section 6 so all 12 stages have at least +1 delta from baseline
+    $createS6Lead('DashFollowup', $s6MobileBase . '7', 'FOLLOWUP', null, $s6OfficerId);
+    $createS6Lead('DashDocPickup', $s6MobileBase . '8', 'DOC_PICKUP', null, $s6OfficerId);
+    $createS6Lead('DashLogin', $s6MobileBase . '9', 'DOC_PICKUP', 'LOGIN', $s6OfficerId);
+    $createS6Lead('DashHold', $s6MobileBase . 'A', 'DOC_PICKUP', 'HOLD', $s6OfficerId);
+    $createS6Lead('DashPending', $s6MobileBase . 'B', 'DOC_PICKUP', 'PENDING', $s6OfficerId);
+    $createS6Lead('DashReject', $s6MobileBase . 'C', 'DOC_PICKUP', 'REJECT', $s6OfficerId);
+
+    $dashAfter = $runDashboard(1);
+    $all12Stages = ['NEW', 'FOLLOWUP', 'DOC_PICKUP', 'LOGIN_QUEUE', 'REWORK', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
+    foreach ($all12Stages as $stKey) {
+        $beforeCnt = (int)($dashBefore['statusCounts'][$stKey] ?? 0);
+        $afterCnt = (int)($dashAfter['statusCounts'][$stKey] ?? 0);
+        assertTrue($afterCnt > $beforeCnt, "leads_dashboard.php 12-stage count incremented for {$stKey} ({$beforeCnt} -> {$afterCnt})");
+    }
+} finally {
+    if ($origTrialRow) {
+        $origTrialVal = $origTrialRow['trial_ends_at'] !== null ? ("'" . mysqli_real_escape_string($link, $origTrialRow['trial_ends_at']) . "'") : 'NULL';
+        mysqli_query($link, "UPDATE super_admin_account SET trial_ends_at = {$origTrialVal} WHERE id = " . (int)$origTrialRow['id']);
+    }
+    if (!empty($s6LeadIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEAD_NOTES') . " WHERE lead_id IN (" . implode(',', array_map('intval', $s6LeadIds)) . ")");
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id IN (" . implode(',', array_map('intval', $s6LeadIds)) . ")");
+    }
+    if (!empty($s6CustIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_MAIN') . " WHERE ID IN (" . implode(',', array_map('intval', $s6CustIds)) . ")");
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);
