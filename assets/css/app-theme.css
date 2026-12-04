@@ -940,6 +940,23 @@
    Dark Theme Overrides — Pipeline / Kanban Board
    ========================================================================== */
 
+[data-bs-theme="dark"] .pl-toolbar {
+    background: #1E293B !important;
+    border-color: #334155 !important;
+    color: #CBD5E1 !important;
+}
+[data-bs-theme="dark"] .pl-showing-text {
+    color: #CBD5E1 !important;
+}
+[data-bs-theme="dark"] .pl-showing-count {
+    color: #F8FAFC !important;
+}
+[data-bs-theme="dark"] .pl-drag-instruction {
+    background: rgba(109, 69, 249, 0.2) !important;
+    color: #C4B5FD !important;
+    border-color: rgba(139, 92, 246, 0.4) !important;
+}
+
 [data-bs-theme="dark"] .pl-board-scroll::-webkit-scrollbar-track {
     background: #334155 !important;
 }

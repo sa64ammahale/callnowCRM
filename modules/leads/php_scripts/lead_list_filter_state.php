@@ -71,9 +71,9 @@ if (in_array($pageKey, ['lead_sheet_filters_login', 'lead_sheet_filters_sales'],
         return array_values(array_unique($clean));
     };
     $allowedRanges = ['all', 'today', 'yesterday', 'this_month', 'last_month', 'last7', 'last30', 'custom'];
-    $range = strtolower(trim((string)($rawState['range'] ?? 'all')));
+    $range = strtolower(trim((string)($rawState['range'] ?? 'this_month')));
     $state = [
-        'range' => in_array($range, $allowedRanges, true) ? $range : 'all',
+        'range' => in_array($range, $allowedRanges, true) ? $range : 'this_month',
         'from' => trim(substr((string)($rawState['from'] ?? ''), 0, 10)),
         'to' => trim(substr((string)($rawState['to'] ?? ''), 0, 10)),
         'bank' => $sanitizeList($rawState['bank'] ?? []),

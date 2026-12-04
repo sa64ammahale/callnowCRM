@@ -293,7 +293,7 @@ function fetchLeadsReportByDimension(mysqli $link, string $dim, array $filters =
         ],
         'team' => [
             'key' => "COALESCE(t.ID, 0)",
-            'label' => "COALESCE(NULLIF(t.TEAM_NAME, ''), 'No Team')",
+            'label' => "COALESCE(NULLIF(t.NAME, ''), NULLIF(t.TEAM_NAME, ''), 'No Team')",
         ],
         'manager' => [
             'key' => "COALESCE(mgr.ID, 0)",
@@ -359,7 +359,7 @@ function fetchLeadsReportPivot(mysqli $link, string $rowAxis, array $filters = [
     $axisConfig = match ($rowAxis) {
         'team' => [
             'key' => "COALESCE(t.ID, 0)",
-            'label' => "COALESCE(NULLIF(t.TEAM_NAME, ''), 'No Team')",
+            'label' => "COALESCE(NULLIF(t.NAME, ''), NULLIF(t.TEAM_NAME, ''), 'No Team')",
         ],
         'manager' => [
             'key' => "COALESCE(mgr.ID, 0)",

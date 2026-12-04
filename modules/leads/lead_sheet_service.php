@@ -210,7 +210,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     }
     $tab = strtolower(trim((string)($params['tab'] ?? 'all')));
     $search = trim((string)($params['search'] ?? ''));
-    $range = trim((string)($params['range'] ?? 'all'));
+    $range = trim((string)($params['range'] ?? 'this_month'));
     $from = trim((string)($params['from'] ?? ''));
     $to = trim((string)($params['to'] ?? ''));
     $start = max(0, (int)($params['start'] ?? 0));
@@ -449,7 +449,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
             COALESCE(u.NAME, '') AS officer_name,
             COALESCE(sup.NAME, '') AS supervisor_name,
             COALESCE(sup.ID, 0) AS supervisor_id,
-            COALESCE(t.TEAM_NAME, '') AS team_name,
+            COALESCE(NULLIF(t.NAME, ''), NULLIF(t.TEAM_NAME, ''), '') AS team_name,
             COALESCE(l.bank_name, '') AS target_bank_name,
             COALESCE(l.login_bank_name, '') AS login_bank_name,
             COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, ''), '') AS bank_name,

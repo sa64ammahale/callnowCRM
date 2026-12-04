@@ -47,7 +47,7 @@ $prefillOfficerIds = parseLeadFilterMultiValues($_GET['officer_id'] ?? ($_GET['a
 $prefillTeamIds = parseLeadFilterMultiValues($_GET['team_id'] ?? $filterValue('team_id', []), true);
 $prefillLoanTypes = parseLeadFilterMultiValues($_GET['loan_type'] ?? $filterValue('loan_type', []));
 
-$leadDateFilter = getLeadDateFilterConfig($_GET['range'] ?? $filterValue('range', 'all'), $_GET['from'] ?? $filterValue('from'), $_GET['to'] ?? $filterValue('to'));
+$leadDateFilter = getLeadDateFilterConfig($_GET['range'] ?? $filterValue('range', 'this_month'), $_GET['from'] ?? $filterValue('from'), $_GET['to'] ?? $filterValue('to'));
 $viewParams = array_filter([
     'range' => $leadDateFilter['range'] !== 'this_month' && $leadDateFilter['range'] !== 'all' ? $leadDateFilter['range'] : null,
     'from' => $leadDateFilter['from'] ?: null,
@@ -77,40 +77,16 @@ $accessCondition = getLeadAccessCondition($link, 'l');
 $accessWhere = $accessCondition ? ('WHERE ' . $accessCondition) : '';
 
 $bankFilterOptions = indianBankOptions();
-$bankRes = mysqli_query(
-    $link,
-    "SELECT DISTINCT COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, '')) AS bname
-     FROM " . tn('TBL_LEADS') . " l
-     {$accessWhere}" . ($accessWhere ? ' AND ' : ' WHERE ') . "COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, '')) IS NOT NULL
-     ORDER BY bname"
-);
-while ($bankRes && ($r = mysqli_fetch_assoc($bankRes))) {
-    $bn = trim((string)$r['bname']);
-    if ($bn !== '' && !in_array($bn, $bankFilterOptions, true)) {
-        $bankFilterOptions[] = $bn;
-    }
-}
-sort($bankFilterOptions, SORT_NATURAL | SORT_FLAG_CASE);
 
 $officerOptions = getLeadAssignableUsers($link);
 
 $teamOptions = [];
-$teamRes = mysqli_query($link, "SELECT ID, TEAM_NAME FROM " . tn('TBL_TEAMS') . " ORDER BY TEAM_NAME");
+$teamRes = mysqli_query($link, "SELECT ID, COALESCE(NULLIF(NAME, ''), NULLIF(TEAM_NAME, ''), '') AS TEAM_NAME FROM " . tn('TBL_TEAMS') . " ORDER BY TEAM_NAME");
 while ($teamRes && ($r = mysqli_fetch_assoc($teamRes))) {
     $teamOptions[] = $r;
 }
 
 $loanTypeFilterOptions = loanTypeOptions();
-$ltRes = mysqli_query(
-    $link,
-    "SELECT DISTINCT l.loan_type FROM " . tn('TBL_LEADS') . " l {$accessWhere}" . ($accessWhere ? ' AND ' : ' WHERE ') . "l.loan_type IS NOT NULL AND l.loan_type <> '' ORDER BY l.loan_type"
-);
-while ($ltRes && ($r = mysqli_fetch_assoc($ltRes))) {
-    $lt = trim((string)$r['loan_type']);
-    if ($lt !== '' && !in_array($lt, $loanTypeFilterOptions, true)) {
-        $loanTypeFilterOptions[] = $lt;
-    }
-}
 
 $salesStageOptions = leadSalesStageOptions();
 $salesStageMeta = leadSalesStageMeta();
@@ -613,6 +589,14 @@ include __DIR__ . '/../../php_scripts/header.php';
     min-width: 230px;
     max-width: 280px;
     z-index: 1060;
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+}
+.ls-ms-menu .ls-ms-search {
+    background-color: #f8fafc;
+    border-color: #cbd5e1;
+    color: #0f172a;
 }
 .ls-ms-list {
     max-height: 210px;
@@ -627,6 +611,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     border-radius: 4px;
     cursor: pointer;
     user-select: none;
+    color: #1e293b;
 }
 .ls-ms-item:hover {
     background: rgba(109, 69, 249, 0.08);
@@ -641,6 +626,25 @@ include __DIR__ . '/../../php_scripts/header.php';
     text-transform: uppercase;
     color: #64748b;
     padding: 0.28rem 0.35rem 0.12rem;
+}
+[data-bs-theme="dark"] .ls-ms-menu {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
+}
+[data-bs-theme="dark"] .ls-ms-menu .ls-ms-search {
+    background-color: #0f172a;
+    border-color: #475569;
+    color: #f8fafc;
+}
+[data-bs-theme="dark"] .ls-ms-item {
+    color: #f8fafc;
+}
+[data-bs-theme="dark"] .ls-ms-item:hover {
+    background: #334155;
+}
+[data-bs-theme="dark"] .ls-ms-group-hdr {
+    color: #94a3b8;
 }
 #lsColVisMenu {
     min-width: 230px;
@@ -674,6 +678,8 @@ include __DIR__ . '/../../php_scripts/header.php';
     color: #e2e8f0;
 }
 #lsKanbanContainer .pl-toolbar {
+    background: #171923;
+    border: 1px solid #262b3d;
     margin-bottom: 0.65rem;
     color: #cbd5e1;
 }
@@ -715,16 +721,60 @@ include __DIR__ . '/../../php_scripts/header.php';
 #lsKanbanContainer .pl-card:hover {
     border-color: #6d45f9;
 }
+#lsKanbanContainer .pl-card-title,
 #lsKanbanContainer .pl-card-title a {
     color: #f8fafc;
 }
+#lsKanbanContainer .pl-card-title:hover,
+#lsKanbanContainer .pl-card-title a:hover {
+    color: #c4b5fd;
+}
 #lsKanbanContainer .pl-card-sub,
 #lsKanbanContainer .pl-card-meta,
+#lsKanbanContainer .pl-card-date,
 #lsKanbanContainer .pl-empty-text {
     color: #94a3b8;
 }
+#lsKanbanContainer .pl-card-sub i,
+#lsKanbanContainer .pl-action-icon-btn {
+    color: #94a3b8;
+}
+#lsKanbanContainer .pl-action-icon-btn:hover {
+    color: #f8fafc;
+    background: #334155;
+}
+#lsKanbanContainer .pl-badge-phone {
+    background-color: #334155;
+    color: #f8fafc;
+    border-color: #475569;
+}
+#lsKanbanContainer .pl-badge-loan {
+    background-color: #3b0764;
+    color: #d8b4fe;
+    border-color: #6b21a8;
+}
+#lsKanbanContainer .pl-badge-type {
+    background-color: #334155;
+    color: #cbd5e1;
+    border-color: #475569;
+}
+#lsKanbanContainer .pl-badge-rework {
+    background-color: #450a0a;
+    color: #fca5a5;
+    border-color: #b91c1c;
+}
+#lsKanbanContainer .pl-card-detail .bg-light {
+    background-color: #171923 !important;
+    color: #cbd5e1 !important;
+    border-color: #2d3348 !important;
+}
+#lsKanbanContainer .pl-card .text-muted,
+#lsKanbanContainer .pl-card .text-secondary {
+    color: #94a3b8 !important;
+}
 #lsKanbanContainer .pl-card-footer {
     border-top-color: #2d3348;
+    color: #94a3b8;
 }
 #lsKanbanContainer .pl-load-more-btn {
     color: #cbd5e1;
@@ -941,8 +991,6 @@ include __DIR__ . '/../../php_scripts/header.php';
                 foreach ($salesStageOptions as $sg) {
                     $statusItems[] = ['value' => $sg, 'cmp' => strtoupper($sg), 'label' => (string)($salesStageMeta[$sg]['label'] ?? $sg)];
                 }
-                $statusItems[] = ['group' => 'Rework'];
-                $statusItems[] = ['value' => 'REWORK', 'cmp' => 'REWORK', 'label' => (string)($caseStatusMeta['REWORK']['label'] ?? 'Rework')];
             } else {
                 $statusItems[] = ['group' => 'Login / Case Status'];
                 foreach ($caseStatusOptions as $st) {
@@ -2076,7 +2124,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 
     function getActiveFilterPayload() {
         return {
-            range: $('#lsFilterRange').val() || 'all',
+            range: $('#lsFilterRange').val() || 'this_month',
             from: $('#lsFilterFrom').val() || '',
             to: $('#lsFilterTo').val() || '',
             bank: getMultiFilterValues('bank'),
@@ -2223,7 +2271,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         searchTimer = setTimeout(function () { reloadActiveView(true); }, 300);
     });
     $('#lsResetFiltersBtn').on('click', function () {
-        $('#lsFilterRange').val('all');
+        $('#lsFilterRange').val('this_month');
         $('#lsCustomDateFromWrap, #lsCustomDateToWrap').addClass('d-none');
         $('#lsFilterFrom, #lsFilterTo, #lsFilterSearch').val('');
         $('.ls-ms-filter').each(function () {

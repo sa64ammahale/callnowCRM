@@ -141,7 +141,7 @@ if ($isCreateMode) {
             COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), NULLIF(l.COMPANY_NAME, ''), '') AS company_name,
             m.MAINDATABASE_OTHER_INFO AS other_info,
             u.NAME AS assigned_name,
-            t.TEAM_NAME AS team_name
+            COALESCE(NULLIF(t.NAME, ''), NULLIF(t.TEAM_NAME, ''), '') AS team_name
         FROM " . tn('TBL_LEADS') . " l
         LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
         LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = l.assigned_to

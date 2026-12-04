@@ -25,7 +25,7 @@ if ($length === 0) {
 }
 
 $search = '';
-if (isset($_GET['search']['value'])) {
+if (isset($_GET['search']) && is_array($_GET['search']) && trim((string)($_GET['search']['value'] ?? '')) !== '') {
     $search = trim((string)$_GET['search']['value']);
 } elseif (isset($_GET['q'])) {
     $search = trim((string)$_GET['q']);
@@ -81,7 +81,7 @@ $dataset = fetchLeadSheetDataset($link, [
     'mode' => $mode,
     'tab' => (string)($_GET['tab'] ?? 'all'),
     'search' => $search,
-    'range' => (string)($_GET['range'] ?? 'all'),
+    'range' => (string)($_GET['range'] ?? 'this_month'),
     'from' => (string)($_GET['from'] ?? ''),
     'to' => (string)($_GET['to'] ?? ''),
     'bank' => $_GET['bank'] ?? $_POST['bank'] ?? '',

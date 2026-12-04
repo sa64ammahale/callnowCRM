@@ -319,40 +319,16 @@ $accessCondition = getLeadAccessCondition($link, 'l');
 $accessWhere = $accessCondition ? ('WHERE ' . $accessCondition) : '';
 
 $bankFilterOptions = indianBankOptions();
-$bankRes = mysqli_query(
-    $link,
-    "SELECT DISTINCT COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, '')) AS bname
-     FROM " . tn('TBL_LEADS') . " l
-     {$accessWhere}" . ($accessWhere ? ' AND ' : ' WHERE ') . "COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, '')) IS NOT NULL
-     ORDER BY bname"
-);
-while ($bankRes && ($r = mysqli_fetch_assoc($bankRes))) {
-    $bn = trim((string)$r['bname']);
-    if ($bn !== '' && !in_array($bn, $bankFilterOptions, true)) {
-        $bankFilterOptions[] = $bn;
-    }
-}
-sort($bankFilterOptions, SORT_NATURAL | SORT_FLAG_CASE);
 
 $officerOptions = getLeadAssignableUsers($link);
 
 $teamOptions = [];
-$teamRes = mysqli_query($link, "SELECT ID, TEAM_NAME FROM " . tn('TBL_TEAMS') . " ORDER BY TEAM_NAME");
+$teamRes = mysqli_query($link, "SELECT ID, COALESCE(NULLIF(NAME, ''), NULLIF(TEAM_NAME, ''), '') AS TEAM_NAME FROM " . tn('TBL_TEAMS') . " ORDER BY TEAM_NAME");
 while ($teamRes && ($r = mysqli_fetch_assoc($teamRes))) {
     $teamOptions[] = $r;
 }
 
 $loanTypeFilterOptions = loanTypeOptions();
-$ltRes = mysqli_query(
-    $link,
-    "SELECT DISTINCT l.loan_type FROM " . tn('TBL_LEADS') . " l {$accessWhere}" . ($accessWhere ? ' AND ' : ' WHERE ') . "l.loan_type IS NOT NULL AND l.loan_type <> '' ORDER BY l.loan_type"
-);
-while ($ltRes && ($r = mysqli_fetch_assoc($ltRes))) {
-    $lt = trim((string)$r['loan_type']);
-    if ($lt !== '' && !in_array($lt, $loanTypeFilterOptions, true)) {
-        $loanTypeFilterOptions[] = $lt;
-    }
-}
 
 $kpiData = fetchLeadsReportKpisAndGrowth($link, $filters);
 $stageCards = fetchLeadsReportStageCards($link, $filters);

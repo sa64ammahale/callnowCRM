@@ -30,9 +30,9 @@ if ($mode === 'login' && !can('view_login_sheet')) {
 ensureLeadModuleSchema($link);
 
 $search = '';
-if (isset($input['search']['value'])) {
+if (isset($input['search']) && is_array($input['search']) && trim((string)($input['search']['value'] ?? '')) !== '') {
     $search = trim((string)$input['search']['value']);
-} elseif (isset($input['search']) && is_string($input['search'])) {
+} elseif (isset($input['search']) && is_string($input['search']) && trim($input['search']) !== '') {
     $search = trim($input['search']);
 } elseif (isset($input['q'])) {
     $search = trim((string)$input['q']);
@@ -45,7 +45,7 @@ $dataset = fetchLeadSheetDataset($link, [
     'mode' => $mode,
     'tab' => (string)($input['tab'] ?? 'all'),
     'search' => $search,
-    'range' => (string)($input['range'] ?? 'all'),
+    'range' => (string)($input['range'] ?? 'this_month'),
     'from' => (string)($input['from'] ?? ''),
     'to' => (string)($input['to'] ?? ''),
     'bank' => $input['bank'] ?? '',
