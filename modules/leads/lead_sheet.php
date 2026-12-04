@@ -13,6 +13,7 @@ if (!isset($sheetMode)) {
 
 ensureLeadModuleSchema($link);
 mysqli_set_charset($link, 'utf8mb4');
+logBackOfficeLeadAccess($link, $sheetMode === 'sales' ? 'Sales Leads' : 'Login Sheet');
 
 $isSalesMode = ($sheetMode === 'sales');
 $validTabs = $isSalesMode

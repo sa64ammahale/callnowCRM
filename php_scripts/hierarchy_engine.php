@@ -93,20 +93,66 @@ function ensureBackOfficeRoleSchema(mysqli $link): void {
 ensureHierarchySchema($GLOBALS['link']);
 ensureBackOfficeRoleSchema($GLOBALS['link']);
 
+function ensureBackOfficeManagerAccessSchema(mysqli $link): void {
+    static $done = false;
+    if ($done) return;
+
+    try {
+        @$link->query("CREATE TABLE IF NOT EXISTS " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            back_office_user_id INT NOT NULL,
+            manager_user_id INT NOT NULL,
+            assigned_by INT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_back_office_manager (back_office_user_id, manager_user_id),
+            KEY idx_boma_manager (manager_user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        @$link->query("INSERT IGNORE INTO " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " (back_office_user_id, manager_user_id)
+            SELECT bo.ID, bo.manager_id
+            FROM " . tn('TBL_USERS') . " bo
+            INNER JOIN " . tn('TBL_USERS') . " mgr ON mgr.ID = bo.manager_id AND mgr.ROLE = 'Manager'
+            WHERE bo.ROLE = 'Back Office' AND bo.manager_id IS NOT NULL");
+        @$link->query("UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL, supervisor_id = NULL WHERE ROLE = 'Back Office'");
+    } catch (\Throwable $e) {}
+
+    $done = true;
+}
+
+ensureBackOfficeManagerAccessSchema($GLOBALS['link']);
+
+function getBackOfficeManagerIds(mysqli $link, int $backOfficeUserId): array {
+    if ($backOfficeUserId <= 0) return [];
+    ensureBackOfficeManagerAccessSchema($link);
+    $ids = [];
+    $stmt = mysqli_prepare($link, "SELECT a.manager_user_id FROM " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " a
+        INNER JOIN " . tn('TBL_USERS') . " bo ON bo.ID = a.back_office_user_id AND bo.ROLE = 'Back Office'
+        INNER JOIN " . tn('TBL_USERS') . " m ON m.ID = a.manager_user_id AND m.admin_id = bo.admin_id
+        WHERE a.back_office_user_id = ? AND m.ROLE = 'Manager' AND m.STATUS = 'Active'");
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, 'i', $backOfficeUserId);
+        mysqli_stmt_execute($stmt);
+        $result = mysqli_stmt_get_result($stmt);
+        while ($row = $result ? mysqli_fetch_assoc($result) : null) $ids[] = (int)$row['manager_user_id'];
+        mysqli_stmt_close($stmt);
+    }
+    return array_values(array_unique($ids));
+}
+
 function ensureLeadSplitPermissionsSchema(mysqli $link): void {
     static $done = false;
     if ($done) return;
-    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_split_perms_ready_20261204')) {
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_split_perms_ready_20261204_v2')) {
         $done = true;
         return;
     }
 
     try {
         @$link->query("INSERT IGNORE INTO " . tn('TBL_PERMISSIONS') . " (permission_key, label, category, description, is_system) VALUES ('view_sales_leads', 'View Sales Leads', 'Leads', 'Access the Sales Leads sheet and manage pre-login sales stages', 1), ('view_login_sheet', 'View Login Sheet', 'Leads', 'Access the Login & Case Pipeline sheet for logged-in cases', 1)");
-        @$link->query("INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Super Admin', 'view_sales_leads', 1), ('Super Admin', 'view_login_sheet', 1), ('Admin', 'view_sales_leads', 1), ('Admin', 'view_login_sheet', 1), ('Manager', 'view_sales_leads', 1), ('Manager', 'view_login_sheet', 1), ('Supervisor', 'view_sales_leads', 1), ('Supervisor', 'view_login_sheet', 1), ('Officer', 'view_sales_leads', 1), ('Officer', 'view_login_sheet', 1), ('Back Office', 'view_sales_leads', 0), ('Back Office', 'view_login_sheet', 1)");
+        @$link->query("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Super Admin', 'view_sales_leads', 1), ('Super Admin', 'view_login_sheet', 1), ('Admin', 'view_sales_leads', 1), ('Admin', 'view_login_sheet', 1), ('Manager', 'view_sales_leads', 1), ('Manager', 'view_login_sheet', 1), ('Supervisor', 'view_sales_leads', 1), ('Supervisor', 'view_login_sheet', 1), ('Officer', 'view_sales_leads', 1), ('Officer', 'view_login_sheet', 1), ('Back Office', 'view_sales_leads', 1), ('Back Office', 'view_login_sheet', 1) ON DUPLICATE KEY UPDATE permission_value = VALUES(permission_value)");
 
         if (function_exists('crmMarkSchema')) {
-            crmMarkSchema($link, 'lead_split_perms_ready_20261204');
+            crmMarkSchema($link, 'lead_split_perms_ready_20261204_v2');
         }
     } catch (\Throwable $e) {}
 
@@ -118,17 +164,17 @@ ensureLeadSplitPermissionsSchema($GLOBALS['link']);
 function ensureLeadReportsPermissionSchema(mysqli $link): void {
     static $done = false;
     if ($done) return;
-    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_reports_perm_ready_20261204')) {
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_reports_perm_ready_20261204_v2')) {
         $done = true;
         return;
     }
 
     try {
         @$link->query("INSERT IGNORE INTO " . tn('TBL_PERMISSIONS') . " (permission_key, label, category, description, is_system) VALUES ('view_leads_reports', 'View Leads Reports', 'Leads', 'Access Lead Pipeline Reports, KPI growth, and pivot analytics', 1)");
-        @$link->query("INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Super Admin', 'view_leads_reports', 1), ('Admin', 'view_leads_reports', 1), ('Manager', 'view_leads_reports', 1), ('Supervisor', 'view_leads_reports', 1), ('Officer', 'view_leads_reports', 0), ('Back Office', 'view_leads_reports', 0)");
+        @$link->query("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Super Admin', 'view_leads_reports', 1), ('Admin', 'view_leads_reports', 1), ('Manager', 'view_leads_reports', 1), ('Supervisor', 'view_leads_reports', 1), ('Officer', 'view_leads_reports', 0), ('Back Office', 'view_leads_reports', 1) ON DUPLICATE KEY UPDATE permission_value = VALUES(permission_value)");
 
         if (function_exists('crmMarkSchema')) {
-            crmMarkSchema($link, 'lead_reports_perm_ready_20261204');
+            crmMarkSchema($link, 'lead_reports_perm_ready_20261204_v2');
         }
     } catch (\Throwable $e) {}
 
@@ -496,7 +542,11 @@ function getAuthorizedUserIds(mysqli $link, int $userId, string $role, ?int $use
     }
 
     if ($normRole === 'Back Office') {
-        return [$userId];
+        $accessible = [];
+        foreach (getBackOfficeManagerIds($link, $userId) as $managerId) {
+            $accessible = array_merge($accessible, getAuthorizedUserIds($link, $managerId, 'Manager'));
+        }
+        return array_values(array_unique(array_map('intval', $accessible)));
     }
 
     // Officer: strictly self-only

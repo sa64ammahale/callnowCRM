@@ -688,9 +688,9 @@ function canEditLeadAssignment(): bool
 function canMoveLeadStage(?string $role = null): bool
 {
     if ($role !== null) {
-        return in_array(strtolower(trim($role)), ['super admin', 'admin', 'manager', 'supervisor'], true);
+        return in_array(strtolower(trim($role)), ['super admin', 'admin', 'manager', 'supervisor', 'back office'], true);
     }
-    return isSuperAdmin() || isAdmin() || isManager() || isSupervisor();
+    return isSuperAdmin() || isAdmin() || isManager() || isSupervisor() || (function_exists('isBackOffice') && isBackOffice());
 }
 
 function getUserAdminBranchId(mysqli $link, int $userId): int
@@ -720,26 +720,8 @@ function getUserAdminBranchId(mysqli $link, int $userId): int
 
 function canBackOfficeAccessLead(mysqli $link, array $lead): bool
 {
-    $caseStatus = trim((string)($lead['login_case_status'] ?? ''));
-    if ($caseStatus === '') {
-        return false;
-    }
-
-    $adminId = getUserAdminBranchId($link, (int)USER_ID);
-    if ($adminId <= 0) {
-        return true;
-    }
-
     $assignedTo = (int)($lead['assigned_to'] ?? 0);
-    if ($assignedTo === $adminId) {
-        return true;
-    }
-    if ($assignedTo <= 0) {
-        return false;
-    }
-
-    $ownerAdminId = getUserAdminBranchId($link, $assignedTo);
-    return $ownerAdminId === $adminId;
+    return $assignedTo > 0 && in_array($assignedTo, getAccessibleUserIds($link), true);
 }
 
 function getLeadAccessCondition(mysqli $link, string $alias = 'l'): ?string
@@ -749,11 +731,10 @@ function getLeadAccessCondition(mysqli $link, string $alias = 'l'): ?string
     }
 
     if (function_exists('isBackOffice') && isBackOffice()) {
-        $adminId = getUserAdminBranchId($link, (int)USER_ID);
-        if ($adminId > 0) {
-            return "({$alias}.login_case_status IS NOT NULL AND {$alias}.assigned_to IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = {$adminId} OR ID = {$adminId}))";
-        }
-        return "{$alias}.login_case_status IS NOT NULL";
+        $accessibleUserIds = getAccessibleUserIds($link);
+        return empty($accessibleUserIds)
+            ? '1 = 0'
+            : "{$alias}.assigned_to IN (" . implode(',', array_map('intval', $accessibleUserIds)) . ')';
     }
 
     $accessibleUserIds = getAccessibleUserIds($link);
@@ -762,6 +743,16 @@ function getLeadAccessCondition(mysqli $link, string $alias = 'l'): ?string
     }
 
     return "{$alias}.assigned_to IN (" . implode(',', array_map('intval', $accessibleUserIds)) . ")";
+}
+
+function logBackOfficeLeadAccess(mysqli $link, string $page): void
+{
+    static $logged = [];
+    if (!(function_exists('isBackOffice') && isBackOffice()) || isset($logged[$page])) {
+        return;
+    }
+    $logged[$page] = true;
+    logActivity($link, (int)USER_ID, 'LEAD_ACCESS', 'Back Office accessed Leads: ' . $page);
 }
 
 /**

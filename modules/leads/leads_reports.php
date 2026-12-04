@@ -6,6 +6,7 @@ require_once __DIR__ . '/leads_reports_service.php';
 requireAnyPermission(['view_leads_reports', 'view_reports']);
 ensureLeadModuleSchema($link);
 mysqli_set_charset($link, 'utf8mb4');
+logBackOfficeLeadAccess($link, 'Leads Reports');
 
 $validTabs = ['overview', 'stages', 'users', 'teams', 'pivot'];
 $activeTab = strtolower(trim((string)($_GET['tab'] ?? 'overview')));

@@ -1,5 +1,11 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-04): Back Office Multi-Manager Lead Access
+- **`back_office_manager_access`**: Added self-healing tenant table for assigning each Back Office user to multiple active Manager branches within the same Admin/company branch.
+- **Lead authorization**: Back Office users now view and modify all sales and login leads assigned within their selected Manager branches. An unassigned Back Office user has no branch-lead access. Lead page visits are recorded as `LEAD_ACCESS` activities.
+- **Access Control**: Admin and Super Admin can configure these manager assignments in the new **Back Office Branches** tab. Saving always clears the Back Office user’s team and supervisor membership.
+- **User lifecycle**: Creating, editing, or role-assigning a Back Office account clears its team membership; a creation-time primary manager may be recorded only within the same company branch.
+
 ## Completed Fix (2026-12-04): Leads Reports Dark-Card Contrast & Direct Inline Editing
 - **`modules/leads/leads_reports.php`**: Strengthened report-only dark surfaces and text contrast. KPI cards and filter bar now use deep navy-black gradients; select controls force a dark, high-contrast native surface; prior-period, muted, and zero-value text use readable slate tones instead of low-contrast gray. Dark report-card bodies are explicitly filled to prevent the Bootstrap white parent surface from showing.
 - **`modules/leads/lead_sheet.php`**: Removed the redundant Inline Edit action button. Clicking an eligible lead row now enters inline editing directly; action buttons and form controls remain excluded from that trigger.

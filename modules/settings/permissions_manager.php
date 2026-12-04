@@ -10,6 +10,8 @@ $msg_type = '';
 $tab = $_GET['tab'] ?? 'role_perms';
 $selectedRole = $_GET['role'] ?? null;
 $selectedUser = isset($_GET['user']) ? (int)$_GET['user'] : null;
+$selectedBackOffice = isset($_GET['back_office_user']) ? (int)$_GET['back_office_user'] : null;
+$canManageBackOfficeAssignments = isSuperAdmin() || isAdmin();
 
 // ─── Handle POST actions ───
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -116,12 +118,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $up = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET ROLE = ?, role_id = ? WHERE ID = ?");
                 $up->bind_param('sii', $role, $cr['id'], $uid);
                 $up->execute();
+                if ($role === 'Back Office') {
+                    $teamClearStmt = mysqli_prepare($link, "UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL, supervisor_id = NULL WHERE ID = ?");
+                    mysqli_stmt_bind_param($teamClearStmt, 'i', $uid);
+                    mysqli_stmt_execute($teamClearStmt);
+                    mysqli_stmt_close($teamClearStmt);
+                }
                 clearRbacCache();
                 $msg = "User #$uid assigned to role '$role'.";
                 $msg_type = 'success';
                 logActivity($link, USER_ID, 'UPDATE', "Assigned user $uid to role $role");
             }
             $selectedUser = $uid;
+        }
+
+        if ($action === 'save_back_office_manager_access') {
+            $backOfficeUserId = (int)($_POST['back_office_user_id'] ?? 0);
+            $managerIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['manager_ids'] ?? [])))));
+            $selectedBackOffice = $backOfficeUserId;
+            if (!$canManageBackOfficeAssignments) {
+                $msg = 'Only Admin and Super Admin can manage Back Office manager access.';
+                $msg_type = 'danger';
+            } else {
+                $boStmt = mysqli_prepare($link, "SELECT ID, admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Back Office' LIMIT 1");
+                mysqli_stmt_bind_param($boStmt, 'i', $backOfficeUserId);
+                mysqli_stmt_execute($boStmt);
+                $boResult = mysqli_stmt_get_result($boStmt);
+                $backOfficeUser = $boResult ? mysqli_fetch_assoc($boResult) : null;
+                mysqli_stmt_close($boStmt);
+                $branchAdminId = (int)($backOfficeUser['admin_id'] ?? 0);
+                if (!$backOfficeUser || (!isSuperAdmin() && $branchAdminId !== (int)USER_ID)) {
+                    $msg = 'Back Office user not found in your company branch.';
+                    $msg_type = 'danger';
+                } else {
+                    $validManagerIds = [];
+                    $managerStmt = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' AND STATUS = 'Active' AND admin_id = ? LIMIT 1");
+                    foreach ($managerIds as $managerId) {
+                        mysqli_stmt_bind_param($managerStmt, 'ii', $managerId, $branchAdminId);
+                        mysqli_stmt_execute($managerStmt);
+                        $managerResult = mysqli_stmt_get_result($managerStmt);
+                        if ($managerResult && mysqli_fetch_assoc($managerResult)) {
+                            $validManagerIds[] = $managerId;
+                        }
+                    }
+                    mysqli_stmt_close($managerStmt);
+                    if (count($validManagerIds) !== count($managerIds)) {
+                        $msg = 'Every selected manager must be active and in the same company branch.';
+                        $msg_type = 'danger';
+                    } else {
+                        mysqli_begin_transaction($link);
+                        try {
+                            $deleteStmt = mysqli_prepare($link, "DELETE FROM " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " WHERE back_office_user_id = ?");
+                            mysqli_stmt_bind_param($deleteStmt, 'i', $backOfficeUserId);
+                            mysqli_stmt_execute($deleteStmt);
+                            mysqli_stmt_close($deleteStmt);
+                            $insertStmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " (back_office_user_id, manager_user_id, assigned_by) VALUES (?, ?, ?)");
+                            foreach ($validManagerIds as $managerId) {
+                                $actorId = (int)USER_ID;
+                                mysqli_stmt_bind_param($insertStmt, 'iii', $backOfficeUserId, $managerId, $actorId);
+                                mysqli_stmt_execute($insertStmt);
+                            }
+                            mysqli_stmt_close($insertStmt);
+                            $primaryManagerId = $validManagerIds[0] ?? 0;
+                            $updateStmt = mysqli_prepare($link, "UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL, supervisor_id = NULL, manager_id = NULLIF(?, 0) WHERE ID = ?");
+                            mysqli_stmt_bind_param($updateStmt, 'ii', $primaryManagerId, $backOfficeUserId);
+                            mysqli_stmt_execute($updateStmt);
+                            mysqli_stmt_close($updateStmt);
+                            mysqli_commit($link);
+                            $msg = 'Back Office manager access saved. The user remains outside all operational teams.';
+                            $msg_type = 'success';
+                            logActivity($link, USER_ID, 'UPDATE', "Updated Back Office manager access for user #{$backOfficeUserId}: " . (empty($validManagerIds) ? 'no manager branches' : implode(', ', $validManagerIds)));
+                        } catch (Throwable $e) {
+                            mysqli_rollback($link);
+                            $msg = 'Unable to save Back Office manager access.';
+                            $msg_type = 'danger';
+                        }
+                    }
+                }
+            }
         }
 
         // Add / edit role
@@ -348,6 +422,35 @@ if ($selectedUser) {
         }
     }
 }
+
+$backOfficeUsers = [];
+if ($canManageBackOfficeAssignments) {
+    $boScope = isSuperAdmin() ? '' : ' AND admin_id = ' . (int)USER_ID;
+    $boUsersResult = mysqli_query($link, "SELECT ID, NAME, LOGIN_ID, admin_id FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Back Office'{$boScope} ORDER BY NAME");
+    while ($boUsersResult && $boUser = mysqli_fetch_assoc($boUsersResult)) $backOfficeUsers[] = $boUser;
+}
+if ($selectedBackOffice === null && !empty($backOfficeUsers)) {
+    $selectedBackOffice = (int)$backOfficeUsers[0]['ID'];
+}
+$selectedBackOfficeUser = null;
+foreach ($backOfficeUsers as $boUser) {
+    if ((int)$boUser['ID'] === $selectedBackOffice) {
+        $selectedBackOfficeUser = $boUser;
+        break;
+    }
+}
+$backOfficeManagerOptions = [];
+$assignedBackOfficeManagerIds = [];
+if ($selectedBackOfficeUser) {
+    $branchAdminId = (int)$selectedBackOfficeUser['admin_id'];
+    $managerOptionsStmt = mysqli_prepare($link, "SELECT ID, NAME, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Manager' AND STATUS = 'Active' AND admin_id = ? ORDER BY NAME");
+    mysqli_stmt_bind_param($managerOptionsStmt, 'i', $branchAdminId);
+    mysqli_stmt_execute($managerOptionsStmt);
+    $managerOptionsResult = mysqli_stmt_get_result($managerOptionsStmt);
+    while ($managerOptionsResult && $managerOption = mysqli_fetch_assoc($managerOptionsResult)) $backOfficeManagerOptions[] = $managerOption;
+    mysqli_stmt_close($managerOptionsStmt);
+    $assignedBackOfficeManagerIds = getBackOfficeManagerIds($link, (int)$selectedBackOfficeUser['ID']);
+}
 ?>
 <?php $pageTitle = 'Access Control - CallNow CRM'; include __DIR__ . '/../../php_scripts/header.php'; ?>
 
@@ -409,6 +512,13 @@ if ($selectedUser) {
                 <i class="bi bi-person-gear me-1"></i> User Overrides
             </a>
         </li>
+        <?php if ($canManageBackOfficeAssignments): ?>
+        <li class="nav-item">
+            <a class="nav-link <?= $tab==='back_office_access'?'active fw-semibold text-primary':'' ?>" href="<?= url('modules/settings/permissions_manager.php') ?>?tab=back_office_access">
+                <i class="bi bi-diagram-2 me-1"></i> Back Office Branches
+            </a>
+        </li>
+        <?php endif; ?>
     </ul>
 
     <?php if ($tab === 'role_perms'): ?>
@@ -757,6 +867,49 @@ if ($selectedUser) {
         </div>
     </div>
 
+    <?php elseif ($tab === 'back_office_access' && $canManageBackOfficeAssignments): ?>
+    <div class="crm-card">
+        <div class="card-header bg-white py-2 px-3 border-bottom">
+            <span class="fw-semibold text-dark">Back Office Manager Branch Access</span>
+            <span class="text-muted small ms-2">Back Office users are teamless and can work across their assigned managers’ complete lead branches.</span>
+        </div>
+        <?php if (empty($backOfficeUsers)): ?>
+            <div class="card-body text-muted">No Back Office users are available in this company branch.</div>
+        <?php else: ?>
+            <div class="p-3 bg-light border-bottom">
+                <form method="GET" class="row g-2 align-items-end">
+                    <input type="hidden" name="tab" value="back_office_access">
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted mb-1">Back Office User</label>
+                        <select name="back_office_user" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <?php foreach ($backOfficeUsers as $boUser): ?>
+                                <option value="<?= (int)$boUser['ID'] ?>" <?= (int)$boUser['ID'] === $selectedBackOffice ? 'selected' : '' ?>><?= htmlspecialchars($boUser['NAME'] . ' (' . $boUser['LOGIN_ID'] . ')') ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <?php if ($selectedBackOfficeUser): ?>
+            <form method="POST" class="card-body p-3">
+                <?= csrfField() ?>
+                <input type="hidden" name="pm_action" value="save_back_office_manager_access">
+                <input type="hidden" name="back_office_user_id" value="<?= (int)$selectedBackOfficeUser['ID'] ?>">
+                <p class="small text-muted mb-3">Select every Manager branch this user may view and modify. Saving also removes any team and supervisor membership from the Back Office account.</p>
+                <div class="row g-2">
+                    <?php foreach ($backOfficeManagerOptions as $manager): ?>
+                    <div class="col-md-6">
+                        <label class="border rounded p-2 w-100 d-flex align-items-center gap-2">
+                            <input class="form-check-input m-0" type="checkbox" name="manager_ids[]" value="<?= (int)$manager['ID'] ?>" <?= in_array((int)$manager['ID'], $assignedBackOfficeManagerIds, true) ? 'checked' : '' ?>>
+                            <span><span class="fw-semibold d-block"><?= htmlspecialchars($manager['NAME']) ?></span><small class="text-muted"><?= htmlspecialchars($manager['LOGIN_ID']) ?></small></span>
+                        </label>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <div class="mt-3"><button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg me-1"></i> Save Manager Access</button></div>
+            </form>
+            <?php endif; ?>
+        <?php endif; ?>
+    </div>
     <?php elseif ($tab === 'user_access'): ?>
     <!-- ═══ User Access Overrides ═══ -->
     <div class="crm-card">

@@ -151,7 +151,7 @@ INSERT IGNORE INTO `role_permissions` (`role`, `permission_key`, `permission_val
 ('Officer','view_activity',0),('Officer','manage_database',0),('Officer','upload_data',0),
 ('Officer','export_data',0),('Officer','assign_leads',0),('Officer','manage_leads',1),
 ('Officer','delete_leads',0),('Officer','view_reports',1),
-('Back Office','manage_leads',1),('Back Office','back_office_queue',1),('Back Office','view_reports',1),('Back Office','view_activity',1),
+('Back Office','manage_leads',1),('Back Office','view_sales_leads',1),('Back Office','view_login_sheet',1),('Back Office','view_leads_reports',1),('Back Office','back_office_queue',1),('Back Office','view_reports',1),('Back Office','view_activity',1),
 ('Super Admin','back_office_queue',1),('Admin','back_office_queue',1);
 
 -- ============================================================
@@ -165,6 +165,17 @@ CREATE TABLE IF NOT EXISTS `user_permissions` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_user_perm` (`user_id`,`permission_key`),
   KEY `permission_key` (`permission_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `back_office_manager_access` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `back_office_user_id` int(11) NOT NULL,
+  `manager_user_id` int(11) NOT NULL,
+  `assigned_by` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_back_office_manager` (`back_office_user_id`,`manager_user_id`),
+  KEY `idx_boma_manager` (`manager_user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ============================================================

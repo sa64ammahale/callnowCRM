@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/../../php_scripts/auth.php';
 requirePermission('manage_leads');
+require_once __DIR__ . '/lead_common.php';
+logBackOfficeLeadAccess($link, 'Lead List');
 
 $forwardParams = [];
 foreach (['q', 'range', 'from', 'to'] as $param) {

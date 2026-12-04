@@ -53,7 +53,7 @@ if (!function_exists('getTBL_PERMISSIONSeed')) {
                 'manage_settings' => 0, 'manage_super_admin' => 0,
             ],
             'Back Office' => [
-                'manage_leads' => 1, 'view_sales_leads' => 0, 'view_login_sheet' => 1, 'view_leads_reports' => 0, 'back_office_queue' => 1, 'view_reports' => 1, 'view_activity' => 1, 'export_db' => 0,
+                'manage_leads' => 1, 'view_sales_leads' => 1, 'view_login_sheet' => 1, 'view_leads_reports' => 1, 'back_office_queue' => 1, 'view_reports' => 1, 'view_activity' => 1, 'export_db' => 0,
             ],
             'Officer' => [
                 'manage_leads' => 1, 'view_sales_leads' => 1, 'view_login_sheet' => 1, 'view_leads_reports' => 0, 'view_reports' => 1, 'view_activity' => 1, 'export_db' => 0,

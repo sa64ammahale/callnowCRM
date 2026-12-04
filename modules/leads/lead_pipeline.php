@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/lead_common.php';
+logBackOfficeLeadAccess($link, 'Lead Pipeline');
 
 $board = strtolower(trim((string)($_GET['board'] ?? '')));
 $targetPath = $board === 'sales'

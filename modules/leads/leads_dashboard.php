@@ -6,6 +6,7 @@ requirePermission('manage_leads');
 
 ensureLeadModuleSchema($link);
 mysqli_set_charset($link, 'utf8mb4');
+logBackOfficeLeadAccess($link, 'Leads Dashboard');
 
 $leadDateFilter = getLeadDateFilterConfig();
 $whereClauses = [];

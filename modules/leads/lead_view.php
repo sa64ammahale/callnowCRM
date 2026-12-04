@@ -5,6 +5,7 @@ requirePermission('manage_leads');
 
 ensureLeadModuleSchema($link);
 mysqli_set_charset($link, 'utf8mb4');
+logBackOfficeLeadAccess($link, 'Lead View');
 
 $leadId = isset($_GET['id']) && is_numeric($_GET['id']) ? (int)$_GET['id'] : 0;
 $isCreateMode = ($leadId <= 0);

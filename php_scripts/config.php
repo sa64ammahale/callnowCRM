@@ -156,6 +156,7 @@ date_default_timezone_set('Asia/Kolkata');
         define('TBL_REPORTING_TARGETS',  'reporting_targets');
         define('TBL_TELECALLER_ENGAGEMENT', 'telecaller_engagement');
         define('TBL_BANKS',              'banks');
+        define('TBL_BACK_OFFICE_MANAGER_ACCESS', 'back_office_manager_access');
     }
 
     // ── Self-heal guard (defense against a stale/deployed config or
@@ -190,6 +191,7 @@ date_default_timezone_set('Asia/Kolkata');
         'TBL_REPORTING_TARGETS' => 'reporting_targets',
         'TBL_DND_REGISTRY'     => 'dnd_registry',
         'TBL_TELECALLER_ENGAGEMENT' => 'telecaller_engagement',
+        'TBL_BACK_OFFICE_MANAGER_ACCESS' => 'back_office_manager_access',
     ];
     foreach ($__cn_tbl as $__cn_k => $__cn_v) {
         $__cn_cur = defined($__cn_k) ? constant($__cn_k) : null;

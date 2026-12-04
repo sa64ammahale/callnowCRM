@@ -134,7 +134,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
             $Message = 'You do not have permission to create or assign the role: ' . htmlspecialchars($role);
         }
 
-        $isTeamRequired = !in_array($role, ['Admin', 'Manager'], true);
+        $isTeamRequired = !in_array($role, ['Admin', 'Manager', 'Back Office'], true);
+        if ($role === 'Back Office') {
+            $team_id = '';
+        }
 
         if (!preg_match("/^[a-zA-Z ]+$/", $name)) {
     $Message = "Invalid name (alphabetic characters only)";
@@ -225,6 +228,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                     $assignedManagerId = !empty($uRow['manager_id']) ? (int)$uRow['manager_id'] : (!empty($teamInfo['MANAGER_ID']) ? (int)$teamInfo['MANAGER_ID'] : null);
                 }
 
+                if ($role === 'Back Office') {
+                    $teamIdInt = null;
+                    $teamInfo = null;
+                    $teamSupId = null;
+                    if ($assignedManagerId && $creatorAdminId) {
+                        $managerBranchStmt = mysqli_prepare($link, "SELECT 1 FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' AND admin_id = ? LIMIT 1");
+                        if ($managerBranchStmt) {
+                            mysqli_stmt_bind_param($managerBranchStmt, 'ii', $assignedManagerId, $creatorAdminId);
+                            mysqli_stmt_execute($managerBranchStmt);
+                            $managerBranchResult = mysqli_stmt_get_result($managerBranchStmt);
+                            $managerInBranch = $managerBranchResult && mysqli_fetch_assoc($managerBranchResult);
+                            mysqli_stmt_close($managerBranchStmt);
+                            if (!$managerInBranch) {
+                                $Message = 'Back Office users can only be assigned to a Manager in the same company branch.';
+                            }
+                        }
+                    }
+                }
+
                 if ($teamInfo && empty($teamInfo['admin_id']) && $creatorAdminId) {
                     @mysqli_query($link, "UPDATE " . tn('TBL_TEAMS') . " SET admin_id = " . (int)$creatorAdminId . " WHERE ID = $teamIdInt");
                     $teamInfo['admin_id'] = $creatorAdminId;
@@ -270,6 +292,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                     if ($stmt) {
                         mysqli_stmt_bind_param($stmt, $types, ...$params);
                         if (mysqli_stmt_execute($stmt)) {
+                            $savedUserId = $isEdit ? (int)$userID : (int)mysqli_insert_id($link);
+                            if ($role === 'Back Office') {
+                                $clearTeam = mysqli_prepare($link, "UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL, supervisor_id = NULL WHERE ID = ?");
+                                if ($clearTeam) {
+                                    mysqli_stmt_bind_param($clearTeam, 'i', $savedUserId);
+                                    mysqli_stmt_execute($clearTeam);
+                                    mysqli_stmt_close($clearTeam);
+                                }
+                                if (!$isEdit && $assignedManagerId) {
+                                    $map = mysqli_prepare($link, "INSERT IGNORE INTO " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " (back_office_user_id, manager_user_id, assigned_by) VALUES (?, ?, ?)");
+                                    if ($map) {
+                                        $actorId = (int)USER_ID;
+                                        mysqli_stmt_bind_param($map, 'iii', $savedUserId, $assignedManagerId, $actorId);
+                                        mysqli_stmt_execute($map);
+                                        mysqli_stmt_close($map);
+                                    }
+                                }
+                            }
                             $Message = $isEdit ? "User updated successfully!" : "New user created successfully!";
                             $type = "success";
                             if (!$isEdit) {
