@@ -3867,10 +3867,45 @@ table.dataTable-dark .table-responsive {
 .crm-card:has(.dataTables_wrapper) > .card-header,
 .crm-card:has(.dataTables_wrapper) > .crm-card-header,
 .crm-card:has(.dt-container) > .card-header,
-.crm-card:has(.dt-container) > .crm-card-header {
+.crm-card:has(.dt-container) > .crm-card-header,
+.card:has(table.dataTable) > .card-header.bg-white,
+.card:has(table.dataTable) > .card-header.bg-light,
+.crm-card:has(table.dataTable) > .card-header.bg-white,
+.crm-card:has(table.dataTable) > .card-header.bg-light,
+.card:has(.dataTables_wrapper) > .card-header.bg-white,
+.card:has(.dt-container) > .card-header.bg-white,
+.crm-card:has(.dataTables_wrapper) > .card-header.bg-white,
+.crm-card:has(.dt-container) > .card-header.bg-white {
+    --bs-bg-opacity: 0;
+    background: #0f111a !important;
     background-color: #0f111a !important;
     border-bottom-color: #262b3d !important;
     color: #f8fafc !important;
+}
+.card:has(table.dataTable) > .card-header *:not(.badge):not(.btn):not(i),
+.card:has(table.dataTable) > .crm-card-header *:not(.badge):not(.btn):not(i),
+.crm-card:has(table.dataTable) > .card-header *:not(.badge):not(.btn):not(i),
+.crm-card:has(table.dataTable) > .crm-card-header *:not(.badge):not(.btn):not(i),
+.card:has(.dt-container) > .card-header *:not(.badge):not(.btn):not(i),
+.crm-card:has(.dt-container) > .crm-card-header *:not(.badge):not(.btn):not(i) {
+    color: #f8fafc !important;
+}
+.card:has(table.dataTable) > .card-header .text-muted,
+.card:has(table.dataTable) > .card-header .text-secondary,
+.card:has(table.dataTable) > .crm-card-header .text-muted,
+.card:has(table.dataTable) > .crm-card-header .text-secondary,
+.crm-card:has(table.dataTable) > .card-header .text-muted,
+.crm-card:has(table.dataTable) > .crm-card-header .text-muted {
+    color: #94a3b8 !important;
+}
+.card:has(table.dataTable) > .card-header .badge.bg-light,
+.crm-card:has(table.dataTable) > .card-header .badge.bg-light,
+.card:has(table.dataTable) .badge.bg-light,
+.crm-card:has(table.dataTable) .badge.bg-light {
+    --bs-bg-opacity: 0;
+    background-color: #1e2334 !important;
+    color: #e2e8f0 !important;
+    border-color: #334155 !important;
 }
 .card:has(table.dataTable) > .card-header .card-title,
 .card:has(table.dataTable) > .crm-card-header .crm-card-title,
