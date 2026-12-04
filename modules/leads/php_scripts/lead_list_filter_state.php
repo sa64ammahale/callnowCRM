@@ -54,6 +54,40 @@ if (in_array($pageKey, ['lead_sheet_cols_login', 'lead_sheet_cols_sales'], true)
     exit;
 }
 
+if (in_array($pageKey, ['lead_sheet_filters_login', 'lead_sheet_filters_sales'], true)) {
+    $rawState = $_POST['state_json'] ?? $payload['state_json'] ?? $payload['state'] ?? [];
+    if (is_string($rawState)) {
+        $decodedState = json_decode($rawState, true);
+        $rawState = is_array($decodedState) ? $decodedState : [];
+    }
+    $sanitizeList = static function ($values, bool $numeric = false): array {
+        $items = is_array($values) ? $values : [];
+        $clean = [];
+        foreach ($items as $value) {
+            $item = trim(substr((string)$value, 0, 120));
+            if ($numeric && !ctype_digit($item)) continue;
+            if ($item !== '') $clean[] = $item;
+        }
+        return array_values(array_unique($clean));
+    };
+    $allowedRanges = ['all', 'today', 'yesterday', 'this_month', 'last_month', 'last7', 'last30', 'custom'];
+    $range = strtolower(trim((string)($rawState['range'] ?? 'all')));
+    $state = [
+        'range' => in_array($range, $allowedRanges, true) ? $range : 'all',
+        'from' => trim(substr((string)($rawState['from'] ?? ''), 0, 10)),
+        'to' => trim(substr((string)($rawState['to'] ?? ''), 0, 10)),
+        'bank' => $sanitizeList($rawState['bank'] ?? []),
+        'status' => $sanitizeList($rawState['status'] ?? []),
+        'officer_id' => $sanitizeList($rawState['officer_id'] ?? [], true),
+        'team_id' => $sanitizeList($rawState['team_id'] ?? [], true),
+        'loan_type' => $sanitizeList($rawState['loan_type'] ?? []),
+        'q' => trim(substr((string)($rawState['q'] ?? ''), 0, 200)),
+    ];
+    $saved = saveUserPageFilterPreference($link, USER_ID, $pageKey, $state);
+    echo json_encode(['ok' => $saved, 'message' => $saved ? 'Saved' : 'Unable to save filter preferences.']);
+    exit;
+}
+
 if (!can('manage_leads')) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'message' => 'Access denied.']);

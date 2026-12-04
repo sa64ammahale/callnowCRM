@@ -26,14 +26,28 @@ if (!in_array($activeTab, $validTabs, true)) {
 }
 $activeView = strtolower(trim((string)($_GET['view'] ?? 'sheet'))) === 'kanban' ? 'kanban' : 'sheet';
 
-$prefillSearch = trim((string)($_GET['q'] ?? ''));
-$prefillBanks = parseLeadFilterMultiValues($_GET['bank'] ?? null);
-$prefillStatuses = array_values(array_unique(array_map('strtoupper', parseLeadFilterMultiValues($_GET['status'] ?? null))));
-$prefillOfficerIds = parseLeadFilterMultiValues($_GET['officer_id'] ?? ($_GET['assigned_to'] ?? null), true);
-$prefillTeamIds = parseLeadFilterMultiValues($_GET['team_id'] ?? null, true);
-$prefillLoanTypes = parseLeadFilterMultiValues($_GET['loan_type'] ?? null);
+$filterPrefPageKey = 'lead_sheet_filters_' . $sheetMode;
+$filterKeys = ['range', 'from', 'to', 'bank', 'status', 'officer_id', 'assigned_to', 'team_id', 'loan_type', 'q'];
+$hasExplicitFilters = false;
+foreach ($filterKeys as $filterKey) {
+    if (array_key_exists($filterKey, $_GET)) {
+        $hasExplicitFilters = true;
+        break;
+    }
+}
+$savedFilterPref = $hasExplicitFilters ? [] : getUserPageFilterPreference($link, USER_ID, $filterPrefPageKey);
+$filterValue = static function (string $key, $fallback = '') use ($savedFilterPref) {
+    return $savedFilterPref[$key] ?? $fallback;
+};
 
-$leadDateFilter = getLeadDateFilterConfig($_GET['range'] ?? 'all', $_GET['from'] ?? '', $_GET['to'] ?? '');
+$prefillSearch = trim((string)($_GET['q'] ?? $filterValue('q')));
+$prefillBanks = parseLeadFilterMultiValues($_GET['bank'] ?? $filterValue('bank', []));
+$prefillStatuses = array_values(array_unique(array_map('strtoupper', parseLeadFilterMultiValues($_GET['status'] ?? $filterValue('status', [])))));
+$prefillOfficerIds = parseLeadFilterMultiValues($_GET['officer_id'] ?? ($_GET['assigned_to'] ?? $filterValue('officer_id', [])), true);
+$prefillTeamIds = parseLeadFilterMultiValues($_GET['team_id'] ?? $filterValue('team_id', []), true);
+$prefillLoanTypes = parseLeadFilterMultiValues($_GET['loan_type'] ?? $filterValue('loan_type', []));
+
+$leadDateFilter = getLeadDateFilterConfig($_GET['range'] ?? $filterValue('range', 'all'), $_GET['from'] ?? $filterValue('from'), $_GET['to'] ?? $filterValue('to'));
 $viewParams = array_filter([
     'range' => $leadDateFilter['range'] !== 'this_month' && $leadDateFilter['range'] !== 'all' ? $leadDateFilter['range'] : null,
     'from' => $leadDateFilter['from'] ?: null,
@@ -398,23 +412,11 @@ include __DIR__ . '/../../php_scripts/header.php';
     position: sticky;
     left: 0;
     z-index: 3;
-    min-width: 148px;
-    max-width: 185px;
-    box-shadow: 1px 0 0 #2d3348 !important;
-}
-#leadSheetTable thead th.ls-sticky-col-1 {
-    z-index: 5;
-    background-color: #0f111a !important;
-}
-#leadSheetTable th.ls-sticky-col-2,
-#leadSheetTable td.ls-sticky-col-2 {
-    position: sticky;
-    left: 148px;
-    z-index: 3;
     min-width: 112px;
+    max-width: 138px;
     box-shadow: 2px 0 8px -2px rgba(0, 0, 0, 0.45) !important;
 }
-#leadSheetTable thead th.ls-sticky-col-2 {
+#leadSheetTable thead th.ls-sticky-col-1 {
     z-index: 5;
     background-color: #0f111a !important;
 }
@@ -431,23 +433,19 @@ include __DIR__ . '/../../php_scripts/header.php';
     background-color: #0f111a !important;
 }
 #leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-1,
-#leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-2,
 #leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-right {
     background-color: #171923 !important;
 }
 #leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-1,
-#leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-2,
 #leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-right {
     background-color: #212534 !important;
 }
 #leadSheetTable tbody tr:hover > td.ls-sticky-col-1,
-#leadSheetTable tbody tr:hover > td.ls-sticky-col-2,
 #leadSheetTable tbody tr:hover > td.ls-sticky-col-right {
     background-color: #2b3148 !important;
 }
 #leadSheetTable tbody tr.ls-row-editing > td,
 #leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-1,
-#leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-2,
 #leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-right {
     background-color: #2e3452 !important;
 }
@@ -991,14 +989,13 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 $ck = (string)($sCol['column_key'] ?? '');
                                 $thClass = '';
                                 if ($ck === 'customer_name') $thClass = 'ls-sticky-col-1';
-                                elseif ($ck === 'mobile') $thClass = 'ls-sticky-col-2';
                             ?>
                                 <th<?= $thClass !== '' ? ' class="' . $thClass . '"' : '' ?>><?= htmlspecialchars(strtoupper((string)($sCol['display_label'] ?? $ck)), ENT_QUOTES, 'UTF-8') ?></th>
                             <?php endforeach; ?>
                         <?php else: ?>
                             <th>DATE</th>
                             <th class="ls-sticky-col-1">CUSTOMER NAME</th>
-                            <th class="ls-sticky-col-2">MOBILE</th>
+                            <th>MOBILE</th>
                             <th>COMPANY</th>
                             <th>SALARY</th>
                             <th>A/C</th>
@@ -1405,6 +1402,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     var SHEET_BASE_URL = <?= json_encode($sheetBaseUrl) ?>;
     var PIPELINE_AJAX_URL = <?= json_encode(url('modules/leads/php_scripts/lead_pipeline_ajax.php')) ?>;
     var FILTER_STATE_URL = <?= json_encode(url('modules/leads/php_scripts/lead_list_filter_state.php')) ?>;
+    var FILTER_PREF_PAGE_KEY = <?= json_encode($filterPrefPageKey) ?>;
     var COL_PREF_PAGE_KEY = <?= json_encode($colPrefPageKey) ?>;
     var SAVED_HIDDEN_COLS = <?= json_encode($savedHiddenCols) ?>;
     var DATA_URL = <?= json_encode(url('modules/leads/php_scripts/lead_sheet_data.php')) ?>;
@@ -1534,7 +1532,6 @@ include __DIR__ . '/../../php_scripts/header.php';
         },
         mobile: {
             data: 'mobile_display',
-            className: 'ls-sticky-col-2',
             render: function (d, t, row) {
                 if (row.can_view_phone && row.mobile) {
                     return '<a href="tel:' + esc(row.mobile) + '" class="text-decoration-none font-monospace">' + esc(row.mobile) + '</a>';
@@ -2097,6 +2094,19 @@ include __DIR__ . '/../../php_scripts/header.php';
         };
     }
 
+    function saveActiveFilterPreferences() {
+        var f = getActiveFilterPayload();
+        fetch(FILTER_STATE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+                csrf_token: CSRF_TOKEN,
+                page_key: FILTER_PREF_PAGE_KEY,
+                state_json: JSON.stringify(f)
+            }).toString()
+        }).catch(function () {});
+    }
+
     function getHiddenColKeys() {
         var $cbs = $('#lsColVisMenu .ls-colvis-cb');
         if ($cbs.length) {
@@ -2151,6 +2161,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 
     function reloadActiveView(resetPaging) {
         syncUrlState();
+        saveActiveFilterPreferences();
         if (activeView === 'kanban') {
             reloadKanbanBoard();
         } else {
@@ -2202,7 +2213,12 @@ include __DIR__ . '/../../php_scripts/header.php';
     $('#lsFilterRange').on('change', function () {
         var isCustom = $(this).val() === 'custom';
         $('#lsCustomDateFromWrap, #lsCustomDateToWrap').toggleClass('d-none', !isCustom);
-        if (!isCustom) reloadActiveView(true);
+        if (!isCustom) {
+            reloadActiveView(true);
+        } else {
+            syncUrlState();
+            saveActiveFilterPreferences();
+        }
     });
     $('#lsFilterFrom, #lsFilterTo').on('change', function () {
         reloadActiveView(true);

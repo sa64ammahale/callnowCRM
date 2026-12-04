@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-04): Persistent Lead Filters & Compact Sticky Case Column
+- **`modules/leads/lead_sheet.php`**: Sales and Login Sheet filters now persist per user in `user_page_filters` and restore after page navigation or a new login. Only the compact customer/case-name column remains sticky during horizontal table scrolling; the mobile column now scrolls normally.
+
 ## Completed Fix (2026-12-04): Back Office Activity Privacy & User-Form Manager Assignment
 - **Activity Trail**: Back Office users are now server-side restricted to their own activity records in both the rendered page and DataTables endpoint; the User filter is shown as “My Activity Only.”
 - **User form**: When Admin or Super Admin creates or edits a Back Office user, the form hides team and direct-supervisor assignment and offers a multiple-select Manager Branch Access control. Saving replaces the user’s manager-branch mapping; other roles retain the existing team and manager process.
