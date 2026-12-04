@@ -51,7 +51,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 } else {
                     try {
                         $tblUsers = tn('TBL_USERS');
-                        $sql = "SELECT ID, NAME, MOBILE, COMPANY, PACKAGE, STATUS, JOIN_DATE, ROLE, TEAM_ID, PASSWORD, LOGIN_ID, DEVICE_ID FROM $tblUsers WHERE LOGIN_ID = ?";
+                        $sql = "SELECT ID, NAME, MOBILE, COMPANY, PACKAGE, STATUS, JOIN_DATE, ROLE, TEAM_ID, PASSWORD, LOGIN_ID FROM $tblUsers WHERE LOGIN_ID = ?";
                         $stmt = mysqli_prepare($link, $sql);
                         if ($stmt) {
                             mysqli_stmt_bind_param($stmt, "s", $param_username);
@@ -59,7 +59,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                             if (mysqli_stmt_execute($stmt)) {
                                 mysqli_stmt_store_result($stmt);
                                 if (mysqli_stmt_num_rows($stmt) == 1) {
-                                    mysqli_stmt_bind_result($stmt, $id, $name, $mobile, $company, $package, $status, $join_date, $role, $team, $hashed_password, $login_id, $device_id);
+                                    mysqli_stmt_bind_result($stmt, $id, $name, $mobile, $company, $package, $status, $join_date, $role, $team, $hashed_password, $login_id);
                                     if (mysqli_stmt_fetch($stmt)) {
                                         if ($status == 'Active') {
                                             if (password_verify($password, $hashed_password)) {
@@ -86,7 +86,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                                     $_SESSION["role"]         = $role;
                                                     $_SESSION["team_id"]      = $team;
                                                     $_SESSION["login_id"]     = $login_id;
-                                                    $_SESSION["device_id"]    = $device_id;
                                                     $_SESSION['LAST_ACTIVITY'] = time();
 
                                                     setTenantCookie($tenant['company_code']);

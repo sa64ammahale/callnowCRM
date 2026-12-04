@@ -94,9 +94,7 @@ function ensureLeadModuleSchema(mysqli $link): void
     $addColumn('rework_flag', "TINYINT(1) NOT NULL DEFAULT 0 AFTER team_id");
     $addColumn('rework_stage', "ENUM('INTERNAL','BANK') DEFAULT NULL AFTER rework_flag");
     $addColumn('login_status', "ENUM('PENDING','SUCCESS','REJECTED') DEFAULT NULL AFTER rework_stage");
-    $addColumn('login_submitted_by', "INT DEFAULT NULL AFTER login_status");
-    $addColumn('login_submitted_at', "DATETIME DEFAULT NULL AFTER login_submitted_by");
-    $addColumn('forwarded_flag', "TINYINT(1) NOT NULL DEFAULT 0 AFTER login_submitted_at");
+    $addColumn('forwarded_flag', "TINYINT(1) NOT NULL DEFAULT 0 AFTER login_status");
     $addColumn('sent_backward_flag', "TINYINT(1) NOT NULL DEFAULT 0 AFTER forwarded_flag");
     $addColumn('parent_lead_id', "INT DEFAULT NULL AFTER sent_backward_flag");
     if (isset($columns['login_status']) && stripos($columns['login_status'], "'REWORK_PENDING'") === false) {

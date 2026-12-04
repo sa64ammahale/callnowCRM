@@ -147,8 +147,8 @@ if($_SERVER["REQUEST_METHOD"] == "POST"){
     if(empty($company_err) && empty($name_err) && empty($mobile_err) && 
        empty($login_id_err) && empty($password_err) && empty($confirm_password_err)) {
         
-        $sql = "INSERT INTO " . tn('TBL_USERS') . " (NAME, MOBILE, COMPANY, LOGIN_ID, PASSWORD, STATUS, JOIN_DATE, ROLE, PACKAGE, DEVICE_ID, TEAM_ID) 
-                VALUES (?, ?, ?, ?, ?, 'Inactive', CURDATE(), 'Officer', NULL, NULL, NULL)";
+        $sql = "INSERT INTO " . tn('TBL_USERS') . " (NAME, MOBILE, COMPANY, LOGIN_ID, PASSWORD, STATUS, JOIN_DATE, ROLE, PACKAGE, TEAM_ID) 
+                VALUES (?, ?, ?, ?, ?, 'Inactive', CURDATE(), 'Officer', NULL, NULL)";
          
         if($stmt = mysqli_prepare($link, $sql)){
             mysqli_stmt_bind_param($stmt, "sssss", $param_name, $param_mobile, $param_company, $param_login_id, $param_password);

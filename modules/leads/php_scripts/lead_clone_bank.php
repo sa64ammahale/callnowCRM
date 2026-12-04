@@ -43,18 +43,18 @@ if ($allowedColsResult) {
     }
 }
 
-$cols = ['cust_id','NAME','MOBILE','COMPANY_NAME','OTHER_INFO','CALL_STATUS','PIPELINE_STATUS','NOTE',
+$cols = ['cust_id','NAME','MOBILE','COMPANY_NAME','OTHER_INFO','NOTE',
     'lead_status','lead_stage','priority','created_by','login_date','net_salary','salary_account',
-    'bank_name','loan_amount','loan_tenure','ADDED_BY','promo_code','login_bank_name','login_mode',
+    'bank_name','loan_amount','loan_tenure','promo_code','login_bank_name','login_mode',
     'loan_type','loan_app_no','login_location','bank_rm_name','bt_details','dsa_name','remarks',
-    'lost_reason','converted_at'];
+    'converted_at'];
 
 $cols = array_values(array_intersect($cols, $allowedCols));
 $colList = '`' . implode('`,`', $cols) . '`';
 $placeholders = rtrim(str_repeat('?,', count($cols)), ',');
 $vals = [];
 foreach ($cols as $c) {
-    $vals[] = $c === 'lead_status' ? 'New' : ($c === 'converted_at' || $c === 'lost_reason' ? null : ($lead[$c] ?? null));
+    $vals[] = $c === 'lead_status' ? 'New' : ($c === 'converted_at' ? null : ($lead[$c] ?? null));
 }
 
 $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_LEADS') . " ($colList, lead_status_new, login_status, parent_lead_id, assigned_to, team_id, assigned_by, created_at, updated_at) VALUES ($placeholders, 'LOGIN', 'PENDING', ?, ?, ?, ?, NOW(), NOW())");

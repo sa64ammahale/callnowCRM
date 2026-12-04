@@ -83,6 +83,48 @@ $activePipeline = $statusCounts['LEAD'] + $statusCounts['FOLLOWUP'] + $statusCou
 $conversionBase = max(1, $statusCounts['DISBURSED'] + $activePipeline + $statusCounts['REJECT']);
 $conversionRate = round(($statusCounts['DISBURSED'] / $conversionBase) * 100, 1);
 
+/* Previous Period (Last Month) Comparison Metrics */
+$prevStart = date('Y-m-01 00:00:00', strtotime('first day of last month'));
+$prevEnd   = date('Y-m-t 23:59:59', strtotime('last day of last month'));
+$prevWhere = "WHERE COALESCE(l.updated_at, l.created_at) >= '$prevStart' AND COALESCE(l.updated_at, l.created_at) <= '$prevEnd'";
+if (!isSuperAdmin() && !empty($accessibleUserIds)) {
+    $inIds = implode(',', array_map('intval', $accessibleUserIds));
+    $prevWhere .= " AND l.assigned_to IN ($inIds)";
+} elseif (!isSuperAdmin()) {
+    $prevWhere .= " AND l.assigned_to = " . (int)USER_ID;
+}
+
+$prevCountSql = "
+    SELECT
+        COUNT(*) AS total_all,
+        SUM(CASE WHEN l.lead_status_new = 'SANCTIONED' THEN 1 ELSE 0 END) AS cnt_SANCTIONED,
+        SUM(CASE WHEN l.lead_status_new = 'DISBURSED' THEN 1 ELSE 0 END) AS cnt_DISBURSED,
+        SUM(CASE WHEN l.lead_status_new = 'REJECT' THEN 1 ELSE 0 END) AS cnt_REJECT,
+        SUM(CASE WHEN DATE_FORMAT(l.login_date, '%Y-%m') = DATE_FORMAT('$prevStart', '%Y-%m') THEN 1 ELSE 0 END) AS cnt_month_logins
+    FROM " . tn('TBL_LEADS') . " l
+    {$prevWhere}
+";
+$prevRes = mysqli_query($link, $prevCountSql);
+$prevRow = $prevRes ? mysqli_fetch_assoc($prevRes) : [];
+
+$prevTotalLeads   = (int)($prevRow['total_all'] ?? 0);
+$prevSanctioned   = (int)($prevRow['cnt_SANCTIONED'] ?? 0);
+$prevDisbursed    = (int)($prevRow['cnt_DISBURSED'] ?? 0);
+$prevRejected     = (int)($prevRow['cnt_REJECT'] ?? 0);
+$prevMonthLogins  = (int)($prevRow['cnt_month_logins'] ?? 0);
+
+$deltaTotalLeads   = $totalLeads - $prevTotalLeads;
+$deltaLogins       = $thisMonthLogins - $prevMonthLogins;
+$deltaSanctioned   = $statusCounts['SANCTIONED'] - $prevSanctioned;
+$deltaDisbursed    = $statusCounts['DISBURSED'] - $prevDisbursed;
+$deltaRejected     = $statusCounts['REJECT'] - $prevRejected;
+
+$growthTotalLeads   = $prevTotalLeads > 0 ? round(($deltaTotalLeads / $prevTotalLeads) * 100, 1) : ($totalLeads > 0 ? 100.0 : 0.0);
+$growthLogins       = $prevMonthLogins > 0 ? round(($deltaLogins / $prevMonthLogins) * 100, 1) : ($thisMonthLogins > 0 ? 100.0 : 0.0);
+$growthSanctioned   = $prevSanctioned > 0 ? round(($deltaSanctioned / $prevSanctioned) * 100, 1) : ($statusCounts['SANCTIONED'] > 0 ? 100.0 : 0.0);
+$growthDisbursed    = $prevDisbursed > 0 ? round(($deltaDisbursed / $prevDisbursed) * 100, 1) : ($statusCounts['DISBURSED'] > 0 ? 100.0 : 0.0);
+$growthRejected     = $prevRejected > 0 ? round(($deltaRejected / $prevRejected) * 100, 1) : ($statusCounts['REJECT'] > 0 ? 100.0 : 0.0);
+
 $pipelineSteps = [
     ['key' => 'LEAD',         'icon' => 'bi-person-plus',   'color' => '#6D45F9', 'label' => 'New Lead'],
     ['key' => 'FOLLOWUP',     'icon' => 'bi-arrow-repeat',  'color' => '#0090DF', 'label' => 'Follow-up'],
@@ -153,7 +195,7 @@ $userName = $_SESSION['name'] ?? 'User';
                 <button type="submit" class="btn btn-primary btn-sm px-2"><i class="bi bi-funnel-fill me-1"></i>Apply</button>
             </div>
             <?php if ($leadDateFilter['range'] !== 'this_month'): ?>
-                <a href="<?= url('modules/leads/leads_dashboard.php') ?>" class="btn btn-outline-secondary btn-sm" title="Reset to This Month">
+                <a href="<?= url('modules/leads/leads_dashboard.php') ?>" class="btn btn-outline-secondary btn-sm" title="Reset to This Month" onclick="try{localStorage.removeItem('callnow_leads_date_filter');}catch(e){}">
                     <i class="bi bi-arrow-counterclockwise me-1"></i>Reset to This Month
                 </a>
             <?php endif; ?>
@@ -236,6 +278,78 @@ $userName = $_SESSION['name'] ?? 'User';
                 <div class="metric-card-value"><?= number_format($conversionRate, 1) ?>%</div>
                 <div class="metric-card-sub"><span class="text-success fw-semibold"><?= number_format($statusCounts['DISBURSED']) ?></span> disbursed</div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Period-over-Period Comparison Card (Dark Theme) -->
+<div class="card mb-4 border-0" style="background:#0F172A; border:1px solid #334155 !important;">
+    <div class="card-header d-flex align-items-center justify-content-between" style="background:#0F172A !important; border-bottom:1px solid #334155 !important; color:#F8FAFC !important; padding:0.875rem 1.25rem;">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-file-earmark-bar-graph text-primary"></i>
+            <span class="fw-semibold" style="font-size:0.95rem;">Period-over-Period Comparison</span>
+        </div>
+        <span class="badge" style="background:#1E293B !important; color:#CBD5E1 !important; border:1px solid #334155 !important; font-size:0.75rem;">
+            This Month (<?= date('M Y') ?>)
+        </span>
+    </div>
+    <div class="card-body p-0" style="background:#0F172A !important;">
+        <div class="table-responsive" style="background:#0F172A !important;">
+            <table class="table table-dark mb-0" style="color:#F8FAFC !important; background:#0F172A !important;">
+                <thead style="background:#1E293B !important;">
+                    <tr>
+                        <th class="text-start" style="color:#CBD5E1 !important; border-color:#334155 !important; font-size:0.75rem; text-transform:uppercase; font-weight:600;">Metric</th>
+                        <th class="text-end" style="color:#CBD5E1 !important; border-color:#334155 !important; font-size:0.75rem; text-transform:uppercase; font-weight:600;">Current Period</th>
+                        <th class="text-end" style="color:#CBD5E1 !important; border-color:#334155 !important; font-size:0.75rem; text-transform:uppercase; font-weight:600;">Previous Period</th>
+                        <th class="text-end" style="color:#CBD5E1 !important; border-color:#334155 !important; font-size:0.75rem; text-transform:uppercase; font-weight:600;">Delta</th>
+                        <th class="text-end" style="color:#CBD5E1 !important; border-color:#334155 !important; font-size:0.75rem; text-transform:uppercase; font-weight:600;">Growth %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr style="border-bottom:1px solid #334155 !important;">
+                        <td class="text-start" style="color:#F8FAFC !important; border-color:#334155 !important; font-size:0.875rem; font-weight:500; padding:0.875rem 1rem;">Total Leads</td>
+                        <td class="text-end" style="color:#F8FAFC !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold"><?= number_format($totalLeads) ?></span></td>
+                        <td class="text-end" style="color:#94A3B8 !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><?= number_format($prevTotalLeads) ?></td>
+                        <td class="text-end" style="color:<?= $deltaTotalLeads >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold"><?= $deltaTotalLeads >= 0 ? '+' : '' ?><?= number_format($deltaTotalLeads) ?></span></td>
+                        <td class="text-end" style="color:<?= $growthTotalLeads >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="badge" style="background:<?= $growthTotalLeads >= 0 ? '#064E3B' : '#450A0A' ?> !important; color:<?= $growthTotalLeads >= 0 ? '#A7F3D0' : '#FCA5A5' ?> !important;"><?= $growthTotalLeads >= 0 ? '+' : '' ?><?= number_format($growthTotalLeads, 1) ?>%</span></td>
+                    </tr>
+                    <tr style="border-bottom:1px solid #334155 !important;">
+                        <td class="text-start" style="color:#F8FAFC !important; border-color:#334155 !important; font-size:0.875rem; font-weight:500; padding:0.875rem 1rem;">Logins</td>
+                        <td class="text-end" style="color:#F8FAFC !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold"><?= number_format($thisMonthLogins) ?></span></td>
+                        <td class="text-end" style="color:#94A3B8 !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><?= number_format($prevMonthLogins) ?></td>
+                        <td class="text-end" style="color:<?= $deltaLogins >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold"><?= $deltaLogins >= 0 ? '+' : '' ?><?= number_format($deltaLogins) ?></span></td>
+                        <td class="text-end" style="color:<?= $growthLogins >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="badge" style="background:<?= $growthLogins >= 0 ? '#064E3B' : '#450A0A' ?> !important; color:<?= $growthLogins >= 0 ? '#A7F3D0' : '#FCA5A5' ?> !important;"><?= $growthLogins >= 0 ? '+' : '' ?><?= number_format($growthLogins, 1) ?>%</span></td>
+                    </tr>
+                    <tr style="border-bottom:1px solid #334155 !important;">
+                        <td class="text-start" style="color:#F8FAFC !important; border-color:#334155 !important; font-size:0.875rem; font-weight:500; padding:0.875rem 1rem;">Sanctioned</td>
+                        <td class="text-end" style="color:#F8FAFC !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold"><?= number_format($statusCounts['SANCTIONED']) ?></span></td>
+                        <td class="text-end" style="color:#94A3B8 !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><?= number_format($prevSanctioned) ?></td>
+                        <td class="text-end" style="color:<?= $deltaSanctioned >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold"><?= $deltaSanctioned >= 0 ? '+' : '' ?><?= number_format($deltaSanctioned) ?></span></td>
+                        <td class="text-end" style="color:<?= $growthSanctioned >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="badge" style="background:<?= $growthSanctioned >= 0 ? '#064E3B' : '#450A0A' ?> !important; color:<?= $growthSanctioned >= 0 ? '#A7F3D0' : '#FCA5A5' ?> !important;"><?= $growthSanctioned >= 0 ? '+' : '' ?><?= number_format($growthSanctioned, 1) ?>%</span></td>
+                    </tr>
+                    <tr style="border-bottom:1px solid #334155 !important;">
+                        <td class="text-start" style="color:#F8FAFC !important; border-color:#334155 !important; font-size:0.875rem; font-weight:500; padding:0.875rem 1rem;">Disbursed Count</td>
+                        <td class="text-end" style="color:#F8FAFC !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold"><?= number_format($statusCounts['DISBURSED']) ?></span></td>
+                        <td class="text-end" style="color:#94A3B8 !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><?= number_format($prevDisbursed) ?></td>
+                        <td class="text-end" style="color:<?= $deltaDisbursed >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold"><?= $deltaDisbursed >= 0 ? '+' : '' ?><?= number_format($deltaDisbursed) ?></span></td>
+                        <td class="text-end" style="color:<?= $growthDisbursed >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="badge" style="background:<?= $growthDisbursed >= 0 ? '#064E3B' : '#450A0A' ?> !important; color:<?= $growthDisbursed >= 0 ? '#A7F3D0' : '#FCA5A5' ?> !important;"><?= $growthDisbursed >= 0 ? '+' : '' ?><?= number_format($growthDisbursed, 1) ?>%</span></td>
+                    </tr>
+                    <tr style="border-bottom:1px solid #334155 !important;">
+                        <td class="text-start" style="color:#F8FAFC !important; border-color:#334155 !important; font-size:0.875rem; font-weight:500; padding:0.875rem 1rem;">Disbursed Volume ₹</td>
+                        <td class="text-end" style="color:#F8FAFC !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold">₹<?= number_format($statusCounts['DISBURSED']) ?></span></td>
+                        <td class="text-end" style="color:#94A3B8 !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;">₹<?= number_format($prevDisbursed) ?></td>
+                        <td class="text-end" style="color:<?= $deltaDisbursed >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold"><?= $deltaDisbursed >= 0 ? '+' : '' ?><?= number_format($deltaDisbursed) ?></span></td>
+                        <td class="text-end" style="color:<?= $growthDisbursed >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="badge" style="background:<?= $growthDisbursed >= 0 ? '#064E3B' : '#450A0A' ?> !important; color:<?= $growthDisbursed >= 0 ? '#A7F3D0' : '#FCA5A5' ?> !important;"><?= $growthDisbursed >= 0 ? '+' : '' ?><?= number_format($growthDisbursed, 1) ?>%</span></td>
+                    </tr>
+                    <tr style="border-bottom:1px solid #334155 !important;">
+                        <td class="text-start" style="color:#F8FAFC !important; border-color:#334155 !important; font-size:0.875rem; font-weight:500; padding:0.875rem 1rem;">Rejected</td>
+                        <td class="text-end" style="color:#F8FAFC !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold"><?= number_format($statusCounts['REJECT']) ?></span></td>
+                        <td class="text-end" style="color:#94A3B8 !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><?= number_format($prevRejected) ?></td>
+                        <td class="text-end" style="color:<?= $deltaRejected >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="fw-bold"><?= $deltaRejected >= 0 ? '+' : '' ?><?= number_format($deltaRejected) ?></span></td>
+                        <td class="text-end" style="color:<?= $growthRejected >= 0 ? '#34D399' : '#F87171' ?> !important; border-color:#334155 !important; font-variant-numeric:tabular-nums; padding:0.875rem 1rem;"><span class="badge" style="background:<?= $growthRejected >= 0 ? '#064E3B' : '#450A0A' ?> !important; color:<?= $growthRejected >= 0 ? '#A7F3D0' : '#FCA5A5' ?> !important;"><?= $growthRejected >= 0 ? '+' : '' ?><?= number_format($growthRejected, 1) ?>%</span></td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
@@ -442,8 +556,59 @@ document.addEventListener('DOMContentLoaded', function() {
 
     var dateRangeSelect = document.getElementById('ldDateRangeSelect');
     var customDateWrap = document.getElementById('ldCustomDateWrap');
+    var ldDateFilterForm = document.getElementById('ldDateFilterForm');
+    var STORAGE_KEY = 'callnow_leads_date_filter';
+
+    function saveFilterToStorage(range, from, to) {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ range: range, from: from, to: to }));
+        } catch (e) {}
+    }
+
+    function loadFilterFromStorage() {
+        try {
+            var raw = localStorage.getItem(STORAGE_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function hasUrlParam(param) {
+        var urlParams = new URLSearchParams(window.location.search);
+        return urlParams.has(param);
+    }
+
     if (dateRangeSelect) {
+        // Restore saved filter on load when no URL param is present
+        if (!hasUrlParam('range')) {
+            var saved = loadFilterFromStorage();
+            if (saved && saved.range) {
+                dateRangeSelect.value = saved.range;
+                if (saved.range === 'custom') {
+                    if (customDateWrap) {
+                        customDateWrap.classList.remove('d-none');
+                        customDateWrap.classList.add('d-flex');
+                    }
+                    var fromInput = document.getElementById('ldDateFrom');
+                    var toInput = document.getElementById('ldDateTo');
+                    if (fromInput && saved.from) fromInput.value = saved.from;
+                    if (toInput && saved.to) toInput.value = saved.to;
+                } else {
+                    if (customDateWrap) {
+                        customDateWrap.classList.add('d-none');
+                        customDateWrap.classList.remove('d-flex');
+                    }
+                    ldDateFilterForm.submit();
+                }
+            }
+        }
+
         dateRangeSelect.addEventListener('change', function() {
+            var fromInput = document.getElementById('ldDateFrom');
+            var toInput = document.getElementById('ldDateTo');
+            saveFilterToStorage(this.value, fromInput ? fromInput.value : '', toInput ? toInput.value : '');
+
             if (this.value === 'custom') {
                 if (customDateWrap) {
                     customDateWrap.classList.remove('d-none');
@@ -456,6 +621,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 this.form.submit();
             }
+        });
+
+        // Save filter on form submit (custom date Apply button)
+        ldDateFilterForm.addEventListener('submit', function() {
+            var fromInput = document.getElementById('ldDateFrom');
+            var toInput = document.getElementById('ldDateTo');
+            saveFilterToStorage(dateRangeSelect.value, fromInput ? fromInput.value : '', toInput ? toInput.value : '');
         });
     }
 });

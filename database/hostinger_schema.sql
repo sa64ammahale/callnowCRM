@@ -42,7 +42,6 @@ CREATE TABLE IF NOT EXISTS `users` (
   `monthly_disbursement_limit` decimal(15,2) NOT NULL DEFAULT 1500000.00,
   `PASSWORD` varchar(255) NOT NULL,
   `LOGIN_ID` varchar(100) NOT NULL,
-  `DEVICE_ID` varchar(255) DEFAULT NULL,
   `session_epoch` int(11) NOT NULL DEFAULT 1,
   `LAST_LOGIN` datetime DEFAULT NULL,
   `CREATED_AT` datetime DEFAULT current_timestamp(),
@@ -230,10 +229,6 @@ CREATE TABLE IF NOT EXISTS `main_database` (
   `LAST_CONNECTED_PERIOD` datetime DEFAULT NULL,
   `CALL_BY` int(11) DEFAULT NULL,
   `LAST_DIALED_DATE_TIME` datetime DEFAULT NULL,
-  `CALL_TIME` datetime DEFAULT NULL,
-  `archived_at` datetime DEFAULT NULL,
-  `archived_by` int(11) DEFAULT NULL,
-  `archive_reason` varchar(255) DEFAULT NULL,
   `CLEAN_MOBILE` varchar(10) GENERATED ALWAYS AS (RIGHT(REGEXP_REPLACE(`MAINDATABASE_MOBILE`, '[^0-9]', ''), 10)) VIRTUAL,
   PRIMARY KEY (`ID`),
   UNIQUE KEY `idx_mobile` (`MAINDATABASE_MOBILE`),
@@ -254,41 +249,7 @@ CREATE TABLE IF NOT EXISTS `main_database` (
 -- ============================================================
 -- 9. MAIN_DATABASE_ARCHIVE
 -- ============================================================
-CREATE TABLE IF NOT EXISTS `main_database_archive` (
-  `archive_id` int(11) NOT NULL AUTO_INCREMENT,
-  `NAME` varchar(255) DEFAULT NULL,
-  `MOBILE` varchar(15) DEFAULT NULL,
-  `COMPANY_NAME` varchar(255) DEFAULT NULL,
-  `CALL_STATUS` varchar(50) DEFAULT NULL,
-  `CALL_CONNECTED_TIME` varchar(50) DEFAULT NULL,
-  `OTHER_INFO` text DEFAULT NULL,
-  `ADDED_BY` int(11) DEFAULT NULL,
-  `ADDED_AT` datetime DEFAULT NULL,
-  `CALLED_AT` datetime DEFAULT NULL,
-  `CALL_COUNT` int(11) DEFAULT 0,
-  `ID` int(11) NOT NULL,
-  `MAINDATABASE_NAME` varchar(100) NOT NULL,
-  `MAINDATABASE_MOBILE` varchar(15) NOT NULL,
-  `MAINDATABASE_COMPANY` varchar(100) DEFAULT '',
-  `MAINDATABASE_PACKAGE` varchar(100) DEFAULT '',
-  `MAINDATABASE_OTHER_INFO` text DEFAULT NULL,
-  `MAINDATABASE_CALL_DIALED_STATUS` enum('Not Called','Dialed','Connected','Busy','No Answer','Do Not Call','Pending','Callback','Interested','Follow Up','Sale') DEFAULT 'Not Called',
-  `MAINDATABASE_CALL_DIALED_USER` int(11) DEFAULT NULL,
-  `MAINDATABASE_CALL_DIAL_TIME` datetime DEFAULT NULL,
-  `MAINDATABASE_UPLOAD_DATETIME` datetime DEFAULT current_timestamp(),
-  `LAST_DIALED_DATE_TIME` datetime DEFAULT NULL,
-  `LAST_CONNECTED_PERIOD` datetime DEFAULT NULL,
-  `CALL_BY` int(11) DEFAULT NULL,
-  `CALL_TIME` datetime DEFAULT NULL,
-  `archived_at` datetime DEFAULT current_timestamp(),
-  `archived_by` int(11) DEFAULT NULL,
-  `archive_reason` varchar(255) DEFAULT NULL,
-  PRIMARY KEY (`archive_id`),
-  KEY `idx_original_id` (`ID`),
-  KEY `idx_mobile` (`MAINDATABASE_MOBILE`),
-  KEY `idx_archived_at` (`archived_at`),
-  KEY `idx_archived_by` (`archived_by`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE IF NOT EXISTS `main_database_archive` LIKE `main_database`;
 
 -- ============================================================
 -- 10. TEMPORARY_DATABASE
@@ -333,9 +294,6 @@ CREATE TABLE IF NOT EXISTS `leads_table` (
   `MOBILE` varchar(15) DEFAULT NULL,
   `COMPANY_NAME` varchar(255) DEFAULT NULL,
   `OTHER_INFO` text DEFAULT NULL,
-  `CALL_STATUS` varchar(50) DEFAULT NULL,
-  `PIPELINE_STATUS` varchar(50) DEFAULT 'Fresh',
-  `FOLLOW_UP_DATE` date DEFAULT NULL,
   `NOTE` text DEFAULT NULL,
   `lead_id` int(11) NOT NULL AUTO_INCREMENT,
   `cust_id` int(11) DEFAULT NULL,
@@ -354,16 +312,12 @@ CREATE TABLE IF NOT EXISTS `leads_table` (
   `bank_name` varchar(100) DEFAULT NULL,
   `loan_amount` varchar(50) DEFAULT NULL,
   `loan_tenure` varchar(50) DEFAULT NULL,
-  `ADDED_BY` int(11) DEFAULT NULL,
-  `ADDED_AT` datetime DEFAULT current_timestamp(),
   `promo_code` varchar(100) DEFAULT NULL,
   `login_bank_name` varchar(100) DEFAULT NULL,
   `lead_status_new` enum('LEAD','FOLLOWUP','INTERNAL_UNDERWRITING','LOGIN','BANK_UNDERWRITING','SANCTIONED','DISBURSED','REJECT') NOT NULL DEFAULT 'LEAD',
   `rework_flag` TINYINT(1) NOT NULL DEFAULT 0,
   `rework_stage` ENUM('','INTERNAL','BANK') NOT NULL DEFAULT '',
   `login_status` ENUM('','PENDING','SUCCESS','REWORK_PENDING','REJECTED') NOT NULL DEFAULT '',
-  `login_submitted_by` INT(11) DEFAULT NULL,
-  `login_submitted_at` DATETIME DEFAULT NULL,
   `forwarded_flag` TINYINT(1) NOT NULL DEFAULT 0,
   `sent_backward_flag` TINYINT(1) NOT NULL DEFAULT 0,
   `parent_lead_id` INT(11) DEFAULT NULL,
@@ -380,7 +334,6 @@ CREATE TABLE IF NOT EXISTS `leads_table` (
   `last_contacted_at` datetime DEFAULT NULL,
   `remarks` text DEFAULT NULL,
   `converted_at` datetime DEFAULT NULL,
-  `lost_reason` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`lead_id`),
   UNIQUE KEY `idx_id` (`ID`),
   KEY `idx_cust_id` (`cust_id`),
@@ -681,27 +634,6 @@ CREATE TABLE IF NOT EXISTS `super_admin_limit_logs` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ============================================================
--- 25. ENQUIRY (legacy, kept for compatibility)
--- ============================================================
-CREATE TABLE IF NOT EXISTS `enquiry` (
-  `ID` bigint(10) unsigned NOT NULL,
-  `REQ_DATE` varchar(50) DEFAULT NULL,
-  `TSA_ID` int(11) DEFAULT NULL,
-  `RESIDENCE_TYPE` varchar(50) DEFAULT NULL,
-  `REQ_PRODUCT` varchar(50) DEFAULT NULL,
-  `CLIENT_NAME` varchar(50) DEFAULT NULL,
-  `MOBILE` varchar(20) NOT NULL,
-  `MESSAGE` text DEFAULT NULL,
-  `ADDED_BY` int(11) DEFAULT NULL,
-  `ADDED_AT` datetime DEFAULT current_timestamp(),
-  `COMPANY` varchar(200) DEFAULT NULL,
-  `LOAN_AMNT` varchar(50) DEFAULT NULL,
-  `NET_SAL` varchar(50) DEFAULT NULL,
-  `SAL_ACC` varchar(50) DEFAULT NULL,
-  `REMARK` varchar(200) DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- ============================================================
 -- 26. PASSWORD RESET TOKENS
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `password_reset_tokens` (
@@ -815,49 +747,6 @@ CREATE TABLE IF NOT EXISTS `telecaller_engagement` (
   KEY `idx_user_date` (`user_id`, `event_date`),
   KEY `idx_user_type_date` (`user_id`, `record_type`, `event_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ============================================================
--- 32. CALL_BUCKETS
--- ============================================================
-CREATE TABLE IF NOT EXISTS `call_buckets` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `bucket_uuid` varchar(64) NOT NULL,
-  `company_code` varchar(50) NOT NULL DEFAULT 'default',
-  `telecaller_id` int(11) NOT NULL,
-  `state` enum('active','closed','expired') NOT NULL DEFAULT 'active',
-  `assigned_at` datetime NOT NULL DEFAULT current_timestamp(),
-  `expires_at` datetime NOT NULL,
-  `closed_at` datetime DEFAULT NULL,
-  `total_leads` int(11) NOT NULL DEFAULT 15,
-  `completed_calls` int(11) NOT NULL DEFAULT 0,
-  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
-  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_bucket_uuid` (`bucket_uuid`),
-  KEY `idx_telecaller_state` (`telecaller_id`, `state`, `expires_at`),
-  KEY `idx_expires` (`expires_at`, `state`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- ============================================================
--- 33. CALL_BUCKET_LEADS
--- ============================================================
-CREATE TABLE IF NOT EXISTS `call_bucket_leads` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `bucket_id` int(11) NOT NULL,
-  `bucket_uuid` varchar(64) NOT NULL,
-  `source` enum('TEMP','MAIN') NOT NULL DEFAULT 'TEMP',
-  `lead_id` int(11) NOT NULL,
-  `status` enum('pending','completed') NOT NULL DEFAULT 'pending',
-  `call_log_id` int(11) DEFAULT NULL,
-  `completed_at` datetime DEFAULT NULL,
-  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  KEY `idx_bucket` (`bucket_id`),
-  KEY `idx_bucket_uuid` (`bucket_uuid`),
-  KEY `idx_bucket_lead` (`bucket_uuid`, `source`, `lead_id`),
-  KEY `idx_lead_source` (`source`, `lead_id`, `status`),
-  KEY `idx_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ============================================================
 -- 34. LEAD_BATCHES (LEAD DISTRIBUTION ENGINE)

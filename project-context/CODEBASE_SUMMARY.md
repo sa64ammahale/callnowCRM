@@ -17,8 +17,20 @@ Custom procedural PHP + MySQL telecalling CRM. No framework. ~40 files across ro
 - **Routing**: Direct file-based, no front controller
 - **Shared chrome**: `php_scripts/header.php` + `php_scripts/footer.php`
 
-## File Inventory
 
+## Completed Fix (2026-12-04): Period-over-Period Comparison Card & Filter State Persistence
+- **`modules/leads/leads_dashboard.php`**: Added Period-over-Period Comparison card component with dark background theme:
+  - Dark-themed card (`#0F172A` bg, `#334155` borders, `#F8FAFC` text, `#1E293B` header/table header)
+  - Comparison table: Metric | Current Period | Previous Period | Delta | Growth %
+  - Rows: Total Leads, Logins, Sanctioned, Disbursed Count, Disbursed Volume ₹, Rejected
+  - PHP logic computes previous period (last month) metrics with delta and growth % calculations
+  - Role-scoped query respects hierarchy access controls (`getAccessibleUserIds()`)
+- **Filter State Persistence** (`leads_dashboard.php`):
+  - `localStorage` key `callnow_leads_date_filter` saves range/from/to on every filter change and form submit
+  - On page load with no URL `range` param, saved filter is restored and auto-applied
+  - "Reset to This Month" button clears `localStorage` and redirects to default view
+  - Default 'This Month' filter is already enforced by `getLeadDateFilterConfig()` in `lead_common.php`
+  - No PHP logic or functional components modified — CSS/styling and frontend state only
 ### Root
 | File | Purpose |
 |---|---|

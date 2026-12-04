@@ -135,7 +135,6 @@ date_default_timezone_set('Asia/Kolkata');
         define('TBL_API_TOKENS',         'api_tokens');
         define('TBL_APP_SETTINGS',       'app_settings');
         define('TBL_CALL_LOGS',          'call_logs');
-        define('TBL_ENQUIRY',            'enquiry');
         define('TBL_LEADS',              'leads_table');
         define('TBL_LEAD_NOTES',         'lead_notes');
         define('TBL_LEAD_FOLLOWUPS',     'lead_followups');
@@ -170,7 +169,6 @@ date_default_timezone_set('Asia/Kolkata');
         'TBL_API_TOKENS'        => 'api_tokens',
         'TBL_APP_SETTINGS'      => 'app_settings',
         'TBL_CALL_LOGS'         => 'call_logs',
-        'TBL_ENQUIRY'          => 'enquiry',
         'TBL_LEADS'            => 'leads_table',
         'TBL_LEAD_NOTES'       => 'lead_notes',
         'TBL_LEAD_FOLLOWUPS'   => 'lead_followups',
