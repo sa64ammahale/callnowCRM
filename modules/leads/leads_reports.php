@@ -413,14 +413,31 @@ include __DIR__ . '/../../php_scripts/header.php';
     }
 }
 .lr-kpi-card {
-    background: linear-gradient(145deg, #111827 0%, #090d18 100%);
-    border: 1px solid #334155;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
     border-radius: 0.55rem;
     padding: 0.65rem 0.75rem;
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.lr-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.13);
+}
+.lr-kpi-total { background: linear-gradient(135deg, #f3efff 0%, #ebe5ff 100%); border-color: #d9ceff; }
+.lr-kpi-login { background: linear-gradient(135deg, #e9f7ff 0%, #ddf1ff 100%); border-color: #c4e5fb; }
+.lr-kpi-sanctioned { background: linear-gradient(135deg, #e9f8ef 0%, #ddf4e7 100%); border-color: #bce5cc; }
+.lr-kpi-disbursed { background: linear-gradient(135deg, #fff7e6 0%, #ffefd0 100%); border-color: #f4d9a4; }
+.lr-kpi-volume { background: linear-gradient(135deg, #e9f8f5 0%, #d8f1ec 100%); border-color: #b4e2d9; }
+.lr-kpi-rejected { background: linear-gradient(135deg, #fff0f0 0%, #fee4e5 100%); border-color: #f4c5c8; }
+.lr-kpi-rework { background: linear-gradient(135deg, #fff5e9 0%, #feead4 100%); border-color: #f1d1a5; }
+.lr-kpi-card .lr-growth-flat {
+    background: rgba(71, 85, 105, 0.1);
+    color: #475569;
+    border-color: rgba(71, 85, 105, 0.24);
 }
 .lr-kpi-top {
     display: flex;
@@ -433,7 +450,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: #bfdbfe;
+    color: #475569;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -442,11 +459,11 @@ include __DIR__ . '/../../php_scripts/header.php';
     font-size: 1.25rem;
     font-weight: 700;
     line-height: 1.2;
-    color: #f8fafc;
+    color: #172033;
 }
 .lr-kpi-prev {
     font-size: 0.69rem;
-    color: #cbd5e1;
+    color: #64748b;
 }
 .lr-growth-badge {
     display: inline-flex;
@@ -992,13 +1009,13 @@ include __DIR__ . '/../../php_scripts/header.php';
     $prev = $kpiData['previous'];
     $growth = $kpiData['growth'];
     $kpiCardsDef = [
-        ['key' => 'total', 'label' => 'Total Leads', 'is_money' => false],
-        ['key' => 'login', 'label' => 'Logins', 'is_money' => false],
-        ['key' => 'sanctioned', 'label' => 'Sanctioned', 'is_money' => false],
-        ['key' => 'disbursed_count', 'label' => 'Disbursed Count', 'is_money' => false],
-        ['key' => 'disbursed_volume', 'label' => 'Disbursed Volume ₹', 'is_money' => true],
-        ['key' => 'rejected_count', 'label' => 'Rejected', 'is_money' => false],
-        ['key' => 'rework_count', 'label' => 'Rework', 'is_money' => false],
+        ['key' => 'total', 'label' => 'Total Leads', 'is_money' => false, 'tone' => 'total'],
+        ['key' => 'login', 'label' => 'Logins', 'is_money' => false, 'tone' => 'login'],
+        ['key' => 'sanctioned', 'label' => 'Sanctioned', 'is_money' => false, 'tone' => 'sanctioned'],
+        ['key' => 'disbursed_count', 'label' => 'Disbursed Count', 'is_money' => false, 'tone' => 'disbursed'],
+        ['key' => 'disbursed_volume', 'label' => 'Disbursed Volume ₹', 'is_money' => true, 'tone' => 'volume'],
+        ['key' => 'rejected_count', 'label' => 'Rejected', 'is_money' => false, 'tone' => 'rejected'],
+        ['key' => 'rework_count', 'label' => 'Rework', 'is_money' => false, 'tone' => 'rework'],
     ];
     ?>
     <div class="lr-kpi-grid">
@@ -1012,7 +1029,7 @@ include __DIR__ . '/../../php_scripts/header.php';
             $currDisplay = $kd['is_money'] ? formatLeadInrCompact((float)$cVal) : number_format((int)$cVal);
             $prevDisplay = $kd['is_money'] ? formatLeadInrCompact((float)$pVal) : number_format((int)$pVal);
         ?>
-        <div class="lr-kpi-card">
+        <div class="lr-kpi-card lr-kpi-<?= htmlspecialchars($kd['tone'], ENT_QUOTES, 'UTF-8') ?>">
             <div class="lr-kpi-top">
                 <span class="lr-kpi-label"><?= htmlspecialchars($kd['label'], ENT_QUOTES, 'UTF-8') ?></span>
                 <span class="lr-growth-badge <?= $badgeCls ?>"><?= htmlspecialchars($pctText, ENT_QUOTES, 'UTF-8') ?></span>

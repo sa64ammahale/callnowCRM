@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-04): Natural Metric Card Palette for Leads Reports
+- **`modules/leads/leads_reports.php`**: Replaced the uniform dark KPI-card treatment with a restrained natural palette—lavender, sky, sage, sand, mint, rose, and amber—with dark slate text and accessible muted labels. The detailed comparison and reporting tables remain dark for analytical focus.
+
 ## Completed Fix (2026-12-04): Persistent Lead Filters & Compact Sticky Case Column
 - **`modules/leads/lead_sheet.php`**: Sales and Login Sheet filters now persist per user in `user_page_filters` and restore after page navigation or a new login. Only the compact customer/case-name column remains sticky during horizontal table scrolling; the mobile column now scrolls normally.
 
