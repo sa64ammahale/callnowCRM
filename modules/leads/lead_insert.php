@@ -21,9 +21,9 @@ if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
 }
 
 $postPayload = $_POST;
-if (!canEditLeadAssignment()) {
+if (!canEditLeadAssignment(true)) {
     $postPayload['assigned_to'] = (int)USER_ID;
-} elseif (!canAssignLeadToUserId($link, (int)($postPayload['assigned_to'] ?? 0))) {
+} elseif (!canAssignLeadToUserId($link, (int)($postPayload['assigned_to'] ?? 0), true)) {
     $_SESSION['success_message'] = 'You do not have permission to assign this lead to the selected employee.';
     $_SESSION['flash_class'] = 'danger';
     header('Location: ' . url('modules/leads/lead_view.php'));

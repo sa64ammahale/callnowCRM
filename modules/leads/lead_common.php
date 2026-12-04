@@ -10,7 +10,7 @@ function ensureLeadModuleSchema(mysqli $link): void
         return;
     }
     ensureLeadCustomizerSchema($link);
-    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261204')) {
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261204_rework')) {
         $done = true;
         return;
     }
@@ -106,8 +106,15 @@ function ensureLeadModuleSchema(mysqli $link): void
     $leadStageJustAdded = !isset($columns['lead_stage_new']);
     $addColumn(
         'lead_stage_new',
-        "ENUM('NEW','FOLLOWUP','DOC_PICKUP','REJECT') NOT NULL DEFAULT 'NEW' AFTER lead_status_new"
+        "ENUM('NEW','FOLLOWUP','DOC_PICKUP','REWORK','REJECT') NOT NULL DEFAULT 'NEW' AFTER lead_status_new"
     );
+    if (isset($columns['lead_stage_new']) && stripos($columns['lead_stage_new'], "'REWORK'") === false) {
+        mysqli_query(
+            $link,
+            "ALTER TABLE " . tn('TBL_LEADS') . " MODIFY COLUMN lead_stage_new ENUM('NEW','FOLLOWUP','DOC_PICKUP','REWORK','REJECT') NOT NULL DEFAULT 'NEW'"
+        );
+        $columns['lead_stage_new'] = "ENUM('NEW','FOLLOWUP','DOC_PICKUP','REWORK','REJECT')";
+    }
     $addColumn(
         'login_case_status',
         "ENUM('LOGIN_QUEUE','REWORK','LOGIN','HOLD','PENDING','BANK_UNDERWRITING','SANCTIONED','DISBURSED','REJECT') NULL DEFAULT NULL AFTER lead_stage_new"
@@ -221,8 +228,18 @@ function ensureLeadModuleSchema(mysqli $link): void
         );
     }
 
+    // Transition any legacy post-login REWORK cases into the Pre-Login REWORK stage
+    mysqli_query(
+        $link,
+        "UPDATE " . tn('TBL_LEADS') . "
+         SET lead_stage_new = 'REWORK',
+             login_case_status = NULL,
+             rework_flag = 1
+         WHERE login_case_status = 'REWORK'"
+    );
+
     if (function_exists('crmMarkSchema')) {
-        crmMarkSchema($link, 'lead_module_schema_ready_20261204');
+        crmMarkSchema($link, 'lead_module_schema_ready_20261204_rework');
     }
     $done = true;
 }
@@ -314,7 +331,7 @@ function loginModeOptions(): array
 
 function leadSalesStageOptions(): array
 {
-    return ['NEW', 'FOLLOWUP', 'DOC_PICKUP', 'REJECT'];
+    return ['NEW', 'FOLLOWUP', 'DOC_PICKUP', 'REWORK', 'REJECT'];
 }
 
 function leadSalesStageMeta(): array
@@ -340,6 +357,13 @@ function leadSalesStageMeta(): array
             'badge_class' => 'bg-warning text-dark',
             'color_hex' => '#F59E0B',
             'description' => 'Documents collected and ready for login queue.'
+        ],
+        'REWORK' => [
+            'label' => 'Rework',
+            'icon' => 'bi-arrow-counterclockwise',
+            'badge_class' => 'bg-warning text-dark',
+            'color_hex' => '#EA580C',
+            'description' => 'Returned by Back Office for missing or corrected documents.'
         ],
         'REJECT' => [
             'label' => 'Reject',
@@ -498,7 +522,7 @@ function syncLegacyLeadStatus(string $salesStage, ?string $caseStatus = null): s
 
     return match (strtoupper(trim($salesStage))) {
         'FOLLOWUP' => 'FOLLOWUP',
-        'DOC_PICKUP' => 'INTERNAL_UNDERWRITING',
+        'DOC_PICKUP', 'REWORK' => 'INTERNAL_UNDERWRITING',
         'REJECT' => 'REJECT',
         default => 'LEAD',
     };
@@ -635,8 +659,24 @@ function normalizeFollowupDate(?string $value): ?string
     return $timestamp === false ? null : date('Y-m-d H:i:s', $timestamp);
 }
 
-function getLeadAssignableTBL_USERS(mysqli $link): array
+function getAllActiveNonSuperAdminUsers(mysqli $link): array
 {
+    $superAdminIds = function_exists('getSuperAdminUserIds') ? getSuperAdminUserIds($link) : [1];
+    $whereParts = ["(STATUS = 'Active' OR STATUS = '1' OR STATUS = 1)", "ROLE != 'Super Admin'"];
+    if (!empty($superAdminIds)) {
+        $whereParts[] = 'ID NOT IN (' . implode(',', array_map('intval', $superAdminIds)) . ')';
+    }
+    $sql = "SELECT ID, NAME, LOGIN_ID, ROLE, TEAM_ID FROM " . tn('TBL_USERS') . " WHERE " . implode(' AND ', $whereParts) . " ORDER BY NAME";
+    $result = mysqli_query($link, $sql);
+    return $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
+}
+
+function getLeadAssignableTBL_USERS(mysqli $link, bool $isCreateMode = false): array
+{
+    if ($isCreateMode && function_exists('isBackOffice') && isBackOffice()) {
+        return getAllActiveNonSuperAdminUsers($link);
+    }
+
     $accessibleUserIds = getAccessibleUserIds($link);
     $superAdminIds = function_exists('getSuperAdminUserIds') ? getSuperAdminUserIds($link) : [1];
     $whereParts = ["(STATUS = 'Active' OR STATUS = '1' OR STATUS = 1)", "ROLE != 'Super Admin'"];
@@ -654,24 +694,24 @@ function getLeadAssignableTBL_USERS(mysqli $link): array
         }
     }
 
-    $sql = "SELECT ID, NAME, ROLE, TEAM_ID FROM " . tn('TBL_USERS') . " WHERE " . implode(' AND ', $whereParts) . " ORDER BY NAME";
+    $sql = "SELECT ID, NAME, LOGIN_ID, ROLE, TEAM_ID FROM " . tn('TBL_USERS') . " WHERE " . implode(' AND ', $whereParts) . " ORDER BY NAME";
     $result = mysqli_query($link, $sql);
 
     return $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
 }
 
-function getLeadAssignableUsers(mysqli $link): array
+function getLeadAssignableUsers(mysqli $link, bool $isCreateMode = false): array
 {
-    return getLeadAssignableTBL_USERS($link);
+    return getLeadAssignableTBL_USERS($link, $isCreateMode);
 }
 
-function canAssignLeadToUserId(mysqli $link, int $targetUserId): bool
+function canAssignLeadToUserId(mysqli $link, int $targetUserId, bool $isCreateMode = false): bool
 {
     if ($targetUserId <= 0) {
         return false;
     }
 
-    foreach (getLeadAssignableTBL_USERS($link) as $user) {
+    foreach (getLeadAssignableTBL_USERS($link, $isCreateMode) as $user) {
         if ((int)$user['ID'] === $targetUserId) {
             return true;
         }
@@ -680,8 +720,11 @@ function canAssignLeadToUserId(mysqli $link, int $targetUserId): bool
     return false;
 }
 
-function canEditLeadAssignment(): bool
+function canEditLeadAssignment(bool $isCreateMode = false): bool
 {
+    if ($isCreateMode && function_exists('isBackOffice') && isBackOffice()) {
+        return true;
+    }
     return isAdmin() || isManager() || isSupervisor() || isSuperAdmin();
 }
 

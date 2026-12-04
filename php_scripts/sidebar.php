@@ -18,9 +18,10 @@ $isLeadsActive     = navActive(['sales_leads.php', 'lead_sheet.php', 'lead_pipel
 $isDataActive      = navActive(['data_management_main.php', 'data_management_temporary.php', 'upload_data.php', 'add_single_number.php', 'add_update_status.php', 'ViewDND.php', 'download_bach.php']);
 $isReportsActive   = navActive(['call_history.php', 'Reports.php', 'manage_activity.php']);
 $isUsersActive     = navActive(['users_view.php', 'users_add.php', 'teams_dashboard.php', 'team_members.php']);
-$isSettingsActive  = navActive(['permissions_manager.php', 'settings.php', 'leads_customizer.php', 'api_settings.php', 'super_admin_panel.php']);
+$isSettingsActive   = navActive(['settings.php', 'leads_customizer.php', 'api_settings.php']);
+$isAdminControlActive = navActive(['permissions_manager.php', 'super_admin_panel.php']);
 
-if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActive && !$isUsersActive && !$isSettingsActive) {
+if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActive && !$isUsersActive && !$isSettingsActive && !$isAdminControlActive) {
     $isWorkspaceActive = true;
 }
 ?>
@@ -217,23 +218,18 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         </div>
         <?php endif; ?>
 
-        <!-- 6. Administration & Settings Section -->
+        <!-- 6a. Settings Section -->
         <?php if (can('manage_settings') || isSuperAdmin()): ?>
         <div class="app-sidebar-section <?= $isSettingsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="settings">
-            <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Settings &amp; Admin" aria-expanded="<?= $isSettingsActive ? 'true' : 'false' ?>">
+            <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Settings" aria-expanded="<?= $isSettingsActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
                     <i class="bi bi-gear section-icon"></i>
-                    <span class="app-sidebar-section-label">Settings &amp; Admin</span>
+                    <span class="app-sidebar-section-label">Settings</span>
                 </div>
                 <i class="bi bi-chevron-down section-caret"></i>
             </button>
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
-                    <?php if (isAdmin() || isSuperAdmin()): ?>
-                    <a class="app-sidebar-link <?= navActive(['permissions_manager.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/permissions_manager.php') ?>" title="Access Control Matrix">
-                        <i class="bi bi-shield-lock"></i>
-                        <span class="link-text">Access Control</span>
-                    </a>
                     <a class="app-sidebar-link <?= navActive(['settings.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/settings.php') ?>" title="System Settings">
                         <i class="bi bi-gear"></i>
                         <span class="link-text">Settings</span>
@@ -244,11 +240,33 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                         <span class="link-text">API Access</span>
                     </a>
                     <?php endif; ?>
-                    <?php endif; ?>
                     <?php if (can('manage_settings') || isSuperAdmin()): ?>
                     <a class="app-sidebar-link <?= navActive(['leads_customizer.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/leads_customizer.php') ?>" title="Leads Customizer">
                         <i class="bi bi-sliders"></i>
                         <span class="link-text">Leads Customizer</span>
+                    </a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <!-- 6b. Admin Control Section -->
+        <?php if (can('manage_settings') || isSuperAdmin()): ?>
+        <div class="app-sidebar-section <?= $isAdminControlActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="admin_control">
+            <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Admin Control" aria-expanded="<?= $isAdminControlActive ? 'true' : 'false' ?>">
+                <div class="app-sidebar-section-header-left">
+                    <i class="bi bi-shield-lock section-icon"></i>
+                    <span class="app-sidebar-section-label">Admin Control</span>
+                </div>
+                <i class="bi bi-chevron-down section-caret"></i>
+            </button>
+            <div class="app-sidebar-section-collapse">
+                <div class="app-sidebar-section-links">
+                    <?php if (isAdmin() || isSuperAdmin()): ?>
+                    <a class="app-sidebar-link <?= navActive(['permissions_manager.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/permissions_manager.php') ?>" title="Access Control Matrix">
+                        <i class="bi bi-shield-lock"></i>
+                        <span class="link-text">Access Control</span>
                     </a>
                     <?php endif; ?>
                     <?php if (isSuperAdmin()): ?>

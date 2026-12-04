@@ -120,7 +120,8 @@ function pushLeadToLoginQueue(mysqli $link, int $leadId, int $actorId, string $a
     }
 
     $currentCase = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
-    if ($currentCase !== '' && !in_array($currentCase, ['LOGIN_QUEUE', 'REWORK'], true) && !canChangeFinalLeadStatus($actorRole)) {
+    $currentSalesStage = strtoupper(trim((string)($lead['lead_stage_new'] ?? '')));
+    if ($currentCase !== '' && !in_array($currentCase, ['LOGIN_QUEUE', 'REWORK'], true) && $currentSalesStage !== 'REWORK' && !canChangeFinalLeadStatus($actorRole)) {
         return ['ok' => false, 'code' => 400, 'message' => 'Lead can only be pushed to Login Queue from sales stage or Rework.'];
     }
 
@@ -146,7 +147,7 @@ function pushLeadToLoginQueue(mysqli $link, int $leadId, int $actorId, string $a
     }
     mysqli_stmt_close($stmt);
 
-    $auditText = $currentCase === 'REWORK'
+    $auditText = ($currentCase === 'REWORK' || $currentSalesStage === 'REWORK')
         ? "Re-pushed from Rework to Login Queue" . ($note !== '' ? " — {$note}" : '')
         : "Pushed to Login Queue" . ($note !== '' ? " — {$note}" : '');
     addLeadAuditNote($link, $leadId, $actorId, $auditText);
@@ -182,37 +183,37 @@ function sendLeadToRework(mysqli $link, int $leadId, int $actorId, string $actor
         return ['ok' => false, 'code' => 400, 'message' => 'Lead must be in Login Queue or post-login stage before sending to Rework.'];
     }
 
-    $salesStage = $lead['lead_stage_new'] ?: 'DOC_PICKUP';
-    $caseStatus = 'REWORK';
-    $leadStatusNew = syncLegacyLeadStatus($salesStage, $caseStatus);
+    $salesStage = 'REWORK';
+    $leadStatusNew = syncLegacyLeadStatus($salesStage, null);
     $legacyStatus = mapLegacyLeadStatusFromNew($leadStatusNew);
     $reworkStage = in_array($currentCase, ['LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'], true) ? 'BANK' : 'INTERNAL';
 
     $stmt = mysqli_prepare(
         $link,
         "UPDATE " . tn('TBL_LEADS') . "
-         SET login_case_status = ?, lead_status_new = ?, lead_status = ?,
+         SET lead_stage_new = ?, login_case_status = NULL, lead_status_new = ?, lead_status = ?,
              rework_flag = 1, rework_stage = ?, rework_reason = ?, rework_count = rework_count + 1,
              back_office_user_id = ?,
              is_locked_final = 0, locked_at = NULL, locked_by = NULL,
              updated_by = ?, updated_at = NOW()
          WHERE lead_id = ?"
     );
-    mysqli_stmt_bind_param($stmt, 'sssssiii', $caseStatus, $leadStatusNew, $legacyStatus, $reworkStage, $reworkReason, $actorId, $actorId, $leadId);
+    mysqli_stmt_bind_param($stmt, 'sssssiii', $salesStage, $leadStatusNew, $legacyStatus, $reworkStage, $reworkReason, $actorId, $actorId, $leadId);
     if (!mysqli_stmt_execute($stmt)) {
         mysqli_stmt_close($stmt);
         return ['ok' => false, 'code' => 500, 'message' => 'Failed to send lead to Rework.'];
     }
     mysqli_stmt_close($stmt);
 
-    $auditText = "Sent to Rework ({$reworkStage}): {$reworkReason}";
+    $auditText = "Sent to Pre-Login Rework ({$reworkStage}): {$reworkReason}";
     addLeadAuditNote($link, $leadId, $actorId, $auditText);
     logActivity($link, $actorId, 'UPDATE', "Lead #{$leadId}: {$auditText}", (string)$leadId, tn('TBL_LEADS'));
 
     return [
         'ok' => true,
         'lead_id' => $leadId,
-        'login_case_status' => $caseStatus,
+        'lead_stage_new' => $salesStage,
+        'login_case_status' => null,
         'lead_status_new' => $leadStatusNew,
         'rework_flag' => 1,
         'rework_reason' => $reworkReason,

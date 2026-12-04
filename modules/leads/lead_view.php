@@ -30,8 +30,8 @@ if (function_exists('getLeadConfiguredColumns')) {
     $formCustomColumns = getLeadConfiguredColumns($link, ['is_active' => 1, 'is_system' => 0, 'show_in_form' => 1]);
 }
 $lbl = static fn (string $key, string $default): string => htmlspecialchars($colLabels[$key] ?? $default, ENT_QUOTES, 'UTF-8');
-$TBL_USERS = getLeadAssignableTBL_USERS($link);
-$canEditAssignment = canEditLeadAssignment();
+$TBL_USERS = getLeadAssignableTBL_USERS($link, $isCreateMode);
+$canEditAssignment = canEditLeadAssignment($isCreateMode);
 $canMoveStage = canMoveLeadStage();
 $canOverrideFinal = canChangeFinalLeadStatus();
 $canEditBankFields = canEditBankLoginFields();
@@ -95,7 +95,7 @@ if ($isCreateMode) {
             $postPayload = $_POST;
             if (!$canEditAssignment) {
                 $postPayload['assigned_to'] = (int)USER_ID;
-            } elseif (!canAssignLeadToUserId($link, (int)($postPayload['assigned_to'] ?? 0))) {
+            } elseif (!canAssignLeadToUserId($link, (int)($postPayload['assigned_to'] ?? 0), true)) {
                 $createError = 'You do not have permission to assign this lead to the selected employee.';
             }
 
@@ -489,12 +489,32 @@ include __DIR__ . '/../../php_scripts/header.php';
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label">Assigned Agent</label>
-                            <select name="assigned_to" class="form-select" <?= $canEditAssignment ? '' : 'disabled' ?>>
-                                <?php foreach ($TBL_USERS as $user): ?>
-                                    <option value="<?= (int)$user['ID'] ?>" <?= (int)$user['ID'] === (int)($lead['assigned_to'] ?? 0) ? 'selected' : '' ?>><?= htmlspecialchars($user['NAME']) ?></option>
+                            <?php if ($canEditAssignment): ?>
+                                <div class="input-group input-group-sm mb-1">
+                                    <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+                                    <input type="text" id="lvAssignedSearch" class="form-control" placeholder="Search by name, username, or role..." autocomplete="off">
+                                </div>
+                            <?php endif; ?>
+                            <select name="assigned_to" id="lvAssignedSelect" class="form-select" <?= $canEditAssignment ? '' : 'disabled' ?>>
+                                <?php foreach ($TBL_USERS as $user):
+                                    $uName = trim((string)($user['NAME'] ?? ''));
+                                    $uLogin = trim((string)($user['LOGIN_ID'] ?? ''));
+                                    $uRole = trim((string)($user['ROLE'] ?? ''));
+                                    $uDisplay = $uName;
+                                    if ($uLogin !== '') {
+                                        $uDisplay .= ' (@' . $uLogin . ')';
+                                    }
+                                    if ($uRole !== '') {
+                                        $uDisplay .= ' — ' . $uRole;
+                                    }
+                                    $uSearch = strtolower($uName . ' ' . $uLogin . ' ' . $uRole);
+                                ?>
+                                    <option value="<?= (int)$user['ID'] ?>" data-search="<?= htmlspecialchars($uSearch, ENT_QUOTES, 'UTF-8') ?>" <?= (int)$user['ID'] === (int)($lead['assigned_to'] ?? 0) ? 'selected' : '' ?>><?= htmlspecialchars($uDisplay, ENT_QUOTES, 'UTF-8') ?></option>
                                 <?php endforeach; ?>
                             </select>
-                            <?php if (!$canEditAssignment): ?>
+                            <?php if ($canEditAssignment): ?>
+                                <div class="form-text" id="lvAssignedMatchCount" style="font-size:0.72rem;"></div>
+                            <?php else: ?>
                                 <input type="hidden" name="assigned_to" value="<?= (int)($lead['assigned_to'] ?? USER_ID) ?>">
                             <?php endif; ?>
                         </div>
@@ -1077,6 +1097,60 @@ include __DIR__ . '/../../php_scripts/header.php';
                 else location.reload();
             });
         });
+    }
+
+    // Searchable Assigned Agent Filter
+    var assignedSearch = document.getElementById('lvAssignedSearch');
+    var assignedSelect = document.getElementById('lvAssignedSelect');
+    var assignedMatchCount = document.getElementById('lvAssignedMatchCount');
+    if (assignedSearch && assignedSelect) {
+        var allUserOptions = Array.prototype.slice.call(assignedSelect.options).map(function (opt) {
+            return {
+                value: opt.value,
+                text: opt.text,
+                search: opt.getAttribute('data-search') || opt.text.toLowerCase(),
+                selected: opt.selected
+            };
+        });
+        var renderAssignedOptions = function (query) {
+            var q = (query || '').trim().toLowerCase();
+            var currentVal = assignedSelect.value;
+            var matches = allUserOptions.filter(function (item) {
+                return q === '' || item.search.indexOf(q) !== -1;
+            });
+            assignedSelect.innerHTML = '';
+            if (matches.length === 0) {
+                var emptyOpt = document.createElement('option');
+                emptyOpt.value = '';
+                emptyOpt.text = 'No matching users found';
+                emptyOpt.disabled = true;
+                assignedSelect.appendChild(emptyOpt);
+            } else {
+                var hasCurrent = false;
+                matches.forEach(function (item) {
+                    var opt = document.createElement('option');
+                    opt.value = item.value;
+                    opt.text = item.text;
+                    if (item.value === currentVal) {
+                        opt.selected = true;
+                        hasCurrent = true;
+                    }
+                    assignedSelect.appendChild(opt);
+                });
+                if (!hasCurrent) {
+                    assignedSelect.selectedIndex = 0;
+                }
+            }
+            if (assignedMatchCount) {
+                assignedMatchCount.textContent = q === ''
+                    ? (allUserOptions.length + ' assignable users')
+                    : (matches.length + ' of ' + allUserOptions.length + ' users match');
+            }
+        };
+        assignedSearch.addEventListener('input', function () {
+            renderAssignedOptions(this.value);
+        });
+        renderAssignedOptions('');
     }
 
     // Finality Confirmation Warning on Form Submit for Non-Admins

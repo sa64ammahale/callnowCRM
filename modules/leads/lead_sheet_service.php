@@ -5,15 +5,15 @@ function buildLeadSheetTabCondition(string $tab, string $mode = 'all'): string
     $tab = strtolower(trim($tab));
     $mode = strtolower(trim($mode));
     return match ($tab) {
-        'sales_all' => "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')",
+        'sales_all' => "(l.login_case_status IS NULL OR l.login_case_status = '')",
         'sales_new' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND COALESCE(NULLIF(l.lead_stage_new,''),'NEW') = 'NEW'",
         'sales_followup' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'FOLLOWUP'",
         'sales_doc_pickup' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'DOC_PICKUP'",
         'sales_rejected' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'REJECT'",
-        'login_all' => "(l.login_case_status IS NOT NULL AND l.login_case_status <> '')",
+        'login_all' => "(l.login_case_status IS NOT NULL AND l.login_case_status <> '' AND l.login_case_status <> 'REWORK')",
         'login_queue' => "l.login_case_status = 'LOGIN_QUEUE'",
         'rework' => $mode === 'sales'
-            ? "(l.login_case_status = 'REWORK' OR (l.rework_flag = 1 AND (l.login_case_status IS NULL OR l.login_case_status = '')))"
+            ? "((l.login_case_status IS NULL OR l.login_case_status = '') AND (l.lead_stage_new = 'REWORK' OR l.rework_flag = 1))"
             : "(l.login_case_status = 'REWORK' OR (l.rework_flag = 1 AND (l.login_case_status IS NULL OR l.login_case_status NOT IN ('DISBURSED', 'REJECT'))))",
         'login_cases' => "l.login_case_status IN ('LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED')",
         'disbursed' => "(l.login_case_status = 'DISBURSED' OR l.lead_status_new = 'DISBURSED')",
@@ -172,9 +172,9 @@ function fetchLeadSheetKpiSummary(mysqli $link, string $range = 'all', string $f
     }
 
     if ($mode === 'sales') {
-        $baseWhere[] = "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')";
+        $baseWhere[] = "(l.login_case_status IS NULL OR l.login_case_status = '')";
     } elseif ($mode === 'login') {
-        $baseWhere[] = "(l.login_case_status IS NOT NULL AND l.login_case_status <> '')";
+        $baseWhere[] = "(l.login_case_status IS NOT NULL AND l.login_case_status <> '' AND l.login_case_status <> 'REWORK')";
     }
     if ($range !== '' && $range !== 'all') {
         $dateConfig = getLeadDateFilterConfig($range, $from, $to, 'l');
@@ -236,9 +236,9 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     }
 
     if ($mode === 'sales') {
-        $baseWhere[] = "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')";
+        $baseWhere[] = "(l.login_case_status IS NULL OR l.login_case_status = '')";
     } elseif ($mode === 'login') {
-        $baseWhere[] = "(l.login_case_status IS NOT NULL AND l.login_case_status <> '')";
+        $baseWhere[] = "(l.login_case_status IS NOT NULL AND l.login_case_status <> '' AND l.login_case_status <> 'REWORK')";
     }
 
     if ($range !== '' && $range !== 'all') {

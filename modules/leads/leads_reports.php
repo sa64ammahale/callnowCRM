@@ -477,165 +477,171 @@ include __DIR__ . '/../../php_scripts/header.php';
     white-space: nowrap;
 }
 .lr-growth-up {
-    background: rgba(16, 185, 129, 0.18);
-    color: #34d399;
-    border: 1px solid rgba(16, 185, 129, 0.35);
+    background: #dcfce7;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
 }
 .lr-growth-down {
-    background: rgba(239, 68, 68, 0.18);
-    color: #f87171;
-    border: 1px solid rgba(239, 68, 68, 0.35);
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
 }
 .lr-growth-flat {
-    background: rgba(148, 163, 184, 0.16);
-    color: #cbd5e1;
-    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
 }
 .ls-tabs-wrap {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
-    margin-bottom: 0.6rem;
+    gap: 0.45rem;
+    margin-bottom: 0.85rem;
+    padding: 0.35rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.65rem;
 }
 .ls-tab-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.34rem 0.78rem;
-    border-radius: 999px;
-    border: 1px solid #2d3348;
-    background: #171923;
-    color: #cbd5e1;
-    font-size: 0.76rem;
+    gap: 0.38rem;
+    padding: 0.42rem 0.9rem;
+    border-radius: 0.5rem;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #475569;
+    font-size: 0.78rem;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.15s ease;
 }
 .ls-tab-btn:hover {
-    border-color: #6d45f9;
-    color: #c4b5fd;
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #1e293b;
 }
 .ls-tab-btn.active {
-    background: #6d45f9;
-    border-color: #6d45f9;
-    color: #fff;
-    box-shadow: 0 2px 8px rgba(109, 69, 249, 0.35);
+    background: #4f46e5;
+    border-color: #4f46e5;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
 }
 .lr-filter-card {
-    background: linear-gradient(110deg, #080b14 0%, #111827 100%);
-    border: 1px solid #334155;
-    border-radius: 0.55rem;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.65rem;
 }
 .ls-filter-bar {
-    padding: 0.48rem 0.65rem;
+    padding: 0.65rem 0.85rem;
 }
 .ls-filter-bar .form-select-sm,
 .ls-filter-bar .form-control-sm,
 .ls-filter-bar .btn-sm {
-    height: 29px;
-    font-size: 0.75rem;
-    padding-top: 0.15rem;
-    padding-bottom: 0.15rem;
+    height: 31px;
+    font-size: 0.78rem;
+    padding-top: 0.2rem;
+    padding-bottom: 0.2rem;
 }
 .ls-filter-bar .form-select-sm,
 .ls-filter-bar .form-control-sm {
-    background-color: #131b2c !important;
-    border-color: #475569 !important;
-    color: #f8fafc !important;
-    color-scheme: dark;
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+    color-scheme: light;
 }
 .ls-filter-bar .form-select-sm option {
-    background-color: #131b2c;
-    color: #f8fafc;
+    background-color: #ffffff;
+    color: #0f172a;
 }
 .ls-filter-bar .form-select-sm:focus,
 .ls-filter-bar .form-control-sm:focus {
-    background-color: #17213a !important;
-    border-color: #8b5cf6 !important;
-    box-shadow: 0 0 0 0.18rem rgba(139, 92, 246, 0.24);
+    background-color: #ffffff !important;
+    border-color: #6366f1 !important;
+    box-shadow: 0 0 0 0.18rem rgba(99, 102, 241, 0.18);
 }
 .ls-filter-bar .form-select-sm {
     width: auto;
-    max-width: 155px;
+    max-width: 165px;
 }
 .ls-ms-filter {
     position: relative;
 }
 .ls-ms-btn {
-    height: 29px;
-    font-size: 0.75rem;
-    padding: 0.15rem 0.55rem;
-    background: #131b2c;
-    border: 1px solid #475569;
-    color: #f1f5f9;
+    height: 31px;
+    font-size: 0.78rem;
+    padding: 0.2rem 0.65rem;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    max-width: 170px;
+    gap: 0.35rem;
+    max-width: 175px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 .ls-ms-btn:hover {
-    border-color: #6d45f9;
-    color: #fff;
+    border-color: #6366f1;
+    background: #ffffff;
+    color: #0f172a;
 }
 .ls-ms-btn.active {
-    background: #6d45f9;
-    border-color: #6d45f9;
-    color: #fff;
+    background: #eef2ff;
+    border-color: #6366f1;
+    color: #4338ca;
     font-weight: 600;
 }
 .ls-ms-menu {
-    min-width: 230px;
-    max-width: 280px;
+    min-width: 240px;
+    max-width: 290px;
     z-index: 1060;
-    background-color: #171923;
-    border: 1px solid #2d3348;
-    color: #e2e8f0;
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
 }
 .ls-ms-menu .ls-ms-search {
-    background-color: #0f111a;
-    border-color: #2d3348;
-    color: #f8fafc;
+    background-color: #f8fafc;
+    border-color: #cbd5e1;
+    color: #0f172a;
 }
 .ls-ms-list {
-    max-height: 210px;
+    max-height: 220px;
     overflow-y: auto;
-    font-size: 0.76rem;
+    font-size: 0.78rem;
 }
 .ls-ms-item {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.22rem 0.35rem;
-    border-radius: 4px;
+    gap: 0.45rem;
+    padding: 0.28rem 0.4rem;
+    border-radius: 5px;
     cursor: pointer;
     user-select: none;
-    color: #e2e8f0;
+    color: #1e293b;
 }
 .ls-ms-item:hover {
-    background: rgba(109, 69, 249, 0.18);
+    background: #f1f5f9;
 }
 .ls-ms-item input[type="checkbox"] {
     margin: 0;
     cursor: pointer;
 }
 .lr-dark-card {
-    background-color: #0b1020 !important;
-    border: 1px solid #334155 !important;
-    color: #f1f5f9;
-    border-radius: 0.55rem;
+    background-color: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    color: #1e293b;
+    border-radius: 0.65rem;
     overflow: hidden;
 }
 .lr-dark-card > .card-body {
-    background-color: #0b1020 !important;
-    color: #f1f5f9;
+    background-color: #ffffff !important;
+    color: #1e293b;
 }
 .lr-dark-card-header {
-    background-color: #0f111a;
-    border-bottom: 1px solid #262b3d;
-    padding: 0.65rem 0.85rem;
+    background-color: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.75rem 1rem;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -643,9 +649,9 @@ include __DIR__ . '/../../php_scripts/header.php';
     gap: 0.5rem;
 }
 .lr-dark-card-title {
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     font-weight: 700;
-    color: #f8fafc;
+    color: #0f172a;
     margin: 0;
     display: inline-flex;
     align-items: center;
@@ -659,42 +665,42 @@ include __DIR__ . '/../../php_scripts/header.php';
 .lr-dark-card .dataTables_length label,
 .lr-dark-card .dataTables_filter label,
 .lr-dark-card .dataTables_info {
-    color: #cbd5e1 !important;
-    font-size: 0.76rem;
+    color: #475569 !important;
+    font-size: 0.78rem;
 }
 .lr-dark-card .dt-length select,
 .lr-dark-card .dt-search input,
 .lr-dark-card .dataTables_length select,
 .lr-dark-card .dataTables_filter input {
-    background-color: #171923 !important;
-    color: #f8fafc !important;
-    border: 1px solid #2d3348 !important;
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
 }
 .lr-dark-card .dt-paging .page-link,
 .lr-dark-card .dataTables_paginate .page-link {
-    background-color: #171923;
-    border-color: #2d3348;
-    color: #cbd5e1;
-    font-size: 0.75rem;
+    background-color: #ffffff;
+    border-color: #cbd5e1;
+    color: #334155;
+    font-size: 0.76rem;
 }
 .lr-dark-card .dt-paging .page-item.active .page-link,
 .lr-dark-card .dataTables_paginate .page-item.active .page-link {
-    background-color: #6d45f9;
-    border-color: #6d45f9;
-    color: #fff;
+    background-color: #4f46e5;
+    border-color: #4f46e5;
+    color: #ffffff;
 }
 .lr-dark-card .dt-paging .page-item.disabled .page-link,
 .lr-dark-card .dataTables_paginate .page-item.disabled .page-link {
-    background-color: #11131c;
-    color: #475569;
+    background-color: #f8fafc;
+    color: #94a3b8;
 }
 .lr-dark-table {
-    font-size: 0.77rem;
+    font-size: 0.8rem;
     border-collapse: separate;
     border-spacing: 0;
     width: 100% !important;
-    background-color: #171923;
-    color: #e2e8f0;
+    background-color: #ffffff;
+    color: #1e293b;
     --bs-table-bg: transparent;
     --bs-table-accent-bg: transparent;
     --bs-table-striped-bg: transparent;
@@ -702,67 +708,68 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 .lr-dark-table thead th {
     white-space: nowrap;
-    font-size: 0.69rem;
+    font-size: 0.71rem;
     font-weight: 700;
     letter-spacing: 0.03em;
     text-transform: uppercase;
-    background-color: #0f111a !important;
-    color: #f8fafc !important;
+    background-color: #f8fafc !important;
+    color: #334155 !important;
     border-top: none;
     border-left: none;
-    border-right: 1px solid #2a3045 !important;
-    border-bottom: 2px solid #2d3348 !important;
-    padding: 0.48rem 0.55rem;
+    border-right: 1px solid #e2e8f0 !important;
+    border-bottom: 2px solid #cbd5e1 !important;
+    padding: 0.58rem 0.7rem;
     vertical-align: middle;
 }
 .lr-dark-table tbody td {
     white-space: nowrap;
-    padding: 0.42rem 0.55rem;
+    padding: 0.54rem 0.7rem;
     vertical-align: middle;
-    color: #f1f5f9;
+    color: #1e293b;
     border-top: none;
     border-left: none;
-    border-right: 1px solid #282e42 !important;
-    border-bottom: 1px solid #262b3d;
+    border-right: 1px solid #f1f5f9 !important;
+    border-bottom: 1px solid #e2e8f0;
     box-shadow: none !important;
 }
 .lr-dark-table tbody tr:nth-of-type(odd) > td {
-    background-color: #171923 !important;
+    background-color: #ffffff !important;
 }
 .lr-dark-table tbody tr:nth-of-type(even) > td {
-    background-color: #212534 !important;
+    background-color: #f8fafc !important;
 }
 .lr-dark-table tbody tr:hover > td {
-    background-color: #2b3148 !important;
+    background-color: #eef2ff !important;
 }
 .lr-dark-table .text-secondary,
 .lr-dark-table .text-muted,
 .lr-dark-table .lr-pivot-zero {
-    color: #cbd5e1 !important;
+    color: #64748b !important;
 }
 .lr-dark-table tfoot th,
 .lr-dark-table tfoot td {
     white-space: nowrap;
-    padding: 0.48rem 0.55rem;
-    background-color: #0f111a !important;
-    color: #f8fafc !important;
+    padding: 0.58rem 0.7rem;
+    background-color: #f1f5f9 !important;
+    color: #0f172a !important;
     font-weight: 700;
-    border-top: 2px solid #3b425e !important;
-    border-right: 1px solid #2a3045 !important;
+    border-top: 2px solid #cbd5e1 !important;
+    border-right: 1px solid #e2e8f0 !important;
 }
 .lr-stage-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 0.65rem;
+    grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+    gap: 0.75rem;
 }
 .lr-stage-card {
-    background: #171923;
-    border: 1px solid #262b3d;
-    border-radius: 0.55rem;
-    padding: 0.75rem 0.85rem;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.65rem;
+    padding: 0.85rem 0.95rem;
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.45rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 .lr-stage-head {
     display: flex;
@@ -771,22 +778,22 @@ include __DIR__ . '/../../php_scripts/header.php';
     gap: 0.4rem;
 }
 .lr-stage-name {
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     font-weight: 700;
-    color: #f8fafc;
+    color: #0f172a;
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
 }
 .lr-stage-board {
-    font-size: 0.62rem;
+    font-size: 0.64rem;
     font-weight: 700;
     text-transform: uppercase;
-    padding: 0.1rem 0.4rem;
+    padding: 0.14rem 0.48rem;
     border-radius: 999px;
-    background: #212534;
-    color: #94a3b8;
-    border: 1px solid #2d3348;
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
 }
 .lr-stage-nums {
     display: flex;
@@ -794,19 +801,19 @@ include __DIR__ . '/../../php_scripts/header.php';
     justify-content: space-between;
 }
 .lr-stage-count {
-    font-size: 1.35rem;
+    font-size: 1.4rem;
     font-weight: 700;
-    color: #f8fafc;
+    color: #0f172a;
 }
 .lr-stage-vol {
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     font-weight: 600;
-    color: #34d399;
+    color: #059669;
 }
 .lr-stage-bar-wrap {
     height: 6px;
     border-radius: 999px;
-    background: #0f111a;
+    background: #e2e8f0;
     overflow: hidden;
 }
 .lr-stage-bar-fill {
@@ -814,8 +821,8 @@ include __DIR__ . '/../../php_scripts/header.php';
     border-radius: 999px;
 }
 .lr-stage-pct {
-    font-size: 0.69rem;
-    color: #94a3b8;
+    font-size: 0.72rem;
+    color: #64748b;
 }
 .lr-pivot-scroll {
     width: 100%;
@@ -831,33 +838,33 @@ include __DIR__ . '/../../php_scripts/header.php';
     max-width: 240px;
     overflow: hidden;
     text-overflow: ellipsis;
-    box-shadow: 2px 0 8px -2px rgba(0, 0, 0, 0.55) !important;
+    box-shadow: 2px 0 8px -2px rgba(15, 23, 42, 0.08) !important;
 }
 .lr-pivot-table thead th.lr-sticky-axis,
 .lr-pivot-table tfoot th.lr-sticky-axis {
     z-index: 5;
-    background-color: #0f111a !important;
+    background-color: #f8fafc !important;
 }
 .lr-pivot-table tbody tr:nth-of-type(odd) > td.lr-sticky-axis {
-    background-color: #171923 !important;
+    background-color: #ffffff !important;
 }
 .lr-pivot-table tbody tr:nth-of-type(even) > td.lr-sticky-axis {
-    background-color: #212534 !important;
+    background-color: #f8fafc !important;
 }
 .lr-pivot-table tbody tr:hover > td.lr-sticky-axis {
-    background-color: #2b3148 !important;
+    background-color: #eef2ff !important;
 }
 .lr-pivot-cnt {
     font-weight: 700;
-    color: #f8fafc;
+    color: #0f172a;
 }
 .lr-pivot-amt {
-    font-size: 0.69rem;
-    color: #94a3b8;
+    font-size: 0.7rem;
+    color: #64748b;
     display: block;
 }
 .lr-pivot-zero {
-    color: #475569;
+    color: #94a3b8;
 }
 </style>
 
@@ -975,7 +982,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <a href="<?= htmlspecialchars($exportXlsUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportXlsBtn" class="btn btn-success btn-sm">
                     <i class="bi bi-file-earmark-excel"></i> Download Excel (.xls)
                 </a>
-                <a href="<?= htmlspecialchars($exportCsvUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportCsvBtn" class="btn btn-outline-info btn-sm">
+                <a href="<?= htmlspecialchars($exportCsvUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportCsvBtn" class="btn btn-outline-primary btn-sm">
                     <i class="bi bi-filetype-csv"></i> Download CSV
                 </a>
             </div>
@@ -1157,7 +1164,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <?php foreach ($userPerfRows as $ur): ?>
                         <tr>
                             <td class="fw-semibold"><?= htmlspecialchars($ur['label'], ENT_QUOTES, 'UTF-8') ?></td>
-                            <td><span class="badge bg-dark border border-secondary"><?= htmlspecialchars($ur['role'], ENT_QUOTES, 'UTF-8') ?></span></td>
+                            <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($ur['role'], ENT_QUOTES, 'UTF-8') ?></span></td>
                             <td class="text-end"><?= number_format((int)$ur['total']) ?></td>
                             <td class="text-end"><?= number_format((int)$ur['login_queue']) ?></td>
                             <td class="text-end text-warning"><?= number_format((int)$ur['rework_count']) ?></td>
@@ -1303,7 +1310,7 @@ include __DIR__ . '/../../php_scripts/header.php';
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <div class="d-flex align-items-center gap-1">
                     <label for="lrPivotAxisSelect" class="text-secondary mb-0" style="font-size:0.74rem;">Row Axis:</label>
-                    <select id="lrPivotAxisSelect" class="form-select form-select-sm bg-dark text-light border-secondary" style="width:auto;font-size:0.75rem;">
+                    <select id="lrPivotAxisSelect" class="form-select form-select-sm" style="width:auto;font-size:0.78rem;">
                         <?php foreach ($pivotAxisOptions as $axKey => $axLbl): ?>
                             <option value="<?= htmlspecialchars($axKey, ENT_QUOTES, 'UTF-8') ?>" <?= $pivotAxis === $axKey ? 'selected' : '' ?>><?= htmlspecialchars($axLbl, ENT_QUOTES, 'UTF-8') ?></option>
                         <?php endforeach; ?>

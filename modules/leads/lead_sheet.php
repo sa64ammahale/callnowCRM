@@ -796,7 +796,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         <span class="ls-kpi-val text-warning" id="kpiSalesDocPickup"><?= number_format((int)($kpiSummary['sales_doc_pickup'] ?? 0)) ?></span>
     </div>
     <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-warning"><?= htmlspecialchars($caseStatusMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-label text-warning"><?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?></span>
         <span class="ls-kpi-val text-warning" id="kpiRework"><?= number_format((int)($kpiSummary['rework'] ?? 0)) ?></span>
     </div>
     <div class="ls-kpi-card">
@@ -813,10 +813,6 @@ include __DIR__ . '/../../php_scripts/header.php';
     <div class="ls-kpi-card">
         <span class="ls-kpi-label text-primary">Login Queue</span>
         <span class="ls-kpi-val text-primary" id="kpiLoginQueue"><?= number_format((int)($kpiSummary['login_queue'] ?? 0)) ?></span>
-    </div>
-    <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-warning">Rework</span>
-        <span class="ls-kpi-val text-warning" id="kpiRework"><?= number_format((int)($kpiSummary['rework'] ?? 0)) ?></span>
     </div>
     <div class="ls-kpi-card">
         <span class="ls-kpi-label text-info">In Login / Bank UW</span>
@@ -854,7 +850,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         <i class="bi bi-file-earmark-check"></i> <?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_doc_pickup">0</span>
     </button>
     <button type="button" class="ls-tab-btn <?= $activeTab === 'rework' ? 'active' : '' ?>" data-tab="rework">
-        <i class="bi bi-arrow-counterclockwise"></i> <?= htmlspecialchars($caseStatusMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_rework">0</span>
+        <i class="bi bi-arrow-counterclockwise"></i> <?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_rework">0</span>
     </button>
     <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_rejected' ? 'active' : '' ?>" data-tab="sales_rejected">
         <i class="bi bi-x-octagon"></i> <?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_rejected">0</span>
@@ -865,9 +861,6 @@ include __DIR__ . '/../../php_scripts/header.php';
     </button>
     <button type="button" class="ls-tab-btn <?= $activeTab === 'login_queue' ? 'active' : '' ?>" data-tab="login_queue">
         <i class="bi bi-inbox"></i> Login Queue <span class="ls-tab-badge" id="tabCount_login_queue">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'rework' ? 'active' : '' ?>" data-tab="rework">
-        <i class="bi bi-arrow-counterclockwise"></i> Rework <span class="ls-tab-badge" id="tabCount_rework">0</span>
     </button>
     <button type="button" class="ls-tab-btn <?= $activeTab === 'login_cases' ? 'active' : '' ?>" data-tab="login_cases">
         <i class="bi bi-bank"></i> Login &amp; Cases <span class="ls-tab-badge" id="tabCount_login_cases">0</span>

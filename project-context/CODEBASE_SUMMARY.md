@@ -1,5 +1,10 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-04): Pre-Login Rework Stage, Back Office Searchable Assignment & Light Leads Reports UI
+- **Pre-Login Rework Workflow & Stage**: Added `'REWORK'` to `lead_stage_new` (`ENUM('NEW','FOLLOWUP','DOC_PICKUP','REWORK','REJECT')`), `leadSalesStageOptions()`, `leadSalesStageMeta()`, and `leadCustomizerDefaultStages()` (`board = 'sales'`). Updated `sendLeadToRework()` (`lead_queue_service.php`) and `lead_pipeline_ajax.php` so sending a case to Rework clears `login_case_status = NULL` and sets `lead_stage_new = 'REWORK'`, transitioning it out of **Login Entry Sheet** (`lead_sheet.php`) back into **Sales Leads** (Pre-Login) until re-pushed to Login Queue.
+- **Back Office Searchable Lead Assignment (Add Leads)**: Added `getAllActiveNonSuperAdminUsers()` in `lead_common.php` and updated `getLeadAssignableTBL_USERS()`, `canAssignLeadToUserId()`, and `canEditLeadAssignment()` to accept `$isCreateMode = true` so Back Office users can search (by name, `LOGIN_ID` username, or role) and assign new leads to any active non-Super-Admin user in `lead_view.php` and `lead_insert.php`.
+- **Leads Reports Light UI**: Replaced the dark/black surfaces in `modules/leads/leads_reports.php` with a clean light/natural theme (white cards, light filter bar, pill tabs, readable light tables) and updated `leads_reports_service.php` rework counts to include `lead_stage_new = 'REWORK'`.
+
 ## Completed Fix (2026-12-04): Unified Natural Leads Visual System
 - **`assets/css/leads-natural.css`**: Added a Leads-only visual layer with natural lavender, sky, sage, sand, rose, mint, and slate card surfaces; high-contrast slate typography; refined module headers; and cohesive filter/tab styling. Applied to Sales/Login Sheets, Lead View, Dashboard, and Reports while retaining dark analytical tables.
 

@@ -164,7 +164,7 @@ function fetchLeadsReportKpiSnapshot(mysqli $link, array $filters): array
             SUM(CASE WHEN l.login_case_status = 'DISBURSED' OR l.lead_status_new = 'DISBURSED' THEN 1 ELSE 0 END) AS disbursed_count,
             SUM(CASE WHEN l.login_case_status = 'DISBURSED' OR l.lead_status_new = 'DISBURSED' THEN {$amtExpr} ELSE 0 END) AS disbursed_volume,
             SUM(CASE WHEN l.login_case_status = 'REJECT' OR l.lead_stage_new = 'REJECT' OR l.lead_status_new = 'REJECT' THEN 1 ELSE 0 END) AS rejected_count,
-            SUM(CASE WHEN l.login_case_status = 'REWORK' OR l.rework_flag = 1 THEN 1 ELSE 0 END) AS rework_count
+            SUM(CASE WHEN l.lead_stage_new = 'REWORK' OR l.login_case_status = 'REWORK' OR l.rework_flag = 1 THEN 1 ELSE 0 END) AS rework_count
         {$q['joins']}
         {$q['where']}
     ";
@@ -319,7 +319,7 @@ function fetchLeadsReportByDimension(mysqli $link, string $dim, array $filters =
             SUM(CASE WHEN l.login_case_status = 'DISBURSED' OR l.lead_status_new = 'DISBURSED' THEN 1 ELSE 0 END) AS disbursed_count,
             SUM(CASE WHEN l.login_case_status = 'DISBURSED' OR l.lead_status_new = 'DISBURSED' THEN {$amtExpr} ELSE 0 END) AS disbursed_volume,
             SUM(CASE WHEN l.login_case_status = 'REJECT' OR l.lead_stage_new = 'REJECT' OR l.lead_status_new = 'REJECT' THEN 1 ELSE 0 END) AS rejected_count,
-            SUM(CASE WHEN l.login_case_status = 'REWORK' OR l.rework_flag = 1 THEN 1 ELSE 0 END) AS rework_count,
+            SUM(CASE WHEN l.lead_stage_new = 'REWORK' OR l.login_case_status = 'REWORK' OR l.rework_flag = 1 THEN 1 ELSE 0 END) AS rework_count,
             SUM({$amtExpr}) AS total_amount
         {$q['joins']}
         {$q['where']}

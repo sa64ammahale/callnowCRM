@@ -392,7 +392,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
 
 <div class="container-fluid px-3 py-3" style="max-width: 1000px;">
 
-    <!-- Zoho CRM Module Header -->
+    <!-- Breadcrumb + Header -->
     <div class="module-header d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
             <nav aria-label="breadcrumb">
@@ -435,8 +435,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
         </div>
     <?php endif; ?>
 
-    <!-- User Edit Form Card -->
-    <div class="crm-card">
+    <!-- User Form Card (natural-primary brand wash, no backend logic changes) -->
+    <div class="crm-card natural-primary">
         <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
             <span class="fw-semibold text-dark">User Account Information</span>
             <span class="text-muted small"><span class="text-danger">*</span> Required fields</span>
@@ -447,7 +447,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
 
                 <!-- 1. Personal Information -->
                 <div class="mb-4">
-                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom">
+                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom position-relative">
                         <i class="bi bi-person text-primary fs-5"></i>
                         <h6 class="fw-bold mb-0 text-dark">Personal Information</h6>
                     </div>
@@ -465,7 +465,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
 
                 <!-- 2. Account & Credentials -->
                 <div class="mb-4">
-                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom">
+                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom position-relative">
                         <i class="bi bi-shield-lock text-primary fs-5"></i>
                         <h6 class="fw-bold mb-0 text-dark">Account Credentials</h6>
                     </div>
@@ -500,9 +500,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
 
                 <!-- 3. Role & Team Assignment -->
                 <div class="mb-4">
-                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom">
+                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom position-relative">
                         <i class="bi bi-diagram-3 text-primary fs-5"></i>
-                        <h6 class="fw-bold mb-0 text-dark">Role & Team Assignment</h6>
+                        <h6 class="fw-bold mb-0 text-dark">Role &amp; Team Assignment</h6>
                     </div>
                     <div class="row g-3">
                         <div class="col-md-6">
@@ -518,16 +518,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                                     <i class="bi bi-person-badge me-1 text-primary"></i>Officer (Telecalling Staff)
                                 </div>
                             <?php elseif (count($allRoles) > 1): ?>
-                                <select name="role" id="roleSelect" class="form-select form-select-sm" required>
-                                    <option value="">-- Select Role --</option>
-                                    <?php foreach ($allRoles as $r): ?>
-                                        <?php $sel = ($editUser['ROLE'] ?? '') === $r['role_name'] ? 'selected' : ''; ?>
-                                        <option value="<?= htmlspecialchars($r['role_name']) ?>" <?= $sel ?>>
-                                            <?= htmlspecialchars($r['role_name']) ?>
-                                            <?= $r['description'] ? '— ' . htmlspecialchars($r['description']) : '' ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
+                                <div class="searchable-select-wrap" id="roleSelectWrap">
+                                    <input type="text" class="form-control form-control-sm searchable-input" placeholder="Search roles..." autocomplete="off">
+                                    <select name="role" id="roleSelect" class="form-select form-select-sm d-none" required>
+                                        <option value="">-- Select Role --</option>
+                                        <?php foreach ($allRoles as $r): ?>
+                                            <?php $sel = ($editUser['ROLE'] ?? '') === $r['role_name'] ? 'selected' : ''; ?>
+                                            <option value="<?= htmlspecialchars($r['role_name']) ?>" data-label="<?= htmlspecialchars($r['role_name']) ?>" <?= $sel ?>>
+                                                <?= htmlspecialchars($r['role_name']) ?>
+                                                <?= $r['description'] ? '— ' . htmlspecialchars($r['description']) : '' ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <div class="searchable-list" id="roleSelectList"></div>
+                                </div>
                             <?php else: ?>
                                 <?php $onlyRole = !empty($allRoles) ? $allRoles[0]['role_name'] : ($editUser['ROLE'] ?? 'Officer'); ?>
                                 <input type="hidden" name="role" value="<?= htmlspecialchars($onlyRole) ?>">
@@ -554,61 +558,77 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                                 </div>
                                 <div class="text-muted small mt-1">Assigned directly to your supervisor team</div>
                             <?php else: ?>
-                                <select name="team_id" id="teamSelect" class="form-select form-select-sm">
-                                    <option value="">-- Select Team --</option>
-                                    <?php foreach($allTeams as $t): ?>
-                                        <option value="<?= (int)$t['ID'] ?>" <?= ((string)$selectedTeamId === (string)$t['ID']) ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($t['NAME']) ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
+                                <div class="searchable-select-wrap" id="teamSelectWrap">
+                                    <input type="text" class="form-control form-control-sm searchable-input" placeholder="Search teams..." autocomplete="off">
+                                    <select name="team_id" id="teamSelect" class="form-select form-select-sm d-none">
+                                        <option value="">-- Select Team --</option>
+                                        <?php foreach($allTeams as $t): ?>
+                                            <option value="<?= (int)$t['ID'] ?>" data-label="<?= htmlspecialchars($t['NAME']) ?>" <?= ((string)$selectedTeamId === (string)$t['ID']) ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars($t['NAME']) ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <div class="searchable-list" id="teamSelectList"></div>
+                                </div>
                             <?php endif; ?>
                         </div>
 
                         <?php if (isSuperAdmin() && !empty($allAdmins)): ?>
                             <div class="col-md-6" id="adminAssignWrap">
                                 <label class="form-label small text-muted mb-1">Assigned Admin <span class="text-muted">(Branch Owner)</span></label>
-                                <select name="admin_id" id="adminSelect" class="form-select form-select-sm">
-                                    <option value="">-- Direct Super Admin / Unassigned --</option>
-                                    <?php foreach ($allAdmins as $adm): ?>
-                                        <option value="<?= (int)$adm['ID'] ?>" <?= ((int)($editUser['admin_id'] ?? 0) === (int)$adm['ID']) ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($adm['NAME']) ?> (<?= htmlspecialchars($adm['LOGIN_ID']) ?>)
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
+                                <div class="searchable-select-wrap" id="adminSelectWrap">
+                                    <input type="text" class="form-control form-control-sm searchable-input" placeholder="Search admins..." autocomplete="off">
+                                    <select name="admin_id" id="adminSelect" class="form-select form-select-sm d-none">
+                                        <option value="">-- Direct Super Admin / Unassigned --</option>
+                                        <?php foreach ($allAdmins as $adm): ?>
+                                            <option value="<?= (int)$adm['ID'] ?>" data-label="<?= htmlspecialchars($adm['NAME']) ?> (<?= htmlspecialchars($adm['LOGIN_ID']) ?>)" <?= ((int)($editUser['admin_id'] ?? 0) === (int)$adm['ID']) ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars($adm['NAME']) ?> (<?= htmlspecialchars($adm['LOGIN_ID']) ?>)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <div class="searchable-list" id="adminSelectList"></div>
+                                </div>
                             </div>
                         <?php endif; ?>
 
                         <?php if ((isSuperAdmin() || isAdmin()) && !empty($allManagers)): ?>
                             <div class="col-md-6" id="managerAssignWrap">
                                 <label class="form-label small text-muted mb-1">Assigned Manager</label>
-                                <select name="manager_id" id="managerSelect" class="form-select form-select-sm">
-                                    <option value="">-- No Direct Manager / Team Default --</option>
-                                    <?php foreach ($allManagers as $mgr): ?>
-                                        <option value="<?= (int)$mgr['ID'] ?>" <?= ((int)($editUser['manager_id'] ?? 0) === (int)$mgr['ID']) ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($mgr['NAME']) ?> (<?= htmlspecialchars($mgr['LOGIN_ID']) ?>)
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
+                                <div class="searchable-select-wrap" id="managerSelectWrap">
+                                    <input type="text" class="form-control form-control-sm searchable-input" placeholder="Search managers..." autocomplete="off">
+                                    <select name="manager_id" id="managerSelect" class="form-select form-select-sm d-none">
+                                        <option value="">-- No Direct Manager / Team Default --</option>
+                                        <?php foreach ($allManagers as $mgr): ?>
+                                            <option value="<?= (int)$mgr['ID'] ?>" data-label="<?= htmlspecialchars($mgr['NAME']) ?> (<?= htmlspecialchars($mgr['LOGIN_ID']) ?>)" <?= ((int)($editUser['manager_id'] ?? 0) === (int)$mgr['ID']) ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars($mgr['NAME']) ?> (<?= htmlspecialchars($mgr['LOGIN_ID']) ?>)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <div class="searchable-list" id="managerSelectList"></div>
+                                </div>
                             </div>
                             <div class="col-md-6 d-none" id="backOfficeManagerAssignWrap">
                                 <label class="form-label small text-muted mb-1">Manager Branch Access</label>
-                                <select name="back_office_manager_ids[]" id="backOfficeManagerSelect" class="form-select form-select-sm" multiple size="5">
-                                    <?php foreach ($allManagers as $mgr): ?>
-                                        <option value="<?= (int)$mgr['ID'] ?>" <?= in_array((int)$mgr['ID'], $selectedBackOfficeManagerIds, true) ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($mgr['NAME']) ?> (<?= htmlspecialchars($mgr['LOGIN_ID']) ?>)
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                                <div class="form-text">Select one or more Managers. Back Office users are not assigned to a team or supervisor.</div>
+                                <div class="searchable-select-wrap" id="backOfficeManagerSelectWrap">
+                                    <input type="text" class="form-control form-control-sm searchable-input" placeholder="Search managers..." autocomplete="off">
+                                    <select name="back_office_manager_ids[]" id="backOfficeManagerSelect" class="form-select form-select-sm d-none" multiple size="5">
+                                        <?php foreach ($allManagers as $mgr): ?>
+                                            <option value="<?= (int)$mgr['ID'] ?>" data-label="<?= htmlspecialchars($mgr['NAME']) ?> (<?= htmlspecialchars($mgr['LOGIN_ID']) ?>)" <?= in_array((int)$mgr['ID'], $selectedBackOfficeManagerIds, true) ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars($mgr['NAME']) ?> (<?= htmlspecialchars($mgr['LOGIN_ID']) ?>)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <div class="searchable-list" id="backOfficeManagerSelectList"></div>
+                                    <div class="form-text">Select one or more Managers. Back Office users are not assigned to a team or supervisor.</div>
+                                </div>
                             </div>
                         <?php endif; ?>
                     </div>
                 </div>
 
-                <!-- 4. Account Settings -->
+                <!-- 4. Operational Configuration -->
                 <div class="mb-4">
-                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom">
+                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom position-relative">
                         <i class="bi bi-sliders text-primary fs-5"></i>
                         <h6 class="fw-bold mb-0 text-dark">Operational Configuration</h6>
                     </div>
@@ -619,7 +639,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small text-muted mb-1">Account Status</label>
-                            <select name="status" class="form-select form-select-sm">
+                            <select name="status" id="statusSelect" class="form-select form-select-sm">
                                 <option value="Active" <?= ($editUser['STATUS'] ?? '')=='Active'?'selected':'' ?>>Active (Enabled)</option>
                                 <option value="Inactive" <?= ($editUser['STATUS'] ?? '')=='Inactive'?'selected':'' ?>>Inactive (Deactivated)</option>
                                 <option value="Suspended" <?= ($editUser['STATUS'] ?? '')=='Suspended'?'selected':'' ?>>Suspended (Access Blocked)</option>
@@ -676,31 +696,130 @@ function togglePass() {
         t.innerHTML = '<i class="bi bi-eye"></i>';
     }
 }
+
+/* ---- Searchable select (vanilla, no new deps; keeps underlying <select> POST values unchanged) ---- */
 (function() {
-    var roleSel = document.getElementById('roleSelect');
-    var star = document.getElementById('teamRequiredStar');
-    var hint = document.getElementById('teamOptionalHint');
-    var teamWrap = document.getElementById('teamAssignWrap');
-    var teamSel = document.getElementById('teamSelect');
-    var managerWrap = document.getElementById('managerAssignWrap');
-    var managerSel = document.getElementById('managerSelect');
-    var backOfficeManagerWrap = document.getElementById('backOfficeManagerAssignWrap');
-    var backOfficeManagerSel = document.getElementById('backOfficeManagerSelect');
-    if (!roleSel || !star || !hint) return;
-    function syncTeamRequirement() {
-        var isBackOffice = roleSel.value === 'Back Office';
-        var optional = roleSel.value === 'Admin' || roleSel.value === 'Manager' || isBackOffice;
-        star.classList.toggle('d-none', optional);
-        hint.textContent = isBackOffice ? '(Not used for Back Office)' : '(Optional for Admin / Manager)';
-        hint.classList.toggle('d-none', !optional);
-        if (teamWrap) teamWrap.classList.toggle('d-none', isBackOffice);
-        if (teamSel) teamSel.disabled = isBackOffice;
-        if (managerWrap) managerWrap.classList.toggle('d-none', isBackOffice);
-        if (managerSel) managerSel.disabled = isBackOffice;
-        if (backOfficeManagerWrap) backOfficeManagerWrap.classList.toggle('d-none', !isBackOffice);
-        if (backOfficeManagerSel) backOfficeManagerSel.disabled = !isBackOffice;
+    function initSearchable(wrapId, inputId, listId, selectId, multi) {
+        var wrap = document.getElementById(wrapId);
+        if (!wrap) return;
+        var input = wrap.querySelector('.searchable-input');
+        var list = wrap.querySelector('.searchable-list');
+        var select = wrap.querySelector('select');
+        if (!input || !list || !select) return;
+        var options = Array.from(select.options);
+        var selectedVals = multi ? Array.from(select.selectedOptions).map(function(o){ return o.value; }) : (select.value || '');
+
+        function render(filter) {
+            list.innerHTML = '';
+            var anyShown = false;
+            options.forEach(function(opt) {
+                if (opt.value === '' && !multi) return;
+                var label = opt.dataset.label || opt.text;
+                if (filter && label.toLowerCase().indexOf(filter.toLowerCase()) === -1) return;
+                anyShown = true;
+                var item = document.createElement('div');
+                item.className = 'searchable-option' + (selectedVals.indexOf(opt.value) !== -1 ? ' selected' : '') + (opt.disabled ? ' disabled' : '');
+                item.setAttribute('data-value', opt.value);
+                item.title = label;
+                item.innerHTML = '<span class="opt-label">' + escapeHtml(label) + '</span>' + (selectedVals.indexOf(opt.value) !== -1 ? '<i class="bi bi-check2 opt-check"></i>' : '');
+                item.onclick = function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (opt.disabled) return;
+                    if (multi) {
+                        opt.selected = !opt.selected;
+                        selectedVals = Array.from(select.selectedOptions).map(function(o){ return o.value; });
+                    } else {
+                        select.value = opt.value;
+                        input.value = label;
+                        selectedVals = [opt.value];
+                    }
+                    list.classList.remove('open');
+                    input.focus();
+                    syncTeamRequirement();
+                };
+                list.appendChild(item);
+            });
+            if (!anyShown) {
+                var empty = document.createElement('div');
+                empty.className = 'searchable-option disabled text-muted';
+                empty.textContent = 'No matches';
+                list.appendChild(empty);
+            }
+        }
+
+        input.addEventListener('input', function() { render(input.value); list.classList.add('open'); });
+        input.addEventListener('focus', function() { render(input.value); list.classList.add('open'); });
+        input.addEventListener('click', function(e){ e.stopPropagation(); list.classList.add('open'); });
+        document.addEventListener('click', function(e) {
+            if (!wrap.contains(e.target)) list.classList.remove('open');
+        });
+        input.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') list.classList.remove('open');
+            if (e.key === 'Enter') { e.preventDefault(); list.classList.remove('open'); }
+        });
+        render('');
     }
-    roleSel.addEventListener('change', syncTeamRequirement);
-    syncTeamRequirement();
+
+    function escapeHtml(t) {
+        var d = document.createElement('div');
+        d.appendChild(document.createTextNode(t));
+        return d.innerHTML;
+    }
+
+    initSearchable('roleSelectWrap', null, 'roleSelectList', 'roleSelect', false);
+    initSearchable('teamSelectWrap', null, 'teamSelectList', 'teamSelect', false);
+    initSearchable('adminSelectWrap', null, 'adminSelectList', 'adminSelect', false);
+    initSearchable('managerSelectWrap', null, 'managerSelectList', 'managerSelect', false);
+    initSearchable('backOfficeManagerSelectWrap', null, 'backOfficeManagerSelectList', 'backOfficeManagerSelect', true);
+
+    /* role -> team requirement sync (existing behavior preserved) */
+    (function() {
+        var roleSel = document.getElementById('roleSelect');
+        var star = document.getElementById('teamRequiredStar');
+        var hint = document.getElementById('teamOptionalHint');
+        var teamWrap = document.getElementById('teamAssignWrap');
+        var teamSel = document.getElementById('teamSelect');
+        var managerWrap = document.getElementById('managerAssignWrap');
+        var managerSel = document.getElementById('managerSelect');
+        var backOfficeManagerWrap = document.getElementById('backOfficeManagerAssignWrap');
+        var backOfficeManagerSel = document.getElementById('backOfficeManagerSelect');
+        if (!roleSel || !star || !hint) return;
+        function syncTeamRequirement() {
+            var isBackOffice = roleSel.value === 'Back Office';
+            var optional = roleSel.value === 'Admin' || roleSel.value === 'Manager' || isBackOffice;
+            star.classList.toggle('d-none', optional);
+            hint.textContent = isBackOffice ? '(Not used for Back Office)' : '(Optional for Admin / Manager)';
+            hint.classList.toggle('d-none', !optional);
+            if (teamWrap) teamWrap.classList.toggle('d-none', isBackOffice);
+            if (teamSel) teamSel.disabled = isBackOffice;
+            if (managerWrap) managerWrap.classList.toggle('d-none', isBackOffice);
+            if (managerSel) managerSel.disabled = isBackOffice;
+            if (backOfficeManagerWrap) backOfficeManagerWrap.classList.toggle('d-none', !isBackOffice);
+            if (backOfficeManagerSel) backOfficeManagerSel.disabled = !isBackOffice;
+        }
+        roleSel.addEventListener('change', syncTeamRequirement);
+        syncTeamRequirement();
+    })();
 })();
 </script>
+
+<style>
+/* Searchable select drop-down styling (app theme) */
+.searchable-select-wrap { position: relative; width: 100%; }
+.searchable-list {
+    position: absolute; z-index: 1055; max-height: 240px; overflow-y: auto;
+    border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 8px 8px;
+    background: #FFFFFF; box-shadow: 0 8px 24px rgba(15,23,42,0.08); display: none;
+    margin-top: 2px;
+}
+.searchable-list.open { display: block; }
+.searchable-option {
+    padding: 6px 10px; cursor: pointer; font-size: 0.875rem; color: var(--text-secondary);
+    display: flex; align-items: center; justify-content: space-between;
+}
+.searchable-option:hover { background: #FAF5FF; color: #6D45F9; }
+.searchable-option.selected { background: #F0E7FF; color: #5B21B6; font-weight: 600; }
+.searchable-option.disabled { color: #94A3B8; cursor: not-allowed; opacity: 0.6; }
+.searchable-option .opt-check { color: #5B21B6; }
+</style>

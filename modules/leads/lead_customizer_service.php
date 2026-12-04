@@ -82,13 +82,23 @@ function leadCustomizerDefaultStages(): array
         ],
         [
             'board' => 'sales',
+            'stage_key' => 'REWORK',
+            'display_label' => 'Rework',
+            'color_hex' => '#EA580C',
+            'badge_class' => 'bg-warning text-dark',
+            'icon' => 'bi-arrow-counterclockwise',
+            'description' => 'Returned by Back Office for missing or corrected documents.',
+            'sort_order' => 4,
+        ],
+        [
+            'board' => 'sales',
             'stage_key' => 'REJECT',
             'display_label' => 'Reject',
             'color_hex' => '#DC2626',
             'badge_class' => 'bg-danger',
             'icon' => 'bi-x-octagon',
             'description' => 'Lead rejected at sales stage.',
-            'sort_order' => 4,
+            'sort_order' => 5,
         ],
         [
             'board' => 'login',
@@ -287,7 +297,7 @@ function ensureLeadCustomizerSchema(mysqli $link): void
     if ($done) {
         return;
     }
-    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_customizer_schema_ready_20261206')) {
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_customizer_schema_ready_20261207_rework')) {
         $done = true;
         return;
     }
@@ -368,10 +378,11 @@ function ensureLeadCustomizerSchema(mysqli $link): void
     }
 
     seedLeadCustomizerDefaults($link, false);
+    mysqli_query($link, "UPDATE `{$stageTbl}` SET sort_order = 5 WHERE board = 'sales' AND stage_key = 'REJECT' AND sort_order = 4");
     clearLeadCustomizerCache();
 
     if (function_exists('crmMarkSchema')) {
-        crmMarkSchema($link, 'lead_customizer_schema_ready_20261206');
+        crmMarkSchema($link, 'lead_customizer_schema_ready_20261207_rework');
     }
     $done = true;
 }

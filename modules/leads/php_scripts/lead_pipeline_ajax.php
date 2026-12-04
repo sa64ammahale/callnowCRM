@@ -167,16 +167,18 @@ if ($action === 'move_stage') {
                     api_error('Rework reason is required when moving a lead to Rework.', 400);
                 }
                 $reworkStage = in_array($prevStage, ['LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'], true) ? 'BANK' : 'INTERNAL';
+                $newSalesStage = 'REWORK';
+                $newLegacyStatus = syncLegacyLeadStatus($newSalesStage, null);
                 $upd = mysqli_prepare(
                     $link,
                     "UPDATE " . tn('TBL_LEADS') . "
-                     SET lead_stage_new = ?, login_case_status = 'REWORK', lead_status_new = ?,
+                     SET lead_stage_new = 'REWORK', login_case_status = NULL, lead_status_new = ?,
                          rework_flag = 1, rework_stage = ?, rework_reason = ?, rework_count = rework_count + 1,
                          is_locked_final = 0, locked_at = NULL, locked_by = NULL,
                          updated_by = ?, updated_at = NOW()
                      WHERE lead_id = ?"
                 );
-                mysqli_stmt_bind_param($upd, 'ssssii', $newSalesStage, $newLegacyStatus, $reworkStage, $reworkReason, $actorId, $leadId);
+                mysqli_stmt_bind_param($upd, 'sssii', $newLegacyStatus, $reworkStage, $reworkReason, $actorId, $leadId);
                 if (!mysqli_stmt_execute($upd)) {
                     mysqli_stmt_close($upd);
                     api_error('Failed to move lead to Rework', 500);
@@ -184,7 +186,7 @@ if ($action === 'move_stage') {
                 mysqli_stmt_close($upd);
                 $isFinalNow = 0;
 
-                logActivity($link, USER_ID, 'UPDATE', "Moved lead #{$leadId} from {$prevStage} to REWORK ({$reworkReason}) via Login Pipeline", (string)$leadId, tn('TBL_LEADS'));
+                logActivity($link, USER_ID, 'UPDATE', "Moved lead #{$leadId} from {$prevStage} to Pre-Login REWORK ({$reworkReason}) via Login Pipeline", (string)$leadId, tn('TBL_LEADS'));
             } else {
                 $isFinalNow = in_array($newCaseStatus, ['DISBURSED', 'REJECT'], true) ? 1 : 0;
                 if ($isFinalNow === 1) {
