@@ -23,6 +23,8 @@ if (!function_exists('getTBL_PERMISSIONSeed')) {
             'export_db'           => ['label' => 'Export Database',   'category' => 'Data', 'description' => 'Export and download complete database records (Main & Temporary DB)', 'is_system' => 1],
             'assign_leads'        => ['label' => 'Assign Leads',      'category' => 'Leads', 'description' => 'Assign leads / numbers to telecallers', 'is_system' => 1],
             'manage_leads'        => ['label' => 'Manage Leads',      'category' => 'Leads', 'description' => 'Create and edit leads', 'is_system' => 1],
+            'view_sales_leads'    => ['label' => 'View Sales Leads',  'category' => 'Leads', 'description' => 'Access the Sales Leads sheet and manage pre-login sales stages', 'is_system' => 1],
+            'view_login_sheet'    => ['label' => 'View Login Sheet',  'category' => 'Leads', 'description' => 'Access the Login & Case Pipeline sheet for logged-in cases', 'is_system' => 1],
             'back_office_queue'   => ['label' => 'Back Office Queue', 'category' => 'Leads', 'description' => 'Access the Back Office logged-in case queue and update case status', 'is_system' => 1],
             'delete_leads'        => ['label' => 'Delete Leads',      'category' => 'Leads', 'description' => 'Delete lead records', 'is_system' => 1],
             'view_reports'        => ['label' => 'View Reports',      'category' => 'Reporting', 'description' => 'Access call-performance reports', 'is_system' => 1],
@@ -39,19 +41,21 @@ if (!function_exists('getTBL_PERMISSIONSeed')) {
             'Admin' => ['*' => 1],
             'Manager' => [
                 'manage_users' => 1, 'manage_teams' => 1, 'assign_leads' => 1, 'manage_leads' => 1,
+                'view_sales_leads' => 1, 'view_login_sheet' => 1,
                 'export_data' => 1, 'export_db' => 0, 'view_reports' => 1, 'view_activity' => 1,
                 'manage_database' => 1, 'upload_data' => 1, 'manage_settings' => 0, 'manage_super_admin' => 0, 'manage_api' => 0,
             ],
             'Supervisor' => [
                 'manage_users' => 1, 'manage_teams' => 0, 'assign_leads' => 1, 'manage_leads' => 1,
+                'view_sales_leads' => 1, 'view_login_sheet' => 1,
                 'export_data' => 0, 'export_db' => 0, 'view_reports' => 1, 'view_activity' => 1,
                 'manage_settings' => 0, 'manage_super_admin' => 0,
             ],
             'Back Office' => [
-                'manage_leads' => 1, 'back_office_queue' => 1, 'view_reports' => 1, 'view_activity' => 1, 'export_db' => 0,
+                'manage_leads' => 1, 'view_sales_leads' => 0, 'view_login_sheet' => 1, 'back_office_queue' => 1, 'view_reports' => 1, 'view_activity' => 1, 'export_db' => 0,
             ],
             'Officer' => [
-                'manage_leads' => 1, 'view_reports' => 1, 'view_activity' => 1, 'export_db' => 0,
+                'manage_leads' => 1, 'view_sales_leads' => 1, 'view_login_sheet' => 1, 'view_reports' => 1, 'view_activity' => 1, 'export_db' => 0,
             ],
         ];
     }

@@ -93,6 +93,28 @@ function ensureBackOfficeRoleSchema(mysqli $link): void {
 ensureHierarchySchema($GLOBALS['link']);
 ensureBackOfficeRoleSchema($GLOBALS['link']);
 
+function ensureLeadSplitPermissionsSchema(mysqli $link): void {
+    static $done = false;
+    if ($done) return;
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_split_perms_ready_20261204')) {
+        $done = true;
+        return;
+    }
+
+    try {
+        @$link->query("INSERT IGNORE INTO " . tn('TBL_PERMISSIONS') . " (permission_key, label, category, description, is_system) VALUES ('view_sales_leads', 'View Sales Leads', 'Leads', 'Access the Sales Leads sheet and manage pre-login sales stages', 1), ('view_login_sheet', 'View Login Sheet', 'Leads', 'Access the Login & Case Pipeline sheet for logged-in cases', 1)");
+        @$link->query("INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Super Admin', 'view_sales_leads', 1), ('Super Admin', 'view_login_sheet', 1), ('Admin', 'view_sales_leads', 1), ('Admin', 'view_login_sheet', 1), ('Manager', 'view_sales_leads', 1), ('Manager', 'view_login_sheet', 1), ('Supervisor', 'view_sales_leads', 1), ('Supervisor', 'view_login_sheet', 1), ('Officer', 'view_sales_leads', 1), ('Officer', 'view_login_sheet', 1), ('Back Office', 'view_sales_leads', 0), ('Back Office', 'view_login_sheet', 1)");
+
+        if (function_exists('crmMarkSchema')) {
+            crmMarkSchema($link, 'lead_split_perms_ready_20261204');
+        }
+    } catch (\Throwable $e) {}
+
+    $done = true;
+}
+
+ensureLeadSplitPermissionsSchema($GLOBALS['link']);
+
 /**
  * Normalize role to one of the 4 primary hierarchy roles
  */

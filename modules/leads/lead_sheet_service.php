@@ -1,11 +1,20 @@
 <?php
 
-function buildLeadSheetTabCondition(string $tab): string
+function buildLeadSheetTabCondition(string $tab, string $mode = 'all'): string
 {
     $tab = strtolower(trim($tab));
+    $mode = strtolower(trim($mode));
     return match ($tab) {
+        'sales_all' => "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')",
+        'sales_new' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND COALESCE(NULLIF(l.lead_stage_new,''),'NEW') = 'NEW'",
+        'sales_followup' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'FOLLOWUP'",
+        'sales_doc_pickup' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'DOC_PICKUP'",
+        'sales_rejected' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'REJECT'",
+        'login_all' => "(l.login_case_status IS NOT NULL AND l.login_case_status <> '')",
         'login_queue' => "l.login_case_status = 'LOGIN_QUEUE'",
-        'rework' => "(l.login_case_status = 'REWORK' OR (l.rework_flag = 1 AND (l.login_case_status IS NULL OR l.login_case_status NOT IN ('DISBURSED', 'REJECT'))))",
+        'rework' => $mode === 'sales'
+            ? "(l.login_case_status = 'REWORK' OR (l.rework_flag = 1 AND (l.login_case_status IS NULL OR l.login_case_status = '')))"
+            : "(l.login_case_status = 'REWORK' OR (l.rework_flag = 1 AND (l.login_case_status IS NULL OR l.login_case_status NOT IN ('DISBURSED', 'REJECT'))))",
         'login_cases' => "l.login_case_status IN ('LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED')",
         'disbursed' => "(l.login_case_status = 'DISBURSED' OR l.lead_status_new = 'DISBURSED')",
         'rejected' => "(l.login_case_status = 'REJECT' OR l.lead_stage_new = 'REJECT' OR l.lead_status_new = 'REJECT')",
@@ -76,12 +85,45 @@ function formatLeadInrCompact(float $amount): string
     return '₹' . number_format($amount, 0);
 }
 
-function fetchLeadSheetKpiSummaryFromWhere(mysqli $link, string $joins, string $baseSqlWhere, string $baseTypes, array $baseValues): array
+function fetchLeadSheetKpiSummaryFromWhere(mysqli $link, string $joins, string $baseSqlWhere, string $baseTypes, array $baseValues, string $mode = 'all'): array
 {
-    $tabCondQueue = buildLeadSheetTabCondition('login_queue');
-    $tabCondRework = buildLeadSheetTabCondition('rework');
-    $tabCondDisb = buildLeadSheetTabCondition('disbursed');
-    $tabCondRej = buildLeadSheetTabCondition('rejected');
+    $mode = strtolower(trim($mode));
+    if ($mode === 'sales') {
+        $condNew = buildLeadSheetTabCondition('sales_new', 'sales');
+        $condFollowup = buildLeadSheetTabCondition('sales_followup', 'sales');
+        $condDoc = buildLeadSheetTabCondition('sales_doc_pickup', 'sales');
+        $condRework = buildLeadSheetTabCondition('rework', 'sales');
+        $condRej = buildLeadSheetTabCondition('sales_rejected', 'sales');
+
+        $rows = executePreparedLeadSheetQuery(
+            $link,
+            "SELECT
+                COUNT(*) AS total_leads,
+                SUM(CASE WHEN {$condNew} THEN 1 ELSE 0 END) AS sales_new,
+                SUM(CASE WHEN {$condFollowup} THEN 1 ELSE 0 END) AS sales_followup,
+                SUM(CASE WHEN {$condDoc} THEN 1 ELSE 0 END) AS sales_doc_pickup,
+                SUM(CASE WHEN {$condRework} THEN 1 ELSE 0 END) AS rework,
+                SUM(CASE WHEN {$condRej} THEN 1 ELSE 0 END) AS sales_rejected
+             {$joins}
+             {$baseSqlWhere}",
+            $baseTypes,
+            $baseValues
+        );
+        $r = $rows[0] ?? [];
+        return [
+            'total' => (int)($r['total_leads'] ?? 0),
+            'sales_new' => (int)($r['sales_new'] ?? 0),
+            'sales_followup' => (int)($r['sales_followup'] ?? 0),
+            'sales_doc_pickup' => (int)($r['sales_doc_pickup'] ?? 0),
+            'rework' => (int)($r['rework'] ?? 0),
+            'sales_rejected' => (int)($r['sales_rejected'] ?? 0),
+        ];
+    }
+
+    $tabCondQueue = buildLeadSheetTabCondition('login_queue', $mode);
+    $tabCondRework = buildLeadSheetTabCondition('rework', $mode);
+    $tabCondDisb = buildLeadSheetTabCondition('disbursed', $mode);
+    $tabCondRej = buildLeadSheetTabCondition('rejected', $mode);
 
     $rows = executePreparedLeadSheetQuery(
         $link,
@@ -128,6 +170,12 @@ function fetchLeadSheetKpiSummary(mysqli $link, string $range = 'all', string $f
     if ($accessCondition !== null && $accessCondition !== '') {
         $baseWhere[] = $accessCondition;
     }
+
+    if ($mode === 'sales') {
+        $baseWhere[] = "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')";
+    } elseif ($mode === 'login') {
+        $baseWhere[] = "(l.login_case_status IS NOT NULL AND l.login_case_status <> '')";
+    }
     if ($range !== '' && $range !== 'all') {
         $dateConfig = getLeadDateFilterConfig($range, $from, $to, 'l');
         if (!empty($dateConfig['sql']) && $dateConfig['sql'] !== '1=1') {
@@ -156,6 +204,10 @@ function executePreparedLeadSheetQuery(mysqli $link, string $sql, string $types,
 
 function fetchLeadSheetDataset(mysqli $link, array $params): array
 {
+    $mode = strtolower(trim((string)($params['mode'] ?? 'all')));
+    if (!in_array($mode, ['sales', 'login', 'all'], true)) {
+        $mode = 'all';
+    }
     $tab = strtolower(trim((string)($params['tab'] ?? 'all')));
     $search = trim((string)($params['search'] ?? ''));
     $range = trim((string)($params['range'] ?? 'all'));
@@ -186,6 +238,12 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     $accessCondition = getLeadAccessCondition($link, 'l');
     if ($accessCondition !== null && $accessCondition !== '') {
         $baseWhere[] = $accessCondition;
+    }
+
+    if ($mode === 'sales') {
+        $baseWhere[] = "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')";
+    } elseif ($mode === 'login') {
+        $baseWhere[] = "(l.login_case_status IS NOT NULL AND l.login_case_status <> '')";
     }
 
     if ($range !== '' && $range !== 'all') {
@@ -265,37 +323,101 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     );
     $recordsTotal = (int)($totalRows[0]['cnt'] ?? 0);
 
-    $tabCondQueue = buildLeadSheetTabCondition('login_queue');
-    $tabCondRework = buildLeadSheetTabCondition('rework');
-    $tabCondCases = buildLeadSheetTabCondition('login_cases');
-    $tabCondDisb = buildLeadSheetTabCondition('disbursed');
-    $tabCondRej = buildLeadSheetTabCondition('rejected');
+    if ($mode === 'sales') {
+        $condSalesAll = buildLeadSheetTabCondition('sales_all', 'sales');
+        $condSalesNew = buildLeadSheetTabCondition('sales_new', 'sales');
+        $condSalesFollowup = buildLeadSheetTabCondition('sales_followup', 'sales');
+        $condSalesDoc = buildLeadSheetTabCondition('sales_doc_pickup', 'sales');
+        $condSalesRework = buildLeadSheetTabCondition('rework', 'sales');
+        $condSalesRej = buildLeadSheetTabCondition('sales_rejected', 'sales');
 
-    $tabCountRows = executePreparedLeadSheetQuery(
-        $link,
-        "SELECT
-            COUNT(*) AS cnt_all,
-            SUM(CASE WHEN {$tabCondQueue} THEN 1 ELSE 0 END) AS cnt_login_queue,
-            SUM(CASE WHEN {$tabCondRework} THEN 1 ELSE 0 END) AS cnt_rework,
-            SUM(CASE WHEN {$tabCondCases} THEN 1 ELSE 0 END) AS cnt_login_cases,
-            SUM(CASE WHEN {$tabCondDisb} THEN 1 ELSE 0 END) AS cnt_disbursed,
-            SUM(CASE WHEN {$tabCondRej} THEN 1 ELSE 0 END) AS cnt_rejected
-         {$joins}
-         {$facetSqlWhere}",
-        $facetTypes,
-        $facetValues
-    );
-    $tc = $tabCountRows[0] ?? [];
-    $tabCounts = [
-        'all' => (int)($tc['cnt_all'] ?? 0),
-        'login_queue' => (int)($tc['cnt_login_queue'] ?? 0),
-        'rework' => (int)($tc['cnt_rework'] ?? 0),
-        'login_cases' => (int)($tc['cnt_login_cases'] ?? 0),
-        'disbursed' => (int)($tc['cnt_disbursed'] ?? 0),
-        'rejected' => (int)($tc['cnt_rejected'] ?? 0),
-    ];
+        $tabCountRows = executePreparedLeadSheetQuery(
+            $link,
+            "SELECT
+                SUM(CASE WHEN {$condSalesAll} THEN 1 ELSE 0 END) AS cnt_sales_all,
+                SUM(CASE WHEN {$condSalesNew} THEN 1 ELSE 0 END) AS cnt_sales_new,
+                SUM(CASE WHEN {$condSalesFollowup} THEN 1 ELSE 0 END) AS cnt_sales_followup,
+                SUM(CASE WHEN {$condSalesDoc} THEN 1 ELSE 0 END) AS cnt_sales_doc_pickup,
+                SUM(CASE WHEN {$condSalesRework} THEN 1 ELSE 0 END) AS cnt_rework,
+                SUM(CASE WHEN {$condSalesRej} THEN 1 ELSE 0 END) AS cnt_sales_rejected
+             {$joins}
+             {$facetSqlWhere}",
+            $facetTypes,
+            $facetValues
+        );
+        $tc = $tabCountRows[0] ?? [];
+        $tabCounts = [
+            'sales_all' => (int)($tc['cnt_sales_all'] ?? 0),
+            'sales_new' => (int)($tc['cnt_sales_new'] ?? 0),
+            'sales_followup' => (int)($tc['cnt_sales_followup'] ?? 0),
+            'sales_doc_pickup' => (int)($tc['cnt_sales_doc_pickup'] ?? 0),
+            'rework' => (int)($tc['cnt_rework'] ?? 0),
+            'sales_rejected' => (int)($tc['cnt_sales_rejected'] ?? 0),
+        ];
+    } elseif ($mode === 'login') {
+        $condLoginAll = buildLeadSheetTabCondition('login_all', 'login');
+        $tabCondQueue = buildLeadSheetTabCondition('login_queue', 'login');
+        $tabCondRework = buildLeadSheetTabCondition('rework', 'login');
+        $tabCondCases = buildLeadSheetTabCondition('login_cases', 'login');
+        $tabCondDisb = buildLeadSheetTabCondition('disbursed', 'login');
+        $tabCondRej = buildLeadSheetTabCondition('rejected', 'login');
 
-    $tabCondition = buildLeadSheetTabCondition($tab);
+        $tabCountRows = executePreparedLeadSheetQuery(
+            $link,
+            "SELECT
+                SUM(CASE WHEN {$condLoginAll} THEN 1 ELSE 0 END) AS cnt_login_all,
+                SUM(CASE WHEN {$tabCondQueue} THEN 1 ELSE 0 END) AS cnt_login_queue,
+                SUM(CASE WHEN {$tabCondRework} THEN 1 ELSE 0 END) AS cnt_rework,
+                SUM(CASE WHEN {$tabCondCases} THEN 1 ELSE 0 END) AS cnt_login_cases,
+                SUM(CASE WHEN {$tabCondDisb} THEN 1 ELSE 0 END) AS cnt_disbursed,
+                SUM(CASE WHEN {$tabCondRej} THEN 1 ELSE 0 END) AS cnt_rejected
+             {$joins}
+             {$facetSqlWhere}",
+            $facetTypes,
+            $facetValues
+        );
+        $tc = $tabCountRows[0] ?? [];
+        $tabCounts = [
+            'login_all' => (int)($tc['cnt_login_all'] ?? 0),
+            'login_queue' => (int)($tc['cnt_login_queue'] ?? 0),
+            'rework' => (int)($tc['cnt_rework'] ?? 0),
+            'login_cases' => (int)($tc['cnt_login_cases'] ?? 0),
+            'disbursed' => (int)($tc['cnt_disbursed'] ?? 0),
+            'rejected' => (int)($tc['cnt_rejected'] ?? 0),
+        ];
+    } else {
+        $tabCondQueue = buildLeadSheetTabCondition('login_queue', $mode);
+        $tabCondRework = buildLeadSheetTabCondition('rework', $mode);
+        $tabCondCases = buildLeadSheetTabCondition('login_cases', $mode);
+        $tabCondDisb = buildLeadSheetTabCondition('disbursed', $mode);
+        $tabCondRej = buildLeadSheetTabCondition('rejected', $mode);
+
+        $tabCountRows = executePreparedLeadSheetQuery(
+            $link,
+            "SELECT
+                COUNT(*) AS cnt_all,
+                SUM(CASE WHEN {$tabCondQueue} THEN 1 ELSE 0 END) AS cnt_login_queue,
+                SUM(CASE WHEN {$tabCondRework} THEN 1 ELSE 0 END) AS cnt_rework,
+                SUM(CASE WHEN {$tabCondCases} THEN 1 ELSE 0 END) AS cnt_login_cases,
+                SUM(CASE WHEN {$tabCondDisb} THEN 1 ELSE 0 END) AS cnt_disbursed,
+                SUM(CASE WHEN {$tabCondRej} THEN 1 ELSE 0 END) AS cnt_rejected
+             {$joins}
+             {$facetSqlWhere}",
+            $facetTypes,
+            $facetValues
+        );
+        $tc = $tabCountRows[0] ?? [];
+        $tabCounts = [
+            'all' => (int)($tc['cnt_all'] ?? 0),
+            'login_queue' => (int)($tc['cnt_login_queue'] ?? 0),
+            'rework' => (int)($tc['cnt_rework'] ?? 0),
+            'login_cases' => (int)($tc['cnt_login_cases'] ?? 0),
+            'disbursed' => (int)($tc['cnt_disbursed'] ?? 0),
+            'rejected' => (int)($tc['cnt_rejected'] ?? 0),
+        ];
+    }
+
+    $tabCondition = buildLeadSheetTabCondition($tab, $mode);
     $fullWhere = $facetWhere;
     if ($tabCondition !== '1=1') {
         $fullWhere[] = $tabCondition;
@@ -431,7 +553,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
         $rows[] = $r;
     }
 
-    $kpiSummary = fetchLeadSheetKpiSummaryFromWhere($link, $joins, $baseSqlWhere, $baseTypes, $baseValues);
+    $kpiSummary = fetchLeadSheetKpiSummaryFromWhere($link, $joins, $baseSqlWhere, $baseTypes, $baseValues, $mode);
 
     return [
         'recordsTotal' => $recordsTotal,

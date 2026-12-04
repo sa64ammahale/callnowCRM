@@ -4,7 +4,17 @@ require_once __DIR__ . '/../lead_common.php';
 require_once __DIR__ . '/../lead_sheet_service.php';
 
 api_init();
-requirePermission('manage_leads');
+requireAnyPermission(['view_sales_leads', 'view_login_sheet', 'manage_leads']);
+$mode = strtolower(trim((string)($_GET['mode'] ?? 'all')));
+if (!in_array($mode, ['sales', 'login', 'all'], true)) {
+    $mode = 'all';
+}
+if ($mode === 'sales' && !can('view_sales_leads')) {
+    api_error('Access denied: you do not have permission to view sales leads.', 403);
+}
+if ($mode === 'login' && !can('view_login_sheet')) {
+    api_error('Access denied: you do not have permission to view login sheet.', 403);
+}
 ensureLeadModuleSchema($link);
 
 $draw = (int)($_GET['draw'] ?? 1);
@@ -68,6 +78,7 @@ if (!isset($_GET['order'][0]['column'])) {
 }
 
 $dataset = fetchLeadSheetDataset($link, [
+    'mode' => $mode,
     'tab' => (string)($_GET['tab'] ?? 'all'),
     'search' => $search,
     'range' => (string)($_GET['range'] ?? 'all'),

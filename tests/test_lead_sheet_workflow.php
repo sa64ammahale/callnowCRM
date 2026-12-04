@@ -1662,5 +1662,125 @@ try {
     }
 }
 
+echo "\n=== Section 11A: Lead Split RBAC Permissions & Mode Filtering ===\n";
+
+$permMap11A = [];
+$pRes11A = mysqli_query($link, "SELECT permission_key, category FROM " . tn('TBL_PERMISSIONS') . " WHERE permission_key IN ('view_sales_leads', 'view_login_sheet')");
+if ($pRes11A) {
+    while ($r = mysqli_fetch_assoc($pRes11A)) {
+        $permMap11A[$r['permission_key']] = $r['category'];
+    }
+}
+assertSameValue('Leads', $permMap11A['view_sales_leads'] ?? null, "Section 11A: permissions has view_sales_leads in category 'Leads'");
+assertSameValue('Leads', $permMap11A['view_login_sheet'] ?? null, "Section 11A: permissions has view_login_sheet in category 'Leads'");
+
+$rpMap11A = [];
+$rpRes11A = mysqli_query($link, "SELECT role, permission_key, permission_value FROM " . tn('TBL_ROLE_PERMISSIONS') . " WHERE role IN ('Officer', 'Back Office', 'Supervisor', 'Manager') AND permission_key IN ('view_sales_leads', 'view_login_sheet')");
+if ($rpRes11A) {
+    while ($r = mysqli_fetch_assoc($rpRes11A)) {
+        $rpMap11A[$r['role']][$r['permission_key']] = (int)$r['permission_value'];
+    }
+}
+assertSameValue(1, $rpMap11A['Officer']['view_sales_leads'] ?? null, 'Section 11A: Officer view_sales_leads = 1');
+assertSameValue(1, $rpMap11A['Officer']['view_login_sheet'] ?? null, 'Section 11A: Officer view_login_sheet = 1');
+assertSameValue(0, $rpMap11A['Back Office']['view_sales_leads'] ?? null, 'Section 11A: Back Office view_sales_leads = 0');
+assertSameValue(1, $rpMap11A['Back Office']['view_login_sheet'] ?? null, 'Section 11A: Back Office view_login_sheet = 1');
+assertSameValue(1, $rpMap11A['Supervisor']['view_sales_leads'] ?? null, 'Section 11A: Supervisor view_sales_leads = 1');
+assertSameValue(1, $rpMap11A['Supervisor']['view_login_sheet'] ?? null, 'Section 11A: Supervisor view_login_sheet = 1');
+assertSameValue(1, $rpMap11A['Manager']['view_sales_leads'] ?? null, 'Section 11A: Manager view_sales_leads = 1');
+assertSameValue(1, $rpMap11A['Manager']['view_login_sheet'] ?? null, 'Section 11A: Manager view_login_sheet = 1');
+
+$s11LeadIds = [];
+$s11CustIds = [];
+$s11Tag = 'S11A_' . substr(md5((string)microtime(true)), 0, 8);
+
+try {
+    $createS11Lead = function (string $suffix, string $stage, ?string $caseStatus, string $legacyStatus) use ($link, $s11Tag, &$s11LeadIds, &$s11CustIds): int {
+        $mobile = '97' . str_pad((string)random_int(10000000, 99999999), 8, '0', STR_PAD_LEFT);
+        $name = $s11Tag . '_' . $suffix;
+        $stmtM = mysqli_prepare($link, "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY) VALUES (?, ?, 'S11A Corp')");
+        mysqli_stmt_bind_param($stmtM, 'ss', $name, $mobile);
+        mysqli_stmt_execute($stmtM);
+        $custId = (int)mysqli_insert_id($link);
+        mysqli_stmt_close($stmtM);
+        $s11CustIds[] = $custId;
+
+        $stmtL = mysqli_prepare($link, "INSERT INTO " . tn('TBL_LEADS') . " (cust_id, NAME, MOBILE, COMPANY_NAME, assigned_to, lead_stage_new, login_case_status, lead_status_new) VALUES (?, ?, ?, 'S11A Corp', 1, ?, ?, ?)");
+        mysqli_stmt_bind_param($stmtL, 'isssss', $custId, $name, $mobile, $stage, $caseStatus, $legacyStatus);
+        mysqli_stmt_execute($stmtL);
+        $leadId = (int)mysqli_insert_id($link);
+        mysqli_stmt_close($stmtL);
+        $s11LeadIds[] = $leadId;
+        return $leadId;
+    };
+
+    $idS11New = $createS11Lead('New', 'NEW', null, 'LEAD');
+    $idS11Followup = $createS11Lead('Followup', 'FOLLOWUP', null, 'FOLLOWUP');
+    $idS11Doc = $createS11Lead('DocPickup', 'DOC_PICKUP', null, 'INTERNAL_UNDERWRITING');
+    $idS11SalesRej = $createS11Lead('SalesRej', 'REJECT', null, 'REJECT');
+    $idS11Rework = $createS11Lead('Rework', 'DOC_PICKUP', 'REWORK', 'INTERNAL_UNDERWRITING');
+    $idS11Queue = $createS11Lead('Queue', 'DOC_PICKUP', 'LOGIN_QUEUE', 'INTERNAL_UNDERWRITING');
+    $idS11Login = $createS11Lead('Login', 'DOC_PICKUP', 'LOGIN', 'LOGIN');
+    $idS11Disb = $createS11Lead('Disb', 'DOC_PICKUP', 'DISBURSED', 'DISBURSED');
+    $idS11LoginRej = $createS11Lead('LoginRej', 'DOC_PICKUP', 'REJECT', 'REJECT');
+
+    $s11Script = "require '__ROOT__/php_scripts/config.php'; require '__ROOT__/php_scripts/hierarchy_engine.php'; define('USER_ID', 1); define('USER_ROLE', 'Super Admin'); function isSuperAdmin() { return true; } function isAdmin() { return false; } function isManager() { return false; } function isSupervisor() { return false; } function isOfficer() { return false; } function isBackOffice() { return false; } function can(\$k) { return true; } function getAccessibleUserIds(\$l) { return []; } require '__ROOT__/modules/leads/lead_common.php'; require '__ROOT__/modules/leads/lead_sheet_service.php'; \$salesAll = fetchLeadSheetDataset(\$link, ['mode' => 'sales', 'tab' => 'sales_all', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$salesNew = fetchLeadSheetDataset(\$link, ['mode' => 'sales', 'tab' => 'sales_new', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$salesFollowup = fetchLeadSheetDataset(\$link, ['mode' => 'sales', 'tab' => 'sales_followup', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$salesDoc = fetchLeadSheetDataset(\$link, ['mode' => 'sales', 'tab' => 'sales_doc_pickup', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$salesRew = fetchLeadSheetDataset(\$link, ['mode' => 'sales', 'tab' => 'rework', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$salesRej = fetchLeadSheetDataset(\$link, ['mode' => 'sales', 'tab' => 'sales_rejected', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); \$loginAll = fetchLeadSheetDataset(\$link, ['mode' => 'login', 'tab' => 'login_all', 'search' => '__TAG__', 'range' => 'all', 'length' => -1]); echo json_encode(['sales_all' => \$salesAll, 'sales_new' => \$salesNew, 'sales_followup' => \$salesFollowup, 'sales_doc' => \$salesDoc, 'sales_rew' => \$salesRew, 'sales_rej' => \$salesRej, 'login_all' => \$loginAll]);";
+    $s11Script = str_replace(['__ROOT__', '__TAG__'], [$repoRoot, $s11Tag], $s11Script);
+    $s11Out = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($s11Script));
+    $s11Data = is_string($s11Out) ? json_decode(trim($s11Out), true) : null;
+
+    assertTrue(is_array($s11Data) && isset($s11Data['sales_all']['rows'], $s11Data['login_all']['rows']), 'Section 11A: fetchLeadSheetDataset returns valid sales and login mode payloads');
+    if (is_array($s11Data)) {
+        $extractIds11 = static fn (array $r): array => array_map(static fn ($row) => (int)$row['lead_id'], $r['rows'] ?? []);
+        $salesIds = $extractIds11($s11Data['sales_all']);
+        assertSameValue(5, count($salesIds), 'Section 11A: mode=sales tab=sales_all returns 5 leads (sales + rework)');
+        assertTrue(in_array($idS11New, $salesIds, true), 'Section 11A: mode=sales includes NEW lead');
+        assertTrue(in_array($idS11Rework, $salesIds, true), 'Section 11A: mode=sales includes REWORK lead');
+        assertTrue(!in_array($idS11Queue, $salesIds, true), 'Section 11A: mode=sales excludes LOGIN_QUEUE lead');
+        assertTrue(!in_array($idS11Login, $salesIds, true), 'Section 11A: mode=sales excludes LOGIN lead');
+        assertTrue(!in_array($idS11Disb, $salesIds, true), 'Section 11A: mode=sales excludes DISBURSED lead');
+        assertTrue(!in_array($idS11LoginRej, $salesIds, true), 'Section 11A: mode=sales excludes login REJECT lead');
+
+        $salesCounts = $s11Data['sales_all']['tabCounts'] ?? [];
+        assertSameValue(5, $salesCounts['sales_all'] ?? null, 'Section 11A: sales tabCounts.sales_all = 5');
+        assertSameValue(1, $salesCounts['sales_new'] ?? null, 'Section 11A: sales tabCounts.sales_new = 1');
+        assertSameValue(1, $salesCounts['sales_followup'] ?? null, 'Section 11A: sales tabCounts.sales_followup = 1');
+        assertSameValue(1, $salesCounts['sales_doc_pickup'] ?? null, 'Section 11A: sales tabCounts.sales_doc_pickup = 1');
+        assertSameValue(1, $salesCounts['rework'] ?? null, 'Section 11A: sales tabCounts.rework = 1');
+        assertSameValue(1, $salesCounts['sales_rejected'] ?? null, 'Section 11A: sales tabCounts.sales_rejected = 1');
+
+        assertSameValue([$idS11New], $extractIds11($s11Data['sales_new']), 'Section 11A: tab=sales_new returns only NEW lead');
+        assertSameValue([$idS11Followup], $extractIds11($s11Data['sales_followup']), 'Section 11A: tab=sales_followup returns only FOLLOWUP lead');
+        assertSameValue([$idS11Doc], $extractIds11($s11Data['sales_doc']), 'Section 11A: tab=sales_doc_pickup returns only DOC_PICKUP lead');
+        assertSameValue([$idS11Rework], $extractIds11($s11Data['sales_rew']), 'Section 11A: mode=sales tab=rework returns only REWORK lead');
+        assertSameValue([$idS11SalesRej], $extractIds11($s11Data['sales_rej']), 'Section 11A: tab=sales_rejected returns only sales REJECT lead');
+
+        $loginIds = $extractIds11($s11Data['login_all']);
+        assertSameValue(5, count($loginIds), 'Section 11A: mode=login tab=login_all returns 5 leads');
+        assertTrue(!in_array($idS11New, $loginIds, true), 'Section 11A: mode=login excludes NEW sales lead');
+        assertTrue(!in_array($idS11SalesRej, $loginIds, true), 'Section 11A: mode=login excludes sales REJECT lead');
+        assertTrue(in_array($idS11Rework, $loginIds, true), 'Section 11A: mode=login includes REWORK lead');
+        assertTrue(in_array($idS11Queue, $loginIds, true), 'Section 11A: mode=login includes LOGIN_QUEUE lead');
+        assertTrue(in_array($idS11Login, $loginIds, true), 'Section 11A: mode=login includes LOGIN lead');
+        assertTrue(in_array($idS11Disb, $loginIds, true), 'Section 11A: mode=login includes DISBURSED lead');
+        assertTrue(in_array($idS11LoginRej, $loginIds, true), 'Section 11A: mode=login includes login REJECT lead');
+
+        $loginCounts = $s11Data['login_all']['tabCounts'] ?? [];
+        assertSameValue(5, $loginCounts['login_all'] ?? null, 'Section 11A: login tabCounts.login_all = 5');
+        assertSameValue(1, $loginCounts['login_queue'] ?? null, 'Section 11A: login tabCounts.login_queue = 1');
+        assertSameValue(1, $loginCounts['rework'] ?? null, 'Section 11A: login tabCounts.rework = 1');
+        assertSameValue(1, $loginCounts['login_cases'] ?? null, 'Section 11A: login tabCounts.login_cases = 1');
+        assertSameValue(1, $loginCounts['disbursed'] ?? null, 'Section 11A: login tabCounts.disbursed = 1');
+        assertSameValue(1, $loginCounts['rejected'] ?? null, 'Section 11A: login tabCounts.rejected = 1');
+    }
+} finally {
+    if (!empty($s11LeadIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id IN (" . implode(',', array_map('intval', $s11LeadIds)) . ")");
+    }
+    if (!empty($s11CustIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_MAIN') . " WHERE ID IN (" . implode(',', array_map('intval', $s11CustIds)) . ")");
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);
