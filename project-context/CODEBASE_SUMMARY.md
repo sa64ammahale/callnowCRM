@@ -1,7 +1,11 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
-> This file is the canonical project context. Refer to it before making any changes.
-
+## Completed Fix (2026-12-04): Dark Theme Text Color Contrast & Readability
+- **`assets/css/app-theme.css`**: Added comprehensive `[data-bs-theme="dark"]` block with dark theme design tokens and overrides for all hardcoded dark text colors that would be unreadable on dark backgrounds:
+  - Dark text hierarchy: `--text-primary: #F8FAFC`, `--text-secondary: #CBD5E1`, `--text-muted: #94A3B8`, `--text-disabled: #64748B`
+  - Dark surface/border colors: `#0F172A`, `#1E293B`, `#334155`, `#475569` variants
+  - Dark theme overrides for: tables, forms/inputs/labels, badges, status pills, alerts, cards/metric cards, modals, tabs, navigation, pagination, dropdowns, DataTables controls, report components, pipeline/kanban components, sidebar, topbar, buttons
+  - No PHP logic or functional components modified — CSS/styling only
 ## Overview
 Custom procedural PHP + MySQL telecalling CRM. No framework. ~40 files across root, `modules/`, and `php_scripts/`.
 
@@ -256,6 +260,18 @@ Column mapping applied:
 - `app_settings` holds `rbac_cache_version` (bumped by `clearRbacCache()` on any change) and `rbac_initialized` flag.
 - `users.role_id` FK → `roles.id`. `can($key)` resolution: Admin or USER_ID===1 → true; else `user_permissions` override if present; else `role_permissions`; default false.
 - Bootstrap/seed via `setup_permissions.php` (idempotent, guarded by `rbac_initialized`).
+
+## Completed Task (2026-12-03): Telecalling DB (`callnow_incredit`) Unused Table & Column Cleanup
+- **Tables Dropped (`callnow_incredit` + `database/hostinger_schema.sql`)**:
+  - `enquiry` (12 legacy rows, 0 code references; removed `TBL_ENQUIRY` from `php_scripts/config.php`).
+  - `call_buckets`, `call_bucket_leads` (0 rows, 0 code references; superseded by `lead_batches` and `lead_reservations`).
+- **Columns Dropped & Archive Parity Fixed**:
+  - `main_database`: dropped `archived_at`, `archived_by`, `archive_reason`, `CALL_TIME` (kept `CLEAN_MOBILE` virtual column + index).
+  - `main_database_archive`: rebuilt via `CREATE TABLE main_database_archive LIKE main_database` (17 columns matching `main_database` so `modules/database/upload_data.php` archive works).
+  - `leads_table`: dropped `CALL_STATUS`, `PIPELINE_STATUS`, `FOLLOW_UP_DATE`, `ADDED_BY`, `ADDED_AT`, `login_submitted_by`, `login_submitted_at`, `lost_reason`. Updated `modules/leads/php_scripts/lead_clone_bank.php` and `modules/leads/lead_common.php`.
+  - `users`: dropped `DEVICE_ID`. Updated `index.php` and `CallNowSignUp.php`.
+- **Master DB (`callnow_master`)**: Untouched.
+- **Verification**: Full-repo PHP lint (0 errors), `tests/test_lead_distribution_engine.php` (34/34), `tests/test_lean_engagement.php` (16/16), `tests/test_full_engagement_suite.php` (40/40), `tests/test_reporting_target_fix.php` (exit 0), and live DB schema/archive parity checks passed.
 
 ## Completed Feature (2026-11-20): Batch Release & Fresh Batch Fetch in Settings and Calling Desk Shortcut
 - **Backend Batch Release Resolution (`api/v1/telecaller/index.php`)**:
