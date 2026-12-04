@@ -161,6 +161,7 @@ $pageTitle = $isSalesMode ? 'Sales Leads' : 'Login Entry Sheet';
 include __DIR__ . '/../../php_scripts/header.php';
 ?>
 <link rel="stylesheet" href="<?= url('assets/css/pipeline-premium.css') ?>">
+<link rel="stylesheet" href="<?= url('assets/css/leads-natural.css') ?>">
 
 <style>
 .ls-kpi-bar {

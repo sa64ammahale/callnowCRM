@@ -229,6 +229,7 @@ $pageTitle = $isCreateMode
     : ('Lead #' . $leadId . ' - ' . htmlspecialchars($lead['customer_name'] ?? 'Lead #' . $leadId, ENT_QUOTES, 'UTF-8'));
 include __DIR__ . '/../../php_scripts/header.php';
 ?>
+<link rel="stylesheet" href="<?= url('assets/css/leads-natural.css') ?>">
 
 <datalist id="loanTypeOptions">
     <?php foreach ($loanTypeOptions as $loanType): ?>

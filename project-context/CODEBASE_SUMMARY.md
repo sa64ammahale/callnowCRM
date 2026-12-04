@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-04): Unified Natural Leads Visual System
+- **`assets/css/leads-natural.css`**: Added a Leads-only visual layer with natural lavender, sky, sage, sand, rose, mint, and slate card surfaces; high-contrast slate typography; refined module headers; and cohesive filter/tab styling. Applied to Sales/Login Sheets, Lead View, Dashboard, and Reports while retaining dark analytical tables.
+
 ## Completed Fix (2026-12-04): Natural Metric Card Palette for Leads Reports
 - **`modules/leads/leads_reports.php`**: Replaced the uniform dark KPI-card treatment with a restrained natural palette—lavender, sky, sage, sand, mint, rose, and amber—with dark slate text and accessible muted labels. The detailed comparison and reporting tables remain dark for analytical focus.
 
