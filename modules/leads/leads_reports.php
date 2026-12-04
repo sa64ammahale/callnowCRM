@@ -1,0 +1,1471 @@
+<?php
+require_once __DIR__ . '/../../php_scripts/auth.php';
+require_once __DIR__ . '/lead_common.php';
+require_once __DIR__ . '/leads_reports_service.php';
+
+requireAnyPermission(['view_leads_reports', 'view_reports']);
+ensureLeadModuleSchema($link);
+mysqli_set_charset($link, 'utf8mb4');
+
+$validTabs = ['overview', 'stages', 'users', 'teams', 'pivot'];
+$activeTab = strtolower(trim((string)($_GET['tab'] ?? 'overview')));
+if (!in_array($activeTab, $validTabs, true)) {
+    $activeTab = 'overview';
+}
+
+$validRanges = ['this_month', 'last_month', 'today', 'yesterday', 'last7', 'last30', 'all', 'custom'];
+$range = strtolower(trim((string)($_GET['range'] ?? 'this_month')));
+if (!in_array($range, $validRanges, true)) {
+    $range = 'this_month';
+}
+$from = trim((string)($_GET['from'] ?? ''));
+$to = trim((string)($_GET['to'] ?? ''));
+$leadDateFilter = getLeadDateFilterConfig($range, $from, $to);
+
+$selectedBanks = parseLeadFilterMultiValues($_GET['bank'] ?? null);
+$selectedTeamIds = parseLeadFilterMultiValues($_GET['team_id'] ?? null, true);
+$selectedOfficerIds = parseLeadFilterMultiValues($_GET['officer_id'] ?? null, true);
+$selectedLoanTypes = parseLeadFilterMultiValues($_GET['loan_type'] ?? null);
+
+$pivotAxisOptions = [
+    'officer' => 'Officer / TSA',
+    'team' => 'Team',
+    'manager' => 'Manager',
+    'bank' => 'Bank',
+    'loan_type' => 'Loan Type',
+    'location' => 'Location',
+    'dsa' => 'DSA',
+];
+$pivotAxis = strtolower(trim((string)($_GET['pivot_axis'] ?? 'officer')));
+if (!array_key_exists($pivotAxis, $pivotAxisOptions)) {
+    $pivotAxis = 'officer';
+}
+
+$pivotMetricOptions = [
+    'count' => 'Count',
+    'amount' => 'Amount ₹',
+    'both' => 'Both',
+];
+$pivotMetric = strtolower(trim((string)($_GET['pivot_metric'] ?? 'both')));
+if (!array_key_exists($pivotMetric, $pivotMetricOptions)) {
+    $pivotMetric = 'both';
+}
+
+$filters = [
+    'range' => $leadDateFilter['range'],
+    'from' => $leadDateFilter['from'],
+    'to' => $leadDateFilter['to'],
+    'bank' => $selectedBanks,
+    'team_id' => $selectedTeamIds,
+    'officer_id' => $selectedOfficerIds,
+    'loan_type' => $selectedLoanTypes,
+];
+
+$canExport = can('export_data');
+$caseStatusMeta = loginCaseStatusMeta();
+
+$userRoleMap = [];
+$userRoleRes = mysqli_query($link, "SELECT ID, ROLE FROM " . tn('TBL_USERS'));
+while ($userRoleRes && ($ur = mysqli_fetch_assoc($userRoleRes))) {
+    $userRoleMap[(int)$ur['ID']] = trim((string)($ur['ROLE'] ?? ''));
+}
+
+$buildUserPerformanceRows = static function (mysqli $link, array $filters, array $userRoleMap): array {
+    $userRows = fetchLeadsReportByDimension($link, 'user', $filters);
+    $officerPivot = fetchLeadsReportPivot($link, 'officer', $filters);
+    $pivotByKey = [];
+    foreach ($officerPivot['rows'] as $pr) {
+        $pivotByKey[(string)$pr['key']] = $pr['cells'];
+    }
+    $out = [];
+    foreach ($userRows as $row) {
+        $uid = (int)$row['key'];
+        $cells = $pivotByKey[(string)$row['key']] ?? [];
+        $loginQueue = (int)($cells['LOGIN_QUEUE']['count'] ?? 0);
+        $inLoginUw = (int)($cells['LOGIN']['count'] ?? 0)
+            + (int)($cells['HOLD']['count'] ?? 0)
+            + (int)($cells['PENDING']['count'] ?? 0)
+            + (int)($cells['BANK_UNDERWRITING']['count'] ?? 0);
+        $role = $uid > 0 ? ($userRoleMap[$uid] ?? 'Unassigned') : 'Unassigned';
+        $row['role'] = $role !== '' ? $role : 'Unassigned';
+        $row['login_queue'] = $loginQueue;
+        $row['in_login_uw'] = $inLoginUw;
+        $out[] = $row;
+    }
+    return $out;
+};
+
+if (isset($_GET['export'])) {
+    if (!$canExport) {
+        http_response_code(403);
+        exit('Forbidden');
+    }
+    $exportFormat = strtolower(trim((string)$_GET['export']));
+    if (!in_array($exportFormat, ['csv', 'xls'], true)) {
+        $exportFormat = 'csv';
+    }
+
+    $exportTables = [];
+    if ($activeTab === 'overview') {
+        $kpiData = fetchLeadsReportKpisAndGrowth($link, $filters);
+        $curr = $kpiData['current'];
+        $prev = $kpiData['previous'];
+        $growth = $kpiData['growth'];
+        $metricLabels = [
+            'total' => 'Total Leads',
+            'login' => 'Logins',
+            'sanctioned' => 'Sanctioned',
+            'disbursed_count' => 'Disbursed Count',
+            'disbursed_volume' => 'Disbursed Volume (INR)',
+            'rejected_count' => 'Rejected',
+            'rework_count' => 'Rework',
+        ];
+        $rows = [];
+        foreach ($metricLabels as $mk => $ml) {
+            $cVal = $curr[$mk] ?? 0;
+            $pVal = $prev[$mk] ?? 0;
+            $dVal = $growth[$mk]['delta'] ?? 0;
+            $pct = $growth[$mk]['pct'] ?? 0.0;
+            $rows[] = [
+                $ml,
+                $mk === 'disbursed_volume' ? number_format((float)$cVal, 2, '.', '') : (string)(int)$cVal,
+                $mk === 'disbursed_volume' ? number_format((float)$pVal, 2, '.', '') : (string)(int)$pVal,
+                $mk === 'disbursed_volume' ? number_format((float)$dVal, 2, '.', '') : (string)(int)$dVal,
+                ($pct > 0 ? '+' : '') . number_format((float)$pct, 1) . '%',
+            ];
+        }
+        $exportTables[] = [
+            'title' => 'Overview & MoM Growth',
+            'headers' => ['Metric', 'Current Period', 'Previous Period', 'Delta', 'Growth %'],
+            'rows' => $rows,
+        ];
+    } elseif ($activeTab === 'stages') {
+        $cards = fetchLeadsReportStageCards($link, $filters);
+        $rows = [];
+        foreach ($cards as $c) {
+            $rows[] = [
+                strtoupper($c['board']),
+                $c['display_label'],
+                (string)(int)$c['count'],
+                number_format((float)$c['pct'], 1) . '%',
+                number_format((float)$c['amount'], 2, '.', ''),
+                $c['amount_formatted'],
+            ];
+        }
+        $exportTables[] = [
+            'title' => 'Kanban Stage Distribution',
+            'headers' => ['Board', 'Stage', 'Count', 'Share %', 'Volume (INR)', 'Volume Compact'],
+            'rows' => $rows,
+        ];
+    } elseif ($activeTab === 'users') {
+        $userPerfRows = $buildUserPerformanceRows($link, $filters, $userRoleMap);
+        $uRows = [];
+        foreach ($userPerfRows as $r) {
+            $uRows[] = [
+                $r['label'],
+                $r['role'],
+                (string)(int)$r['total'],
+                (string)(int)$r['login_queue'],
+                (string)(int)$r['rework_count'],
+                (string)(int)$r['in_login_uw'],
+                (string)(int)$r['sanctioned_count'],
+                (string)(int)$r['disbursed_count'],
+                number_format((float)$r['disbursed_volume'], 2, '.', ''),
+                (string)(int)$r['rejected_count'],
+                number_format((float)$r['conversion_pct'], 1) . '%',
+            ];
+        }
+        $exportTables[] = [
+            'title' => 'User-Wise Performance',
+            'headers' => ['User', 'Role', 'Total', 'Login Queue', 'Rework', 'In Login/UW', 'Sanctioned', 'Disbursed', 'Disbursed (INR)', 'Rejected', 'Conv %'],
+            'rows' => $uRows,
+        ];
+
+        $roleRows = fetchLeadsReportByDimension($link, 'role', $filters);
+        $rRows = [];
+        foreach ($roleRows as $r) {
+            $rRows[] = [
+                $r['label'],
+                (string)(int)$r['total'],
+                (string)(int)$r['login_count'],
+                (string)(int)$r['sanctioned_count'],
+                (string)(int)$r['disbursed_count'],
+                number_format((float)$r['disbursed_volume'], 2, '.', ''),
+                (string)(int)$r['rejected_count'],
+                (string)(int)$r['rework_count'],
+                number_format((float)$r['conversion_pct'], 1) . '%',
+            ];
+        }
+        $exportTables[] = [
+            'title' => 'Role-Wise Summary',
+            'headers' => ['Role', 'Total', 'Logins', 'Sanctioned', 'Disbursed', 'Disbursed (INR)', 'Rejected', 'Rework', 'Conv %'],
+            'rows' => $rRows,
+        ];
+    } elseif ($activeTab === 'teams') {
+        foreach (['team' => 'Team-Wise Rollup', 'manager' => 'Manager-Wise Rollup'] as $dimKey => $dimTitle) {
+            $dimRows = fetchLeadsReportByDimension($link, $dimKey, $filters);
+            $tRows = [];
+            foreach ($dimRows as $r) {
+                $tRows[] = [
+                    $r['label'],
+                    (string)(int)$r['total'],
+                    (string)(int)$r['login_count'],
+                    (string)(int)$r['sanctioned_count'],
+                    (string)(int)$r['disbursed_count'],
+                    number_format((float)$r['disbursed_volume'], 2, '.', ''),
+                    (string)(int)$r['rejected_count'],
+                    number_format((float)$r['conversion_pct'], 1) . '%',
+                ];
+            }
+            $exportTables[] = [
+                'title' => $dimTitle,
+                'headers' => ['Name', 'Total', 'Logins', 'Sanctioned', 'Disbursed', 'Disbursed (INR)', 'Rejected', 'Disbursal %'],
+                'rows' => $tRows,
+            ];
+        }
+    } elseif ($activeTab === 'pivot') {
+        $pivotData = fetchLeadsReportPivot($link, $pivotAxis, $filters);
+        $stageCols = $pivotData['columns'];
+        $headers = [$pivotAxisOptions[$pivotAxis]];
+        foreach ($stageCols as $sc) {
+            $headers[] = (string)($caseStatusMeta[$sc]['label'] ?? $sc);
+        }
+        $headers[] = 'Row Total';
+
+        $formatPivotCellExport = static function (array $cell, string $metric): string {
+            $cnt = (int)($cell['count'] ?? 0);
+            $amt = (float)($cell['amount'] ?? 0);
+            if ($metric === 'count') {
+                return (string)$cnt;
+            }
+            if ($metric === 'amount') {
+                return number_format($amt, 2, '.', '');
+            }
+            return $cnt . ' (' . formatLeadInrCompact($amt) . ')';
+        };
+
+        $pRows = [];
+        foreach ($pivotData['rows'] as $pr) {
+            $line = [$pr['label']];
+            foreach ($stageCols as $sc) {
+                $line[] = $formatPivotCellExport($pr['cells'][$sc] ?? ['count' => 0, 'amount' => 0.0], $pivotMetric);
+            }
+            $line[] = $formatPivotCellExport($pr['total'], $pivotMetric);
+            $pRows[] = $line;
+        }
+        $gtLine = ['Grand Total'];
+        foreach ($stageCols as $sc) {
+            $gtLine[] = $formatPivotCellExport($pivotData['grand_total']['cells'][$sc] ?? ['count' => 0, 'amount' => 0.0], $pivotMetric);
+        }
+        $gtLine[] = $formatPivotCellExport($pivotData['grand_total']['total'], $pivotMetric);
+        $pRows[] = $gtLine;
+
+        $exportTables[] = [
+            'title' => 'Pivot Matrix (' . $pivotAxisOptions[$pivotAxis] . ')',
+            'headers' => $headers,
+            'rows' => $pRows,
+        ];
+    }
+
+    $filenameBase = 'leads_report_' . $activeTab . '_' . date('Ymd_His');
+    if ($exportFormat === 'xls') {
+        header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $filenameBase . '.xls"');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+        echo "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body>";
+        foreach ($exportTables as $tbl) {
+            echo "<h3>" . htmlspecialchars($tbl['title'], ENT_QUOTES, 'UTF-8') . "</h3>";
+            echo "<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\"><thead><tr>";
+            foreach ($tbl['headers'] as $h) {
+                echo "<th style=\"background:#1e293b;color:#ffffff;font-weight:bold;\">" . htmlspecialchars((string)$h, ENT_QUOTES, 'UTF-8') . "</th>";
+            }
+            echo "</tr></thead><tbody>";
+            foreach ($tbl['rows'] as $row) {
+                echo "<tr>";
+                foreach ($row as $cell) {
+                    echo "<td>" . htmlspecialchars((string)$cell, ENT_QUOTES, 'UTF-8') . "</td>";
+                }
+                echo "</tr>";
+            }
+            echo "</tbody></table><br>";
+        }
+        echo "</body></html>";
+        exit;
+    }
+
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="' . $filenameBase . '.csv"');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+    $out = fopen('php://output', 'wb');
+    fwrite($out, "\xEF\xBB\xBF");
+    foreach ($exportTables as $idx => $tbl) {
+        if ($idx > 0) {
+            fputcsv($out, []);
+        }
+        fputcsv($out, [$tbl['title']]);
+        fputcsv($out, $tbl['headers']);
+        foreach ($tbl['rows'] as $row) {
+            fputcsv($out, $row);
+        }
+    }
+    fclose($out);
+    exit;
+}
+
+$accessCondition = getLeadAccessCondition($link, 'l');
+$accessWhere = $accessCondition ? ('WHERE ' . $accessCondition) : '';
+
+$bankFilterOptions = indianBankOptions();
+$bankRes = mysqli_query(
+    $link,
+    "SELECT DISTINCT COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, '')) AS bname
+     FROM " . tn('TBL_LEADS') . " l
+     {$accessWhere}" . ($accessWhere ? ' AND ' : ' WHERE ') . "COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, '')) IS NOT NULL
+     ORDER BY bname"
+);
+while ($bankRes && ($r = mysqli_fetch_assoc($bankRes))) {
+    $bn = trim((string)$r['bname']);
+    if ($bn !== '' && !in_array($bn, $bankFilterOptions, true)) {
+        $bankFilterOptions[] = $bn;
+    }
+}
+sort($bankFilterOptions, SORT_NATURAL | SORT_FLAG_CASE);
+
+$officerOptions = getLeadAssignableUsers($link);
+
+$teamOptions = [];
+$teamRes = mysqli_query($link, "SELECT ID, TEAM_NAME FROM " . tn('TBL_TEAMS') . " ORDER BY TEAM_NAME");
+while ($teamRes && ($r = mysqli_fetch_assoc($teamRes))) {
+    $teamOptions[] = $r;
+}
+
+$loanTypeFilterOptions = loanTypeOptions();
+$ltRes = mysqli_query(
+    $link,
+    "SELECT DISTINCT l.loan_type FROM " . tn('TBL_LEADS') . " l {$accessWhere}" . ($accessWhere ? ' AND ' : ' WHERE ') . "l.loan_type IS NOT NULL AND l.loan_type <> '' ORDER BY l.loan_type"
+);
+while ($ltRes && ($r = mysqli_fetch_assoc($ltRes))) {
+    $lt = trim((string)$r['loan_type']);
+    if ($lt !== '' && !in_array($lt, $loanTypeFilterOptions, true)) {
+        $loanTypeFilterOptions[] = $lt;
+    }
+}
+
+$kpiData = fetchLeadsReportKpisAndGrowth($link, $filters);
+$stageCards = fetchLeadsReportStageCards($link, $filters);
+$userPerfRows = $buildUserPerformanceRows($link, $filters, $userRoleMap);
+$roleRows = fetchLeadsReportByDimension($link, 'role', $filters);
+$teamRows = fetchLeadsReportByDimension($link, 'team', $filters);
+$managerRows = fetchLeadsReportByDimension($link, 'manager', $filters);
+$pivotData = fetchLeadsReportPivot($link, $pivotAxis, $filters);
+
+$baseExportParams = [];
+$baseExportParams['range'] = $leadDateFilter['range'];
+if ($leadDateFilter['from'] !== '') {
+    $baseExportParams['from'] = $leadDateFilter['from'];
+}
+if ($leadDateFilter['to'] !== '') {
+    $baseExportParams['to'] = $leadDateFilter['to'];
+}
+if (!empty($selectedBanks)) {
+    $baseExportParams['bank'] = $selectedBanks;
+}
+if (!empty($selectedTeamIds)) {
+    $baseExportParams['team_id'] = $selectedTeamIds;
+}
+if (!empty($selectedOfficerIds)) {
+    $baseExportParams['officer_id'] = $selectedOfficerIds;
+}
+if (!empty($selectedLoanTypes)) {
+    $baseExportParams['loan_type'] = $selectedLoanTypes;
+}
+$baseExportParams['tab'] = $activeTab;
+$baseExportParams['pivot_axis'] = $pivotAxis;
+$baseExportParams['pivot_metric'] = $pivotMetric;
+
+$reportsBaseUrl = url('modules/leads/leads_reports.php');
+$exportXlsUrl = $reportsBaseUrl . '?' . http_build_query(array_merge($baseExportParams, ['export' => 'xls']));
+$exportCsvUrl = $reportsBaseUrl . '?' . http_build_query(array_merge($baseExportParams, ['export' => 'csv']));
+
+$pageTitle = 'Leads Reports';
+include __DIR__ . '/../../php_scripts/header.php';
+?>
+<link rel="stylesheet" href="<?= url('assets/css/pipeline-premium.css') ?>">
+
+<style>
+.lr-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+}
+@media (max-width: 1399.98px) {
+    .lr-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+@media (max-width: 575.98px) {
+    .lr-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+.lr-kpi-card {
+    background: #11131c;
+    border: 1px solid #262b3d;
+    border-radius: 0.55rem;
+    padding: 0.65rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.lr-kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+}
+.lr-kpi-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.lr-kpi-val {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #f8fafc;
+}
+.lr-kpi-prev {
+    font-size: 0.69rem;
+    color: #94a3b8;
+}
+.lr-growth-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.12rem 0.42rem;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.lr-growth-up {
+    background: rgba(16, 185, 129, 0.18);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.lr-growth-down {
+    background: rgba(239, 68, 68, 0.18);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+}
+.lr-growth-flat {
+    background: rgba(148, 163, 184, 0.16);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+}
+.ls-tabs-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.6rem;
+}
+.ls-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.34rem 0.78rem;
+    border-radius: 999px;
+    border: 1px solid #2d3348;
+    background: #171923;
+    color: #cbd5e1;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.ls-tab-btn:hover {
+    border-color: #6d45f9;
+    color: #c4b5fd;
+}
+.ls-tab-btn.active {
+    background: #6d45f9;
+    border-color: #6d45f9;
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(109, 69, 249, 0.35);
+}
+.lr-filter-card {
+    background: #11131c;
+    border: 1px solid #262b3d;
+    border-radius: 0.55rem;
+}
+.ls-filter-bar {
+    padding: 0.48rem 0.65rem;
+}
+.ls-filter-bar .form-select-sm,
+.ls-filter-bar .form-control-sm,
+.ls-filter-bar .btn-sm {
+    height: 29px;
+    font-size: 0.75rem;
+    padding-top: 0.15rem;
+    padding-bottom: 0.15rem;
+}
+.ls-filter-bar .form-select-sm,
+.ls-filter-bar .form-control-sm {
+    background-color: #171923;
+    border-color: #2d3348;
+    color: #f8fafc;
+}
+.ls-filter-bar .form-select-sm {
+    width: auto;
+    max-width: 155px;
+}
+.ls-ms-filter {
+    position: relative;
+}
+.ls-ms-btn {
+    height: 29px;
+    font-size: 0.75rem;
+    padding: 0.15rem 0.55rem;
+    background: #171923;
+    border: 1px solid #2d3348;
+    color: #e2e8f0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    max-width: 170px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ls-ms-btn:hover {
+    border-color: #6d45f9;
+    color: #fff;
+}
+.ls-ms-btn.active {
+    background: #6d45f9;
+    border-color: #6d45f9;
+    color: #fff;
+    font-weight: 600;
+}
+.ls-ms-menu {
+    min-width: 230px;
+    max-width: 280px;
+    z-index: 1060;
+    background-color: #171923;
+    border: 1px solid #2d3348;
+    color: #e2e8f0;
+}
+.ls-ms-menu .ls-ms-search {
+    background-color: #0f111a;
+    border-color: #2d3348;
+    color: #f8fafc;
+}
+.ls-ms-list {
+    max-height: 210px;
+    overflow-y: auto;
+    font-size: 0.76rem;
+}
+.ls-ms-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.22rem 0.35rem;
+    border-radius: 4px;
+    cursor: pointer;
+    user-select: none;
+    color: #e2e8f0;
+}
+.ls-ms-item:hover {
+    background: rgba(109, 69, 249, 0.18);
+}
+.ls-ms-item input[type="checkbox"] {
+    margin: 0;
+    cursor: pointer;
+}
+.lr-dark-card {
+    background-color: #11131c !important;
+    border: 1px solid #262b3d !important;
+    color: #e2e8f0;
+    border-radius: 0.55rem;
+}
+.lr-dark-card-header {
+    background-color: #0f111a;
+    border-bottom: 1px solid #262b3d;
+    padding: 0.65rem 0.85rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+.lr-dark-card-title {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #f8fafc;
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+.lr-dark-card .dt-length,
+.lr-dark-card .dt-length label,
+.lr-dark-card .dt-search,
+.lr-dark-card .dt-search label,
+.lr-dark-card .dt-info,
+.lr-dark-card .dataTables_length label,
+.lr-dark-card .dataTables_filter label,
+.lr-dark-card .dataTables_info {
+    color: #cbd5e1 !important;
+    font-size: 0.76rem;
+}
+.lr-dark-card .dt-length select,
+.lr-dark-card .dt-search input,
+.lr-dark-card .dataTables_length select,
+.lr-dark-card .dataTables_filter input {
+    background-color: #171923 !important;
+    color: #f8fafc !important;
+    border: 1px solid #2d3348 !important;
+}
+.lr-dark-card .dt-paging .page-link,
+.lr-dark-card .dataTables_paginate .page-link {
+    background-color: #171923;
+    border-color: #2d3348;
+    color: #cbd5e1;
+    font-size: 0.75rem;
+}
+.lr-dark-card .dt-paging .page-item.active .page-link,
+.lr-dark-card .dataTables_paginate .page-item.active .page-link {
+    background-color: #6d45f9;
+    border-color: #6d45f9;
+    color: #fff;
+}
+.lr-dark-card .dt-paging .page-item.disabled .page-link,
+.lr-dark-card .dataTables_paginate .page-item.disabled .page-link {
+    background-color: #11131c;
+    color: #475569;
+}
+.lr-dark-table {
+    font-size: 0.77rem;
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100% !important;
+    background-color: #171923;
+    color: #e2e8f0;
+    --bs-table-bg: transparent;
+    --bs-table-accent-bg: transparent;
+    --bs-table-striped-bg: transparent;
+    --bs-table-hover-bg: transparent;
+}
+.lr-dark-table thead th {
+    white-space: nowrap;
+    font-size: 0.69rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    background-color: #0f111a !important;
+    color: #f8fafc !important;
+    border-top: none;
+    border-left: none;
+    border-right: 1px solid #2a3045 !important;
+    border-bottom: 2px solid #2d3348 !important;
+    padding: 0.48rem 0.55rem;
+    vertical-align: middle;
+}
+.lr-dark-table tbody td {
+    white-space: nowrap;
+    padding: 0.42rem 0.55rem;
+    vertical-align: middle;
+    color: #e2e8f0;
+    border-top: none;
+    border-left: none;
+    border-right: 1px solid #282e42 !important;
+    border-bottom: 1px solid #262b3d;
+    box-shadow: none !important;
+}
+.lr-dark-table tbody tr:nth-of-type(odd) > td {
+    background-color: #171923 !important;
+}
+.lr-dark-table tbody tr:nth-of-type(even) > td {
+    background-color: #212534 !important;
+}
+.lr-dark-table tbody tr:hover > td {
+    background-color: #2b3148 !important;
+}
+.lr-dark-table tfoot th,
+.lr-dark-table tfoot td {
+    white-space: nowrap;
+    padding: 0.48rem 0.55rem;
+    background-color: #0f111a !important;
+    color: #f8fafc !important;
+    font-weight: 700;
+    border-top: 2px solid #3b425e !important;
+    border-right: 1px solid #2a3045 !important;
+}
+.lr-stage-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.65rem;
+}
+.lr-stage-card {
+    background: #171923;
+    border: 1px solid #262b3d;
+    border-radius: 0.55rem;
+    padding: 0.75rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+.lr-stage-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+.lr-stage-name {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #f8fafc;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+.lr-stage-board {
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 0.1rem 0.4rem;
+    border-radius: 999px;
+    background: #212534;
+    color: #94a3b8;
+    border: 1px solid #2d3348;
+}
+.lr-stage-nums {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+}
+.lr-stage-count {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #f8fafc;
+}
+.lr-stage-vol {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #34d399;
+}
+.lr-stage-bar-wrap {
+    height: 6px;
+    border-radius: 999px;
+    background: #0f111a;
+    overflow: hidden;
+}
+.lr-stage-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+}
+.lr-stage-pct {
+    font-size: 0.69rem;
+    color: #94a3b8;
+}
+.lr-pivot-scroll {
+    width: 100%;
+    overflow-x: auto;
+    position: relative;
+}
+.lr-pivot-table th.lr-sticky-axis,
+.lr-pivot-table td.lr-sticky-axis {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    min-width: 175px;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 2px 0 8px -2px rgba(0, 0, 0, 0.55) !important;
+}
+.lr-pivot-table thead th.lr-sticky-axis,
+.lr-pivot-table tfoot th.lr-sticky-axis {
+    z-index: 5;
+    background-color: #0f111a !important;
+}
+.lr-pivot-table tbody tr:nth-of-type(odd) > td.lr-sticky-axis {
+    background-color: #171923 !important;
+}
+.lr-pivot-table tbody tr:nth-of-type(even) > td.lr-sticky-axis {
+    background-color: #212534 !important;
+}
+.lr-pivot-table tbody tr:hover > td.lr-sticky-axis {
+    background-color: #2b3148 !important;
+}
+.lr-pivot-cnt {
+    font-weight: 700;
+    color: #f8fafc;
+}
+.lr-pivot-amt {
+    font-size: 0.69rem;
+    color: #94a3b8;
+    display: block;
+}
+.lr-pivot-zero {
+    color: #475569;
+}
+</style>
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb mb-2">
+        <li class="breadcrumb-item"><a href="<?= url('dashboard.php') ?>">Home</a></li>
+        <li class="breadcrumb-item"><a href="<?= url('modules/leads/lead_sheet.php') ?>">Leads</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Leads Reports</li>
+    </ol>
+</nav>
+
+<div class="crm-module-header">
+    <div>
+        <div class="crm-module-header-title">
+            <i class="bi bi-bar-chart-line-fill text-primary"></i>
+            <h1>Leads Analytics &amp; Reports</h1>
+        </div>
+        <p class="crm-module-header-desc">MoM growth, Kanban stage breakdown, user/role/team/manager rollups, and Excel-style pivot matrix</p>
+    </div>
+    <div class="crm-module-header-actions">
+        <?php if (can('view_login_sheet')): ?>
+        <a href="<?= url('modules/leads/lead_sheet.php') ?>" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-file-earmark-spreadsheet"></i> Login Sheet
+        </a>
+        <?php endif; ?>
+        <?php if (can('view_sales_leads')): ?>
+        <a href="<?= url('modules/leads/sales_leads.php') ?>" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-person-lines-fill"></i> Sales Leads
+        </a>
+        <?php endif; ?>
+    </div>
+</div>
+
+<!-- Compact Multi-Select Filter Bar -->
+<div class="card mb-2 shadow-sm lr-filter-card">
+    <div class="card-body ls-filter-bar">
+        <form method="get" action="<?= htmlspecialchars($reportsBaseUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrFilterForm" class="d-flex flex-wrap align-items-center gap-1">
+            <input type="hidden" name="tab" id="lrActiveTabInput" value="<?= htmlspecialchars($activeTab, ENT_QUOTES, 'UTF-8') ?>">
+            <input type="hidden" name="pivot_axis" id="lrPivotAxisInput" value="<?= htmlspecialchars($pivotAxis, ENT_QUOTES, 'UTF-8') ?>">
+            <input type="hidden" name="pivot_metric" id="lrPivotMetricInput" value="<?= htmlspecialchars($pivotMetric, ENT_QUOTES, 'UTF-8') ?>">
+
+            <select name="range" id="lrFilterRange" class="form-select form-select-sm" title="Date Window">
+                <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
+                <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
+                <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
+                <option value="last7" <?= $leadDateFilter['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
+                <option value="last30" <?= $leadDateFilter['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
+                <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>All Time</option>
+                <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
+            </select>
+
+            <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lrCustomFromWrap">
+                <input type="date" name="from" id="lrFilterFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
+            </div>
+            <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lrCustomToWrap">
+                <input type="date" name="to" id="lrFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
+            </div>
+
+            <?php
+            $renderMsFilter = static function (string $inputName, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
+                $cnt = count($selectedValues);
+                $btnLabel = $cnt > 0 ? ($countLabel . ' (' . $cnt . ')') : $defaultLabel;
+                $activeCls = $cnt > 0 ? ' active' : '';
+            ?>
+            <div class="dropdown ls-ms-filter" data-default-label="<?= htmlspecialchars($defaultLabel, ENT_QUOTES, 'UTF-8') ?>" data-count-label="<?= htmlspecialchars($countLabel, ENT_QUOTES, 'UTF-8') ?>">
+                <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                    <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
+                </button>
+                <div class="dropdown-menu ls-ms-menu shadow-lg p-2">
+                    <input type="text" class="form-control form-control-sm ls-ms-search mb-1" placeholder="Search...">
+                    <div class="d-flex justify-content-between gap-1 mb-1 px-1">
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ls-ms-select-all" style="font-size:0.72rem;">Select All</button>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none ls-ms-clear" style="font-size:0.72rem;">Clear</button>
+                    </div>
+                    <div class="ls-ms-list">
+                        <?php foreach ($items as $item): ?>
+                            <?php
+                            $val = (string)($item['value'] ?? '');
+                            $lbl = (string)($item['label'] ?? $val);
+                            $isChk = in_array($item['cmp'] ?? $val, $selectedValues, true);
+                            ?>
+                            <label class="ls-ms-item" data-search="<?= htmlspecialchars(strtolower($lbl), ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="checkbox" name="<?= htmlspecialchars($inputName, ENT_QUOTES, 'UTF-8') ?>[]" class="form-check-input ls-ms-cb" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>"<?= $isChk ? ' checked' : '' ?>>
+                                <span class="text-truncate"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+            <?php
+            };
+
+            $bankItems = array_map(static fn (string $bn): array => ['value' => $bn, 'label' => $bn], $bankFilterOptions);
+            $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $selectedBanks);
+
+            $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
+            $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $selectedTeamIds);
+
+            $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
+            $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $selectedOfficerIds);
+
+            $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
+            $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $selectedLoanTypes);
+            ?>
+
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="bi bi-funnel"></i> Apply
+            </button>
+            <a href="<?= htmlspecialchars($reportsBaseUrl . '?tab=' . urlencode($activeTab), ENT_QUOTES, 'UTF-8') ?>" id="lrResetBtn" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-counterclockwise"></i> Reset
+            </a>
+
+            <?php if ($canExport): ?>
+            <div class="ms-auto d-flex align-items-center gap-1">
+                <a href="<?= htmlspecialchars($exportXlsUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportXlsBtn" class="btn btn-success btn-sm">
+                    <i class="bi bi-file-earmark-excel"></i> Download Excel (.xls)
+                </a>
+                <a href="<?= htmlspecialchars($exportCsvUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportCsvBtn" class="btn btn-outline-info btn-sm">
+                    <i class="bi bi-filetype-csv"></i> Download CSV
+                </a>
+            </div>
+            <?php endif; ?>
+        </form>
+    </div>
+</div>
+
+<!-- 5 Report Tabs -->
+<div class="ls-tabs-wrap" id="lrReportTabs" role="tablist">
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'overview' ? 'active' : '' ?>" data-tab="overview">
+        <i class="bi bi-graph-up-arrow"></i> Overview &amp; MoM Growth
+    </button>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'stages' ? 'active' : '' ?>" data-tab="stages">
+        <i class="bi bi-kanban"></i> Kanban Stage Cards
+    </button>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'users' ? 'active' : '' ?>" data-tab="users">
+        <i class="bi bi-people"></i> User-Wise &amp; Role-Based
+    </button>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'teams' ? 'active' : '' ?>" data-tab="teams">
+        <i class="bi bi-diagram-3"></i> Team &amp; Manager-Wise
+    </button>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'pivot' ? 'active' : '' ?>" data-tab="pivot">
+        <i class="bi bi-table"></i> Excel-Like Pivot Table
+    </button>
+</div>
+
+<!-- Tab 1: Overview & MoM Growth -->
+<div class="lr-tab-pane <?= $activeTab === 'overview' ? '' : 'd-none' ?>" id="lrPane_overview">
+    <?php
+    $curr = $kpiData['current'];
+    $prev = $kpiData['previous'];
+    $growth = $kpiData['growth'];
+    $kpiCardsDef = [
+        ['key' => 'total', 'label' => 'Total Leads', 'is_money' => false],
+        ['key' => 'login', 'label' => 'Logins', 'is_money' => false],
+        ['key' => 'sanctioned', 'label' => 'Sanctioned', 'is_money' => false],
+        ['key' => 'disbursed_count', 'label' => 'Disbursed Count', 'is_money' => false],
+        ['key' => 'disbursed_volume', 'label' => 'Disbursed Volume ₹', 'is_money' => true],
+        ['key' => 'rejected_count', 'label' => 'Rejected', 'is_money' => false],
+        ['key' => 'rework_count', 'label' => 'Rework', 'is_money' => false],
+    ];
+    ?>
+    <div class="lr-kpi-grid">
+        <?php foreach ($kpiCardsDef as $kd):
+            $k = $kd['key'];
+            $cVal = $curr[$k] ?? 0;
+            $pVal = $prev[$k] ?? 0;
+            $pct = (float)($growth[$k]['pct'] ?? 0);
+            $badgeCls = $pct > 0 ? 'lr-growth-up' : ($pct < 0 ? 'lr-growth-down' : 'lr-growth-flat');
+            $pctText = ($pct > 0 ? '+' : '') . number_format($pct, 1) . '%';
+            $currDisplay = $kd['is_money'] ? formatLeadInrCompact((float)$cVal) : number_format((int)$cVal);
+            $prevDisplay = $kd['is_money'] ? formatLeadInrCompact((float)$pVal) : number_format((int)$pVal);
+        ?>
+        <div class="lr-kpi-card">
+            <div class="lr-kpi-top">
+                <span class="lr-kpi-label"><?= htmlspecialchars($kd['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                <span class="lr-growth-badge <?= $badgeCls ?>"><?= htmlspecialchars($pctText, ENT_QUOTES, 'UTF-8') ?></span>
+            </div>
+            <div class="lr-kpi-val"><?= htmlspecialchars($currDisplay, ENT_QUOTES, 'UTF-8') ?></div>
+            <div class="lr-kpi-prev">Prev: <?= htmlspecialchars($prevDisplay, ENT_QUOTES, 'UTF-8') ?></div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="card shadow-sm lr-dark-card">
+        <div class="lr-dark-card-header">
+            <h2 class="lr-dark-card-title"><i class="bi bi-calendar2-range text-primary"></i> Period-over-Period Comparison</h2>
+            <span class="badge bg-secondary"><?= htmlspecialchars($leadDateFilter['label'] ?? 'Selected Period', ENT_QUOTES, 'UTF-8') ?></span>
+        </div>
+        <div class="card-body p-2">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 lr-dark-table">
+                    <thead>
+                        <tr>
+                            <th>Metric</th>
+                            <th class="text-end">Current Period</th>
+                            <th class="text-end">Previous Period</th>
+                            <th class="text-end">Delta</th>
+                            <th class="text-end">Growth %</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($kpiCardsDef as $kd):
+                            $k = $kd['key'];
+                            $cVal = $curr[$k] ?? 0;
+                            $pVal = $prev[$k] ?? 0;
+                            $dVal = $growth[$k]['delta'] ?? 0;
+                            $pct = (float)($growth[$k]['pct'] ?? 0);
+                            $badgeCls = $pct > 0 ? 'lr-growth-up' : ($pct < 0 ? 'lr-growth-down' : 'lr-growth-flat');
+                            $pctText = ($pct > 0 ? '+' : '') . number_format($pct, 1) . '%';
+                            $cStr = $kd['is_money'] ? ('₹' . number_format((float)$cVal, 0)) : number_format((int)$cVal);
+                            $pStr = $kd['is_money'] ? ('₹' . number_format((float)$pVal, 0)) : number_format((int)$pVal);
+                            $dPrefix = $dVal > 0 ? '+' : '';
+                            $dStr = $kd['is_money']
+                                ? ($dPrefix . ($dVal < 0 ? '-₹' . number_format(abs((float)$dVal), 0) : '₹' . number_format((float)$dVal, 0)))
+                                : ($dPrefix . number_format((int)$dVal));
+                        ?>
+                        <tr>
+                            <td class="fw-semibold"><?= htmlspecialchars($kd['label'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end fw-bold"><?= htmlspecialchars($cStr, ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end text-secondary"><?= htmlspecialchars($pStr, ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end"><?= htmlspecialchars($dStr, ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end"><span class="lr-growth-badge <?= $badgeCls ?>"><?= htmlspecialchars($pctText, ENT_QUOTES, 'UTF-8') ?></span></td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 2: Kanban Stage Cards -->
+<div class="lr-tab-pane <?= $activeTab === 'stages' ? '' : 'd-none' ?>" id="lrPane_stages">
+    <div class="card shadow-sm lr-dark-card">
+        <div class="lr-dark-card-header">
+            <h2 class="lr-dark-card-title"><i class="bi bi-kanban text-primary"></i> Pipeline Stage Distribution</h2>
+            <span class="text-secondary" style="font-size:0.75rem;"><?= count($stageCards) ?> Configured Stages</span>
+        </div>
+        <div class="card-body p-3">
+            <?php if (empty($stageCards)): ?>
+                <div class="text-center text-secondary py-4">No configured stages found.</div>
+            <?php else: ?>
+                <div class="lr-stage-grid">
+                    <?php foreach ($stageCards as $sc):
+                        $colorHex = preg_match('/^#[0-9a-fA-F]{3,8}$/', (string)$sc['color_hex']) ? $sc['color_hex'] : '#64748B';
+                        $pctWidth = max(0, min(100, (float)$sc['pct']));
+                    ?>
+                    <div class="lr-stage-card" style="border-top: 3px solid <?= htmlspecialchars($colorHex, ENT_QUOTES, 'UTF-8') ?>;">
+                        <div class="lr-stage-head">
+                            <span class="lr-stage-name">
+                                <i class="bi <?= htmlspecialchars((string)$sc['icon'], ENT_QUOTES, 'UTF-8') ?>" style="color: <?= htmlspecialchars($colorHex, ENT_QUOTES, 'UTF-8') ?>;"></i>
+                                <?= htmlspecialchars((string)$sc['display_label'], ENT_QUOTES, 'UTF-8') ?>
+                            </span>
+                            <span class="lr-stage-board"><?= htmlspecialchars(strtoupper((string)$sc['board']), ENT_QUOTES, 'UTF-8') ?></span>
+                        </div>
+                        <div class="lr-stage-nums">
+                            <span class="lr-stage-count"><?= number_format((int)$sc['count']) ?></span>
+                            <span class="lr-stage-vol"><?= htmlspecialchars((string)$sc['amount_formatted'], ENT_QUOTES, 'UTF-8') ?></span>
+                        </div>
+                        <div class="lr-stage-bar-wrap">
+                            <div class="lr-stage-bar-fill" style="width: <?= $pctWidth ?>%; background: <?= htmlspecialchars($colorHex, ENT_QUOTES, 'UTF-8') ?>;"></div>
+                        </div>
+                        <div class="lr-stage-pct"><?= number_format((float)$sc['pct'], 1) ?>% of total leads</div>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 3: User-Wise & Role-Based -->
+<div class="lr-tab-pane <?= $activeTab === 'users' ? '' : 'd-none' ?>" id="lrPane_users">
+    <div class="card shadow-sm lr-dark-card mb-3">
+        <div class="lr-dark-card-header">
+            <h2 class="lr-dark-card-title"><i class="bi bi-person-badge text-primary"></i> User-Wise Performance</h2>
+        </div>
+        <div class="card-body p-2">
+            <div class="table-responsive">
+                <table id="lrUserTable" class="table table-sm align-middle mb-0 lr-dark-table">
+                    <thead>
+                        <tr>
+                            <th>User</th>
+                            <th>Role</th>
+                            <th class="text-end">Total</th>
+                            <th class="text-end">Login Queue</th>
+                            <th class="text-end">Rework</th>
+                            <th class="text-end">In Login/UW</th>
+                            <th class="text-end">Sanctioned</th>
+                            <th class="text-end">Disbursed</th>
+                            <th class="text-end">Disbursed ₹</th>
+                            <th class="text-end">Rejected</th>
+                            <th class="text-end">Conv %</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($userPerfRows as $ur): ?>
+                        <tr>
+                            <td class="fw-semibold"><?= htmlspecialchars($ur['label'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td><span class="badge bg-dark border border-secondary"><?= htmlspecialchars($ur['role'], ENT_QUOTES, 'UTF-8') ?></span></td>
+                            <td class="text-end"><?= number_format((int)$ur['total']) ?></td>
+                            <td class="text-end"><?= number_format((int)$ur['login_queue']) ?></td>
+                            <td class="text-end text-warning"><?= number_format((int)$ur['rework_count']) ?></td>
+                            <td class="text-end text-info"><?= number_format((int)$ur['in_login_uw']) ?></td>
+                            <td class="text-end text-primary"><?= number_format((int)$ur['sanctioned_count']) ?></td>
+                            <td class="text-end text-success fw-bold"><?= number_format((int)$ur['disbursed_count']) ?></td>
+                            <td class="text-end text-success fw-bold" data-order="<?= (float)$ur['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrCompact((float)$ur['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end text-danger"><?= number_format((int)$ur['rejected_count']) ?></td>
+                            <td class="text-end fw-semibold"><?= number_format((float)$ur['conversion_pct'], 1) ?>%</td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm lr-dark-card">
+        <div class="lr-dark-card-header">
+            <h2 class="lr-dark-card-title"><i class="bi bi-shield-check text-primary"></i> Role-Wise Summary</h2>
+        </div>
+        <div class="card-body p-2">
+            <div class="table-responsive">
+                <table id="lrRoleTable" class="table table-sm align-middle mb-0 lr-dark-table">
+                    <thead>
+                        <tr>
+                            <th>Role</th>
+                            <th class="text-end">Total</th>
+                            <th class="text-end">Logins</th>
+                            <th class="text-end">Sanctioned</th>
+                            <th class="text-end">Disbursed</th>
+                            <th class="text-end">Disbursed ₹</th>
+                            <th class="text-end">Rejected</th>
+                            <th class="text-end">Rework</th>
+                            <th class="text-end">Conv %</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($roleRows as $rr): ?>
+                        <tr>
+                            <td class="fw-semibold"><?= htmlspecialchars($rr['label'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end"><?= number_format((int)$rr['total']) ?></td>
+                            <td class="text-end"><?= number_format((int)$rr['login_count']) ?></td>
+                            <td class="text-end text-primary"><?= number_format((int)$rr['sanctioned_count']) ?></td>
+                            <td class="text-end text-success fw-bold"><?= number_format((int)$rr['disbursed_count']) ?></td>
+                            <td class="text-end text-success fw-bold" data-order="<?= (float)$rr['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrCompact((float)$rr['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end text-danger"><?= number_format((int)$rr['rejected_count']) ?></td>
+                            <td class="text-end text-warning"><?= number_format((int)$rr['rework_count']) ?></td>
+                            <td class="text-end fw-semibold"><?= number_format((float)$rr['conversion_pct'], 1) ?>%</td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 4: Team & Manager-Wise -->
+<div class="lr-tab-pane <?= $activeTab === 'teams' ? '' : 'd-none' ?>" id="lrPane_teams">
+    <div class="card shadow-sm lr-dark-card mb-3">
+        <div class="lr-dark-card-header">
+            <h2 class="lr-dark-card-title"><i class="bi bi-people-fill text-primary"></i> Team-Wise Rollup</h2>
+        </div>
+        <div class="card-body p-2">
+            <div class="table-responsive">
+                <table id="lrTeamTable" class="table table-sm align-middle mb-0 lr-dark-table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th class="text-end">Total</th>
+                            <th class="text-end">Logins</th>
+                            <th class="text-end">Sanctioned</th>
+                            <th class="text-end">Disbursed</th>
+                            <th class="text-end">Disbursed ₹</th>
+                            <th class="text-end">Rejected</th>
+                            <th class="text-end">Disbursal %</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($teamRows as $tr): ?>
+                        <tr>
+                            <td class="fw-semibold"><?= htmlspecialchars($tr['label'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end"><?= number_format((int)$tr['total']) ?></td>
+                            <td class="text-end"><?= number_format((int)$tr['login_count']) ?></td>
+                            <td class="text-end text-primary"><?= number_format((int)$tr['sanctioned_count']) ?></td>
+                            <td class="text-end text-success fw-bold"><?= number_format((int)$tr['disbursed_count']) ?></td>
+                            <td class="text-end text-success fw-bold" data-order="<?= (float)$tr['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrCompact((float)$tr['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end text-danger"><?= number_format((int)$tr['rejected_count']) ?></td>
+                            <td class="text-end fw-semibold"><?= number_format((float)$tr['conversion_pct'], 1) ?>%</td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm lr-dark-card">
+        <div class="lr-dark-card-header">
+            <h2 class="lr-dark-card-title"><i class="bi bi-person-workspace text-primary"></i> Manager-Wise Rollup</h2>
+        </div>
+        <div class="card-body p-2">
+            <div class="table-responsive">
+                <table id="lrManagerTable" class="table table-sm align-middle mb-0 lr-dark-table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th class="text-end">Total</th>
+                            <th class="text-end">Logins</th>
+                            <th class="text-end">Sanctioned</th>
+                            <th class="text-end">Disbursed</th>
+                            <th class="text-end">Disbursed ₹</th>
+                            <th class="text-end">Rejected</th>
+                            <th class="text-end">Disbursal %</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($managerRows as $mr): ?>
+                        <tr>
+                            <td class="fw-semibold"><?= htmlspecialchars($mr['label'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end"><?= number_format((int)$mr['total']) ?></td>
+                            <td class="text-end"><?= number_format((int)$mr['login_count']) ?></td>
+                            <td class="text-end text-primary"><?= number_format((int)$mr['sanctioned_count']) ?></td>
+                            <td class="text-end text-success fw-bold"><?= number_format((int)$mr['disbursed_count']) ?></td>
+                            <td class="text-end text-success fw-bold" data-order="<?= (float)$mr['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrCompact((float)$mr['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end text-danger"><?= number_format((int)$mr['rejected_count']) ?></td>
+                            <td class="text-end fw-semibold"><?= number_format((float)$mr['conversion_pct'], 1) ?>%</td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 5: Excel-Like Pivot Table -->
+<div class="lr-tab-pane <?= $activeTab === 'pivot' ? '' : 'd-none' ?>" id="lrPane_pivot">
+    <div class="card shadow-sm lr-dark-card">
+        <div class="lr-dark-card-header">
+            <h2 class="lr-dark-card-title"><i class="bi bi-table text-primary"></i> Excel-Style Login Stage Pivot Matrix</h2>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="d-flex align-items-center gap-1">
+                    <label for="lrPivotAxisSelect" class="text-secondary mb-0" style="font-size:0.74rem;">Row Axis:</label>
+                    <select id="lrPivotAxisSelect" class="form-select form-select-sm bg-dark text-light border-secondary" style="width:auto;font-size:0.75rem;">
+                        <?php foreach ($pivotAxisOptions as $axKey => $axLbl): ?>
+                            <option value="<?= htmlspecialchars($axKey, ENT_QUOTES, 'UTF-8') ?>" <?= $pivotAxis === $axKey ? 'selected' : '' ?>><?= htmlspecialchars($axLbl, ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="d-flex align-items-center gap-1">
+                    <span class="text-secondary" style="font-size:0.74rem;">Metric:</span>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Pivot Metric">
+                        <?php foreach ($pivotMetricOptions as $mKey => $mLbl): ?>
+                            <button type="button" class="btn lr-pivot-metric-btn <?= $pivotMetric === $mKey ? 'btn-primary active' : 'btn-outline-secondary' ?>" data-metric="<?= htmlspecialchars($mKey, ENT_QUOTES, 'UTF-8') ?>" style="font-size:0.73rem;">
+                                <?= htmlspecialchars($mLbl, ENT_QUOTES, 'UTF-8') ?>
+                            </button>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="card-body p-2">
+            <?php
+            $pivotCols = $pivotData['columns'];
+            $pivotRows = $pivotData['rows'];
+            $pivotGrand = $pivotData['grand_total'];
+            $renderPivotCell = static function (array $cell): string {
+                $cnt = (int)($cell['count'] ?? 0);
+                $amt = (float)($cell['amount'] ?? 0);
+                if ($cnt === 0 && $amt <= 0) {
+                    return '<span class="lr-pivot-zero">0</span>';
+                }
+                return '<span class="lr-pivot-cnt">' . number_format($cnt) . '</span>'
+                    . '<span class="lr-pivot-amt">' . htmlspecialchars(formatLeadInrCompact($amt), ENT_QUOTES, 'UTF-8') . '</span>';
+            };
+            ?>
+            <div class="lr-pivot-scroll">
+                <table class="table table-sm align-middle mb-0 lr-dark-table lr-pivot-table" id="lrPivotTable" data-metric="<?= htmlspecialchars($pivotMetric, ENT_QUOTES, 'UTF-8') ?>">
+                    <thead>
+                        <tr>
+                            <th class="lr-sticky-axis"><?= htmlspecialchars($pivotAxisOptions[$pivotAxis], ENT_QUOTES, 'UTF-8') ?></th>
+                            <?php foreach ($pivotCols as $sc): ?>
+                                <th class="text-end"><?= htmlspecialchars((string)($caseStatusMeta[$sc]['label'] ?? $sc), ENT_QUOTES, 'UTF-8') ?></th>
+                            <?php endforeach; ?>
+                            <th class="text-end">Row Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($pivotRows)): ?>
+                            <tr>
+                                <td colspan="<?= count($pivotCols) + 2 ?>" class="text-center text-secondary py-4">No login cases found for the selected filters.</td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($pivotRows as $pr): ?>
+                            <tr>
+                                <td class="lr-sticky-axis fw-semibold" title="<?= htmlspecialchars($pr['label'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <?= htmlspecialchars($pr['label'], ENT_QUOTES, 'UTF-8') ?>
+                                </td>
+                                <?php foreach ($pivotCols as $sc): ?>
+                                    <td class="text-end lr-pivot-cell"><?= $renderPivotCell($pr['cells'][$sc] ?? ['count' => 0, 'amount' => 0.0]) ?></td>
+                                <?php endforeach; ?>
+                                <td class="text-end lr-pivot-cell fw-bold"><?= $renderPivotCell($pr['total']) ?></td>
+                            </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th class="lr-sticky-axis">Grand Total</th>
+                            <?php foreach ($pivotCols as $sc): ?>
+                                <th class="text-end lr-pivot-cell"><?= $renderPivotCell($pivotGrand['cells'][$sc] ?? ['count' => 0, 'amount' => 0.0]) ?></th>
+                            <?php endforeach; ?>
+                            <th class="text-end lr-pivot-cell"><?= $renderPivotCell($pivotGrand['total']) ?></th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="<?= vnd('dt/dataTables.min.js') ?>"></script>
+<script src="<?= vnd('dt/dataTables.bootstrap5.min.js') ?>"></script>
+<script>
+(function () {
+    var $rangeSel = $('#lrFilterRange');
+    function toggleCustomDates() {
+        var isCustom = ($rangeSel.val() === 'custom');
+        $('#lrCustomFromWrap, #lrCustomToWrap').toggleClass('d-none', !isCustom);
+    }
+    $rangeSel.on('change', function () {
+        toggleCustomDates();
+        if ($(this).val() !== 'custom') {
+            $('#lrFilterForm').trigger('submit');
+        }
+    });
+    toggleCustomDates();
+
+    function updateMultiFilterButton($wrap) {
+        var count = $wrap.find('.ls-ms-cb:checked').length;
+        var defLabel = $wrap.attr('data-default-label') || 'All';
+        var cntLabel = $wrap.attr('data-count-label') || 'Selected';
+        var $btn = $wrap.find('.ls-ms-btn');
+        $btn.text(count > 0 ? (cntLabel + ' (' + count + ')') : defLabel);
+        $btn.toggleClass('active', count > 0);
+    }
+
+    $('.ls-ms-filter').on('input', '.ls-ms-search', function () {
+        var term = ($(this).val() || '').toLowerCase().trim();
+        var $list = $(this).closest('.ls-ms-menu').find('.ls-ms-list');
+        $list.find('.ls-ms-item').each(function () {
+            var txt = ($(this).attr('data-search') || '');
+            $(this).toggleClass('d-none', term !== '' && txt.indexOf(term) === -1);
+        });
+    });
+    $('.ls-ms-filter').on('change', '.ls-ms-cb', function () {
+        updateMultiFilterButton($(this).closest('.ls-ms-filter'));
+    });
+    $('.ls-ms-filter').on('click', '.ls-ms-select-all', function () {
+        var $wrap = $(this).closest('.ls-ms-filter');
+        $wrap.find('.ls-ms-item:not(.d-none) .ls-ms-cb').prop('checked', true);
+        updateMultiFilterButton($wrap);
+    });
+    $('.ls-ms-filter').on('click', '.ls-ms-clear', function () {
+        var $wrap = $(this).closest('.ls-ms-filter');
+        $wrap.find('.ls-ms-cb').prop('checked', false);
+        updateMultiFilterButton($wrap);
+    });
+
+    function syncExportAndResetLinks() {
+        var tab = $('#lrActiveTabInput').val() || 'overview';
+        var axis = $('#lrPivotAxisInput').val() || 'officer';
+        var metric = $('#lrPivotMetricInput').val() || 'both';
+        var baseUrl = <?= json_encode($reportsBaseUrl) ?>;
+        $('#lrResetBtn').attr('href', baseUrl + '?tab=' + encodeURIComponent(tab));
+
+        ['#lrExportXlsBtn', '#lrExportCsvBtn'].forEach(function (sel) {
+            var $el = $(sel);
+            if (!$el.length) return;
+            var u = new URL($el.attr('href'), window.location.origin);
+            u.searchParams.set('tab', tab);
+            u.searchParams.set('pivot_axis', axis);
+            u.searchParams.set('pivot_metric', metric);
+            $el.attr('href', u.pathname + u.search);
+        });
+    }
+
+    $('#lrReportTabs').on('click', '.ls-tab-btn', function () {
+        var tab = $(this).attr('data-tab');
+        if (!tab) return;
+        $('#lrReportTabs .ls-tab-btn').removeClass('active');
+        $(this).addClass('active');
+        $('.lr-tab-pane').addClass('d-none');
+        $('#lrPane_' + tab).removeClass('d-none');
+        $('#lrActiveTabInput').val(tab);
+
+        if (window.history && window.history.replaceState) {
+            var u = new URL(window.location.href);
+            u.searchParams.set('tab', tab);
+            window.history.replaceState({}, '', u.pathname + u.search);
+        }
+        syncExportAndResetLinks();
+        if ($.fn.dataTable) {
+            $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+        }
+    });
+
+    $('#lrPivotAxisSelect').on('change', function () {
+        $('#lrPivotAxisInput').val($(this).val());
+        $('#lrActiveTabInput').val('pivot');
+        $('#lrFilterForm').trigger('submit');
+    });
+
+    function applyPivotMetric(metric) {
+        $('#lrPivotMetricInput').val(metric);
+        $('.lr-pivot-metric-btn').each(function () {
+            var active = ($(this).attr('data-metric') === metric);
+            $(this).toggleClass('btn-primary active', active).toggleClass('btn-outline-secondary', !active);
+        });
+        $('#lrPivotTable .lr-pivot-cnt').toggleClass('d-none', metric === 'amount');
+        $('#lrPivotTable .lr-pivot-amt').toggleClass('d-none', metric === 'count');
+        syncExportAndResetLinks();
+    }
+
+    $('.lr-pivot-metric-btn').on('click', function () {
+        var m = $(this).attr('data-metric') || 'both';
+        applyPivotMetric(m);
+    });
+    applyPivotMetric(<?= json_encode($pivotMetric) ?>);
+
+    if ($.fn.DataTable) {
+        var dtOpts = {
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'All']],
+            order: [],
+            language: {
+                search: '_INPUT_',
+                searchPlaceholder: 'Filter rows...'
+            }
+        };
+        ['#lrUserTable', '#lrRoleTable', '#lrTeamTable', '#lrManagerTable'].forEach(function (sel) {
+            if ($(sel).length) {
+                $(sel).DataTable(dtOpts);
+            }
+        });
+    }
+})();
+</script>
+<?php include __DIR__ . '/../../php_scripts/footer.php'; ?>

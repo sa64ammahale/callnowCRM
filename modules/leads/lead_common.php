@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../php_scripts/phone_helper.php';
+require_once __DIR__ . '/lead_customizer_service.php';
 
 function ensureLeadModuleSchema(mysqli $link): void
 {
@@ -8,7 +9,8 @@ function ensureLeadModuleSchema(mysqli $link): void
     if ($done) {
         return;
     }
-    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261203')) {
+    ensureLeadCustomizerSchema($link);
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261204')) {
         $done = true;
         return;
     }
@@ -103,6 +105,30 @@ function ensureLeadModuleSchema(mysqli $link): void
         mysqli_query($link, "ALTER TABLE " . tn('TBL_LEADS') . " MODIFY COLUMN login_status ENUM('','PENDING','SUCCESS','REWORK_PENDING','REJECTED') DEFAULT NULL");
     }
 
+    $leadStageJustAdded = !isset($columns['lead_stage_new']);
+    $addColumn(
+        'lead_stage_new',
+        "ENUM('NEW','FOLLOWUP','DOC_PICKUP','REJECT') NOT NULL DEFAULT 'NEW' AFTER lead_status_new"
+    );
+    $addColumn(
+        'login_case_status',
+        "ENUM('LOGIN_QUEUE','REWORK','LOGIN','HOLD','PENDING','BANK_UNDERWRITING','SANCTIONED','DISBURSED','REJECT') NULL DEFAULT NULL AFTER lead_stage_new"
+    );
+    $addColumn('pushed_to_login_at', "DATETIME NULL AFTER login_case_status");
+    $addColumn('pushed_to_login_by', "INT NULL AFTER pushed_to_login_at");
+    $addColumn('back_office_user_id', "INT NULL AFTER pushed_to_login_by");
+    $addColumn('rework_reason', "TEXT NULL AFTER back_office_user_id");
+    $addColumn('rework_count', "INT NOT NULL DEFAULT 0 AFTER rework_reason");
+    $addColumn('is_locked_final', "TINYINT(1) NOT NULL DEFAULT 0 AFTER rework_count");
+    $addColumn('locked_at', "DATETIME NULL AFTER is_locked_final");
+    $addColumn('locked_by', "INT NULL AFTER locked_at");
+    $addColumn('other_info_2', "VARCHAR(255) NULL AFTER locked_by");
+
+    if (isset($columns['login_mode']) && stripos($columns['login_mode'], "'EXPRESS'") === false) {
+        mysqli_query($link, "ALTER TABLE " . tn('TBL_LEADS') . " MODIFY COLUMN login_mode ENUM('ONLINE','MAIL','EXPRESS','PHYSICALLY') DEFAULT NULL");
+        $columns['login_mode'] = "ENUM('ONLINE','MAIL','EXPRESS','PHYSICALLY')";
+    }
+
     $requiredEnum = ["LEAD","FOLLOWUP","INTERNAL_UNDERWRITING","LOGIN","BANK_UNDERWRITING","SANCTIONED","DISBURSED","REJECT"];
     $hasAll = true;
     foreach ($requiredEnum as $v) {
@@ -162,9 +188,43 @@ function ensureLeadModuleSchema(mysqli $link): void
     $addIndex('idx_lead_status_new', "ALTER TABLE " . tn('TBL_LEADS') . " ADD INDEX idx_lead_status_new (lead_status_new)");
     $addIndex('idx_login_bank_name', "ALTER TABLE " . tn('TBL_LEADS') . " ADD INDEX idx_login_bank_name (login_bank_name)");
     $addIndex('idx_loan_type', "ALTER TABLE " . tn('TBL_LEADS') . " ADD INDEX idx_loan_type (loan_type)");
+    $addIndex('idx_lead_stage_new', "ALTER TABLE " . tn('TBL_LEADS') . " ADD INDEX idx_lead_stage_new (lead_stage_new)");
+    $addIndex('idx_login_case_status', "ALTER TABLE " . tn('TBL_LEADS') . " ADD INDEX idx_login_case_status (login_case_status)");
+    $addIndex('idx_is_locked_final', "ALTER TABLE " . tn('TBL_LEADS') . " ADD INDEX idx_is_locked_final (is_locked_final)");
+
+    if ($leadStageJustAdded) {
+        mysqli_query(
+            $link,
+            "UPDATE " . tn('TBL_LEADS') . "
+             SET lead_stage_new = CASE lead_status_new
+                 WHEN 'FOLLOWUP' THEN 'FOLLOWUP'
+                 WHEN 'REJECT' THEN 'REJECT'
+                 WHEN 'INTERNAL_UNDERWRITING' THEN 'DOC_PICKUP'
+                 WHEN 'LOGIN' THEN 'DOC_PICKUP'
+                 WHEN 'BANK_UNDERWRITING' THEN 'DOC_PICKUP'
+                 WHEN 'SANCTIONED' THEN 'DOC_PICKUP'
+                 WHEN 'DISBURSED' THEN 'DOC_PICKUP'
+                 ELSE 'NEW'
+             END,
+             login_case_status = CASE
+                 WHEN lead_status_new = 'INTERNAL_UNDERWRITING' AND rework_flag = 1 THEN 'REWORK'
+                 WHEN lead_status_new = 'INTERNAL_UNDERWRITING' THEN 'LOGIN_QUEUE'
+                 WHEN lead_status_new = 'LOGIN' THEN 'LOGIN'
+                 WHEN lead_status_new = 'BANK_UNDERWRITING' THEN 'BANK_UNDERWRITING'
+                 WHEN lead_status_new = 'SANCTIONED' THEN 'SANCTIONED'
+                 WHEN lead_status_new = 'DISBURSED' THEN 'DISBURSED'
+                 WHEN lead_status_new = 'REJECT' AND login_submitted_at IS NOT NULL THEN 'REJECT'
+                 ELSE NULL
+             END,
+             is_locked_final = CASE
+                 WHEN lead_status_new IN ('DISBURSED', 'REJECT') THEN 1
+                 ELSE 0
+             END"
+        );
+    }
 
     if (function_exists('crmMarkSchema')) {
-        crmMarkSchema($link, 'lead_module_schema_ready_20261203');
+        crmMarkSchema($link, 'lead_module_schema_ready_20261204');
     }
     $done = true;
 }
@@ -243,12 +303,250 @@ function leadJourneySteps(): array
 
 function loginModeOptions(): array
 {
-    return ['ONLINE', 'MAIL', 'PHYSICALLY'];
+    $defaults = ['ONLINE', 'MAIL', 'EXPRESS', 'PHYSICALLY'];
+    global $link;
+    if (isset($link) && $link instanceof mysqli && function_exists('getLeadConfiguredDropdowns')) {
+        $rows = getLeadConfiguredDropdowns($link, 'login_mode', true);
+        if (!empty($rows)) {
+            return array_values(array_map(static fn(array $r): string => (string)$r['option_value'], $rows));
+        }
+    }
+    return $defaults;
+}
+
+function leadSalesStageOptions(): array
+{
+    return ['NEW', 'FOLLOWUP', 'DOC_PICKUP', 'REJECT'];
+}
+
+function leadSalesStageMeta(): array
+{
+    $meta = [
+        'NEW' => [
+            'label' => 'New',
+            'icon' => 'bi-person-badge',
+            'badge_class' => 'bg-primary',
+            'color_hex' => '#2563EB',
+            'description' => 'Fresh lead in initial qualification.'
+        ],
+        'FOLLOWUP' => [
+            'label' => 'Follow-up',
+            'icon' => 'bi-arrow-repeat',
+            'badge_class' => 'bg-info text-dark',
+            'color_hex' => '#0EA5E9',
+            'description' => 'Waiting on customer response or next follow-up.'
+        ],
+        'DOC_PICKUP' => [
+            'label' => 'Doc Pickup',
+            'icon' => 'bi-file-earmark-check',
+            'badge_class' => 'bg-warning text-dark',
+            'color_hex' => '#F59E0B',
+            'description' => 'Documents collected and ready for login queue.'
+        ],
+        'REJECT' => [
+            'label' => 'Reject',
+            'icon' => 'bi-x-octagon',
+            'badge_class' => 'bg-danger',
+            'color_hex' => '#DC2626',
+            'description' => 'Lead rejected at sales stage.'
+        ],
+    ];
+
+    global $link;
+    if (isset($link) && $link instanceof mysqli && function_exists('getLeadConfiguredStages')) {
+        $rows = getLeadConfiguredStages($link, 'sales');
+        foreach ($rows as $row) {
+            $key = strtoupper((string)($row['stage_key'] ?? ''));
+            if ($key === '' || !isset($meta[$key])) {
+                continue;
+            }
+            if ((string)($row['display_label'] ?? '') !== '') {
+                $meta[$key]['label'] = (string)$row['display_label'];
+            }
+            if ((string)($row['color_hex'] ?? '') !== '') {
+                $meta[$key]['color_hex'] = (string)$row['color_hex'];
+            }
+            if ((string)($row['badge_class'] ?? '') !== '') {
+                $meta[$key]['badge_class'] = (string)$row['badge_class'];
+            }
+            if ((string)($row['icon'] ?? '') !== '') {
+                $meta[$key]['icon'] = (string)$row['icon'];
+            }
+            if ((string)($row['description'] ?? '') !== '') {
+                $meta[$key]['description'] = (string)$row['description'];
+            }
+        }
+    }
+
+    return $meta;
+}
+
+function loginCaseStatusOptions(): array
+{
+    return ['LOGIN_QUEUE', 'REWORK', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
+}
+
+function loginCaseStatusMeta(): array
+{
+    $meta = [
+        'LOGIN_QUEUE' => [
+            'label' => 'Login Queue',
+            'icon' => 'bi-inbox',
+            'badge_class' => 'bg-secondary',
+            'color_hex' => '#64748B',
+            'description' => 'Queued for Back Office document verification and bank login.'
+        ],
+        'REWORK' => [
+            'label' => 'Rework',
+            'icon' => 'bi-arrow-counterclockwise',
+            'badge_class' => 'bg-danger',
+            'color_hex' => '#DC2626',
+            'description' => 'Returned by Back Office for missing or corrected documents.'
+        ],
+        'LOGIN' => [
+            'label' => 'Login',
+            'icon' => 'bi-box-arrow-in-right',
+            'badge_class' => 'bg-warning text-dark',
+            'color_hex' => '#F59E0B',
+            'description' => 'File logged into the bank or lending partner.'
+        ],
+        'HOLD' => [
+            'label' => 'Hold',
+            'icon' => 'bi-pause-circle',
+            'badge_class' => 'bg-warning text-dark',
+            'color_hex' => '#D97706',
+            'description' => 'Case temporarily on hold pending clarification.'
+        ],
+        'PENDING' => [
+            'label' => 'Pending',
+            'icon' => 'bi-hourglass-split',
+            'badge_class' => 'bg-info text-dark',
+            'color_hex' => '#0EA5E9',
+            'description' => 'Pending additional bank or customer action.'
+        ],
+        'BANK_UNDERWRITING' => [
+            'label' => 'Bank Underwriting',
+            'icon' => 'bi-bank',
+            'badge_class' => 'bg-purple',
+            'color_hex' => '#7C3AED',
+            'description' => 'Under credit evaluation by the bank.'
+        ],
+        'SANCTIONED' => [
+            'label' => 'Sanctioned',
+            'icon' => 'bi-patch-check',
+            'badge_class' => 'bg-success',
+            'color_hex' => '#16A34A',
+            'description' => 'Loan approved by the bank.'
+        ],
+        'DISBURSED' => [
+            'label' => 'Disbursed',
+            'icon' => 'bi-cash-stack',
+            'badge_class' => 'bg-dark',
+            'color_hex' => '#1E293B',
+            'description' => 'Funds disbursed to customer.'
+        ],
+        'REJECT' => [
+            'label' => 'Reject',
+            'icon' => 'bi-x-octagon',
+            'badge_class' => 'bg-danger',
+            'color_hex' => '#DC2626',
+            'description' => 'Case declined or closed.'
+        ],
+    ];
+
+    global $link;
+    if (isset($link) && $link instanceof mysqli && function_exists('getLeadConfiguredStages')) {
+        $rows = getLeadConfiguredStages($link, 'login');
+        foreach ($rows as $row) {
+            $key = strtoupper((string)($row['stage_key'] ?? ''));
+            if ($key === '' || !isset($meta[$key])) {
+                continue;
+            }
+            if ((string)($row['display_label'] ?? '') !== '') {
+                $meta[$key]['label'] = (string)$row['display_label'];
+            }
+            if ((string)($row['color_hex'] ?? '') !== '') {
+                $meta[$key]['color_hex'] = (string)$row['color_hex'];
+            }
+            if ((string)($row['badge_class'] ?? '') !== '') {
+                $meta[$key]['badge_class'] = (string)$row['badge_class'];
+            }
+            if ((string)($row['icon'] ?? '') !== '') {
+                $meta[$key]['icon'] = (string)$row['icon'];
+            }
+            if ((string)($row['description'] ?? '') !== '') {
+                $meta[$key]['description'] = (string)$row['description'];
+            }
+        }
+    }
+
+    return $meta;
+}
+
+function syncLegacyLeadStatus(string $salesStage, ?string $caseStatus = null): string
+{
+    $case = strtoupper(trim((string)$caseStatus));
+    if ($case !== '') {
+        return match ($case) {
+            'LOGIN_QUEUE', 'REWORK' => 'INTERNAL_UNDERWRITING',
+            'LOGIN' => 'LOGIN',
+            'HOLD', 'PENDING', 'BANK_UNDERWRITING' => 'BANK_UNDERWRITING',
+            'SANCTIONED' => 'SANCTIONED',
+            'DISBURSED' => 'DISBURSED',
+            'REJECT' => 'REJECT',
+            default => 'INTERNAL_UNDERWRITING',
+        };
+    }
+
+    return match (strtoupper(trim($salesStage))) {
+        'FOLLOWUP' => 'FOLLOWUP',
+        'DOC_PICKUP' => 'INTERNAL_UNDERWRITING',
+        'REJECT' => 'REJECT',
+        default => 'LEAD',
+    };
+}
+
+function canChangeFinalLeadStatus(?string $role = null): bool
+{
+    if ($role !== null) {
+        return in_array(strtolower(trim($role)), ['super admin', 'admin'], true);
+    }
+    return isSuperAdmin() || isAdmin();
+}
+
+function isLeadLockedFinal(array $lead): bool
+{
+    if ((int)($lead['is_locked_final'] ?? 0) === 1) {
+        return true;
+    }
+    $caseStatus = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
+    if (in_array($caseStatus, ['DISBURSED', 'REJECT'], true)) {
+        return true;
+    }
+    $salesStage = strtoupper(trim((string)($lead['lead_stage_new'] ?? '')));
+    return $salesStage === 'REJECT';
+}
+
+function canEditBankLoginFields(?string $role = null): bool
+{
+    if ($role !== null) {
+        $normalized = function_exists('getNormalizedRole') ? getNormalizedRole($role) : trim($role);
+        return in_array(strtolower($normalized), ['back office', 'supervisor', 'manager', 'admin', 'super admin'], true);
+    }
+    return isSuperAdmin() || isAdmin() || isManager() || isSupervisor() || (function_exists('isBackOffice') && isBackOffice());
+}
+
+function canEditLeadFields(array $lead, ?string $role = null): bool
+{
+    if (isLeadLockedFinal($lead)) {
+        return canChangeFinalLeadStatus($role);
+    }
+    return true;
 }
 
 function loanTypeOptions(): array
 {
-    return [
+    $defaults = [
         'Personal Loan',
         'Home Loan',
         'Business Loan',
@@ -260,6 +558,14 @@ function loanTypeOptions(): array
         'Working Capital Loan',
         'Professional Loan'
     ];
+    global $link;
+    if (isset($link) && $link instanceof mysqli && function_exists('getLeadConfiguredDropdowns')) {
+        $rows = getLeadConfiguredDropdowns($link, 'loan_type', true);
+        if (!empty($rows)) {
+            return array_values(array_map(static fn(array $r): string => (string)$r['option_value'], $rows));
+        }
+    }
+    return $defaults;
 }
 
 function indianBankOptions(): array
@@ -389,10 +695,67 @@ function canMoveLeadStage(?string $role = null): bool
     return isSuperAdmin() || isAdmin() || isManager() || isSupervisor();
 }
 
+function getUserAdminBranchId(mysqli $link, int $userId): int
+{
+    static $cache = [];
+    if ($userId <= 0) {
+        return 0;
+    }
+    if (array_key_exists($userId, $cache)) {
+        return $cache[$userId];
+    }
+
+    $stmt = mysqli_prepare($link, "SELECT admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ? LIMIT 1");
+    if (!$stmt) {
+        $cache[$userId] = 0;
+        return 0;
+    }
+    mysqli_stmt_bind_param($stmt, 'i', $userId);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    $row = $res ? mysqli_fetch_assoc($res) : null;
+    mysqli_stmt_close($stmt);
+
+    $cache[$userId] = $row && !empty($row['admin_id']) ? (int)$row['admin_id'] : 0;
+    return $cache[$userId];
+}
+
+function canBackOfficeAccessLead(mysqli $link, array $lead): bool
+{
+    $caseStatus = trim((string)($lead['login_case_status'] ?? ''));
+    if ($caseStatus === '') {
+        return false;
+    }
+
+    $adminId = getUserAdminBranchId($link, (int)USER_ID);
+    if ($adminId <= 0) {
+        return true;
+    }
+
+    $assignedTo = (int)($lead['assigned_to'] ?? 0);
+    if ($assignedTo === $adminId) {
+        return true;
+    }
+    if ($assignedTo <= 0) {
+        return false;
+    }
+
+    $ownerAdminId = getUserAdminBranchId($link, $assignedTo);
+    return $ownerAdminId === $adminId;
+}
+
 function getLeadAccessCondition(mysqli $link, string $alias = 'l'): ?string
 {
     if (isSuperAdmin()) {
         return null;
+    }
+
+    if (function_exists('isBackOffice') && isBackOffice()) {
+        $adminId = getUserAdminBranchId($link, (int)USER_ID);
+        if ($adminId > 0) {
+            return "({$alias}.login_case_status IS NOT NULL AND {$alias}.assigned_to IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = {$adminId} OR ID = {$adminId}))";
+        }
+        return "{$alias}.login_case_status IS NOT NULL";
     }
 
     $accessibleUserIds = getAccessibleUserIds($link);
@@ -430,6 +793,10 @@ function canEditLead(array $lead): bool
     }
 
     global $link;
+    if (function_exists('isBackOffice') && isBackOffice()) {
+        return $link ? canBackOfficeAccessLead($link, $lead) : false;
+    }
+
     if ($link) {
         $accessibleUserIds = getAccessibleUserIds($link);
         if (in_array($assignedTo, $accessibleUserIds, true)) {
@@ -459,6 +826,10 @@ function canViewLead(mysqli $link, array $lead): bool
     $assignedTo = (int)($lead['assigned_to'] ?? 0);
     if ($assignedTo === (int)USER_ID) {
         return true;
+    }
+
+    if (function_exists('isBackOffice') && isBackOffice()) {
+        return canBackOfficeAccessLead($link, $lead);
     }
 
     $accessibleUserIds = getAccessibleUserIds($link);
@@ -639,6 +1010,12 @@ function saveUserPageFilterPreference(mysqli $link, int $userId, string $pageKey
              filter_json = VALUES(filter_json),
              updated_at = CURRENT_TIMESTAMP"
     );
+    if (!$stmt) {
+        return false;
+    }
+    mysqli_stmt_bind_param($stmt, 'iss', $userId, $pageKey, $json);
+    $ok = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
     return $ok;
 }
 
@@ -884,3 +1261,176 @@ function getLeadDateFilterConfig(?string $range = null, ?string $from = null, ?s
         'column' => $col,
     ];
 }
+
+function parseLeadFilterMultiValues($raw, bool $intOnly = false): array
+{
+    if ($raw === null || $raw === '') {
+        return [];
+    }
+    $items = is_array($raw) ? $raw : [$raw];
+    $result = [];
+    foreach ($items as $item) {
+        if (is_array($item) || is_object($item)) {
+            continue;
+        }
+        foreach (explode(',', (string)$item) as $part) {
+            $trimmed = trim($part);
+            if ($trimmed === '') {
+                continue;
+            }
+            if ($intOnly) {
+                $intVal = (int)$trimmed;
+                if ($intVal > 0) {
+                    $result[] = $intVal;
+                }
+            } else {
+                $result[] = $trimmed;
+            }
+        }
+    }
+    return array_values(array_unique($result));
+}
+
+function appendLeadMultiFilterClauses(array &$whereClauses, string &$types, array &$values, array $input): array
+{
+    $banks = parseLeadFilterMultiValues($input['bank'] ?? null);
+    if (!empty($banks)) {
+        $ph = implode(', ', array_fill(0, count($banks), '?'));
+        $whereClauses[] = "(l.login_bank_name IN ({$ph}) OR l.bank_name IN ({$ph}))";
+        $types .= str_repeat('s', count($banks) * 2);
+        $values = array_merge($values, $banks, $banks);
+    }
+
+    $statuses = array_values(array_unique(array_map('strtoupper', parseLeadFilterMultiValues($input['status'] ?? null))));
+    if (!empty($statuses)) {
+        $ph = implode(', ', array_fill(0, count($statuses), '?'));
+        $whereClauses[] = "(l.login_case_status IN ({$ph}) OR l.lead_stage_new IN ({$ph}) OR l.lead_status_new IN ({$ph}))";
+        $types .= str_repeat('s', count($statuses) * 3);
+        $values = array_merge($values, $statuses, $statuses, $statuses);
+    }
+
+    $officerIds = parseLeadFilterMultiValues($input['officer_id'] ?? $input['assigned_to'] ?? null, true);
+    if (!empty($officerIds)) {
+        $ph = implode(', ', array_fill(0, count($officerIds), '?'));
+        $whereClauses[] = "l.assigned_to IN ({$ph})";
+        $types .= str_repeat('i', count($officerIds));
+        $values = array_merge($values, $officerIds);
+    }
+
+    $teamIds = parseLeadFilterMultiValues($input['team_id'] ?? null, true);
+    if (!empty($teamIds)) {
+        $ph = implode(', ', array_fill(0, count($teamIds), '?'));
+        $whereClauses[] = "COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID) IN ({$ph})";
+        $types .= str_repeat('i', count($teamIds));
+        $values = array_merge($values, $teamIds);
+    }
+
+    $loanTypes = parseLeadFilterMultiValues($input['loan_type'] ?? null);
+    if (!empty($loanTypes)) {
+        $ph = implode(', ', array_fill(0, count($loanTypes), '?'));
+        $whereClauses[] = "l.loan_type IN ({$ph})";
+        $types .= str_repeat('s', count($loanTypes));
+        $values = array_merge($values, $loanTypes);
+    }
+
+    return [
+        'bank' => $banks,
+        'status' => $statuses,
+        'officer_id' => $officerIds,
+        'team_id' => $teamIds,
+        'loan_type' => $loanTypes,
+    ];
+}
+
+function buildLeadPipelineFilterQuery(mysqli $link, string $board, array $input, ?string $stage = null): array
+{
+    $joins = "
+        FROM " . tn('TBL_LEADS') . " l
+        LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
+        LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = l.assigned_to
+        LEFT JOIN " . tn('TBL_TEAMS') . " t ON t.ID = COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID)
+        LEFT JOIN " . tn('TBL_USERS') . " sup ON sup.ID = t.SUPERVISOR_ID
+    ";
+
+    $whereClauses = [];
+    $types = '';
+    $values = [];
+
+    $accessCond = getLeadAccessCondition($link, 'l');
+    if ($accessCond !== null && $accessCond !== '') {
+        $whereClauses[] = $accessCond;
+    }
+
+    if ($board === 'login') {
+        $whereClauses[] = "(l.login_case_status IS NOT NULL AND l.login_case_status <> '')";
+    } else {
+        $whereClauses[] = "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')";
+    }
+
+    if ($stage !== null && $stage !== '') {
+        if ($board === 'login') {
+            $whereClauses[] = "l.login_case_status = ?";
+        } else {
+            $whereClauses[] = "COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW') = ?";
+        }
+        $types .= 's';
+        $values[] = $stage;
+    }
+
+    $range = trim((string)($input['range'] ?? 'this_month'));
+    $from = trim((string)($input['from'] ?? ''));
+    $to = trim((string)($input['to'] ?? ''));
+    $dateCfg = getLeadDateFilterConfig($range, $from, $to, 'l');
+    if (!empty($dateCfg['sql']) && $dateCfg['sql'] !== '1=1') {
+        $whereClauses[] = $dateCfg['sql'];
+    }
+
+    $multiFilters = appendLeadMultiFilterClauses($whereClauses, $types, $values, $input);
+
+    $q = trim((string)($input['q'] ?? $input['search'] ?? ''));
+    if ($q !== '') {
+        $like = '%' . $q . '%';
+        $whereClauses[] = "(
+            COALESCE(NULLIF(m.MAINDATABASE_NAME, ''), l.NAME, '') LIKE ?
+            OR COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE, '') LIKE ?
+            OR COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), l.COMPANY_NAME, '') LIKE ?
+            OR COALESCE(l.login_bank_name, '') LIKE ?
+            OR COALESCE(l.bank_name, '') LIKE ?
+            OR COALESCE(l.loan_app_no, '') LIKE ?
+            OR COALESCE(l.promo_code, '') LIKE ?
+            OR COALESCE(l.remarks, '') LIKE ?
+            OR COALESCE(l.dsa_name, '') LIKE ?
+            OR COALESCE(l.bank_rm_name, '') LIKE ?
+            OR COALESCE(u.NAME, '') LIKE ?
+            OR COALESCE(sup.NAME, '') LIKE ?
+            OR CAST(l.lead_id AS CHAR) = ?
+        )";
+        $types .= str_repeat('s', 13);
+        for ($i = 0; $i < 12; $i++) {
+            $values[] = $like;
+        }
+        $values[] = $q;
+    }
+
+    return [
+        'joins' => $joins,
+        'where' => !empty($whereClauses) ? ('WHERE ' . implode(' AND ', $whereClauses)) : '',
+        'types' => $types,
+        'values' => $values,
+        'dateFilter' => $dateCfg,
+        'filters' => [
+            'range' => $dateCfg['range'],
+            'from' => $dateCfg['from'],
+            'to' => $dateCfg['to'],
+            'bank' => implode(',', $multiFilters['bank']),
+            'status' => implode(',', $multiFilters['status']),
+            'officer_id' => $multiFilters['officer_id'][0] ?? 0,
+            'team_id' => $multiFilters['team_id'][0] ?? 0,
+            'loan_type' => implode(',', $multiFilters['loan_type']),
+            'q' => $q,
+        ],
+        'multi_filters' => $multiFilters,
+    ];
+}
+
+require_once __DIR__ . '/lead_queue_service.php';

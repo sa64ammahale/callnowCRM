@@ -12,24 +12,28 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || !isset($_POST['lead_id']
     exit;
 }
 
+$isAjaxRequest = (($_POST['ajax'] ?? '') === '1') || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+
 if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+    if ($isAjaxRequest) {
+        api_error('Invalid session token. Please refresh the page.', 403);
+    }
     $_SESSION['success_message'] = 'Invalid session token';
     $_SESSION['flash_class'] = 'danger';
-    header("Location: " . url('modules/leads/lead_list.php'));
+    header("Location: " . url('modules/leads/lead_sheet.php'));
     exit;
 }
 
 $leadId = (int)$_POST['lead_id'];
 $action = trim((string)($_POST['action'] ?? 'save_lead'));
 
-$accessibleUserIds = getAccessibleUserIds($link);
-$accessWhere = '';
-if (!isSuperAdmin() && !empty($accessibleUserIds)) {
-    $accessWhere = ' AND l.assigned_to IN (' . implode(',', array_map('intval', $accessibleUserIds)) . ')';
-}
+$accessCondition = getLeadAccessCondition($link, 'l');
+$accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
 
 $leadSql = "
-    SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, m.MAINDATABASE_MOBILE
+    SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status,
+           l.login_bank_name, l.login_mode, l.loan_app_no, l.login_location, l.bank_rm_name, l.dsa_name, l.login_status,
+           l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, l.custom_fields_json, COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE) AS MAINDATABASE_MOBILE
     FROM " . tn('TBL_LEADS') . " l
     LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
     WHERE l.lead_id = ?{$accessWhere}
@@ -42,15 +46,37 @@ $leadRow = mysqli_stmt_get_result($stmt)->fetch_assoc();
 mysqli_stmt_close($stmt);
 
 if (!$leadRow) {
+    if ($isAjaxRequest) {
+        api_error('Lead not found or access denied.', 404);
+    }
     $_SESSION['success_message'] = 'Lead not found.';
-    header("Location: " . url('modules/leads/lead_list.php'));
+    header("Location: " . url('modules/leads/lead_sheet.php'));
     exit;
 }
 
 $accessibleUserIds = getAccessibleUserIds($link);
-$leadForCheck = ['assigned_to' => (int)$leadRow['assigned_to'], 'team_id' => (int)($leadRow['team_id'] ?? 0)];
+$leadForCheck = [
+    'assigned_to' => (int)$leadRow['assigned_to'],
+    'team_id' => (int)($leadRow['team_id'] ?? 0),
+    'login_case_status' => $leadRow['login_case_status'] ?? null,
+];
+
 if (!canEditLead($leadForCheck)) {
+    if ($isAjaxRequest) {
+        api_error('This lead is not in your tray. Pull it into your tray first.', 403);
+    }
     $_SESSION['success_message'] = 'This lead is not in your tray. Pull it into your tray first.';
+    $_SESSION['flash_class'] = 'danger';
+    header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId));
+    exit;
+}
+
+if (!canEditLeadFields($leadRow)) {
+    $lockMsg = 'This lead is finalized and locked. Only Admin or Super Admin can edit it.';
+    if ($isAjaxRequest) {
+        api_error($lockMsg, 403);
+    }
+    $_SESSION['success_message'] = $lockMsg;
     $_SESSION['flash_class'] = 'danger';
     header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId));
     exit;
@@ -79,6 +105,8 @@ try {
     }
 
     $statusOptions = leadStatusOptions();
+    $salesStageOptions = leadSalesStageOptions();
+    $caseStatusOptions = loginCaseStatusOptions();
     $loginModeOptions = loginModeOptions();
 
     $payload = [
@@ -94,8 +122,10 @@ try {
         'promo_code' => trim((string)($_POST['promo_code'] ?? '')),
         'assigned_to' => (int)($_POST['assigned_to'] ?? 0),
         'login_bank_name' => trim((string)($_POST['login_bank_name'] ?? '')),
-        'lead_status_new' => trim((string)($_POST['lead_status_new'] ?? 'LEAD')),
-        'login_mode' => trim((string)($_POST['login_mode'] ?? '')),
+        'lead_stage_new' => strtoupper(trim((string)($_POST['lead_stage_new'] ?? ($leadRow['lead_stage_new'] ?? 'NEW')))),
+        'login_case_status' => strtoupper(trim((string)($_POST['login_case_status'] ?? ($leadRow['login_case_status'] ?? '')))),
+        'lead_status_new' => strtoupper(trim((string)($_POST['lead_status_new'] ?? ($leadRow['lead_status_new'] ?? 'LEAD')))),
+        'login_mode' => strtoupper(trim((string)($_POST['login_mode'] ?? ''))),
         'loan_type' => trim((string)($_POST['loan_type'] ?? '')),
         'loan_app_no' => trim((string)($_POST['loan_app_no'] ?? '')),
         'login_location' => trim((string)($_POST['login_location'] ?? '')),
@@ -104,12 +134,26 @@ try {
         'remarks' => trim((string)($_POST['remarks'] ?? '')),
         'dsa_name' => trim((string)($_POST['dsa_name'] ?? '')),
         'other_info' => trim((string)($_POST['other_info'] ?? '')),
+        'other_info_2' => trim((string)($_POST['other_info_2'] ?? ($leadRow['other_info_2'] ?? ''))),
         'next_followup_at' => normalizeFollowupDate($_POST['next_followup_at'] ?? null),
         'login_status' => trim((string)($_POST['login_status'] ?? '')),
         'rework_flag' => (int)($_POST['rework_flag'] ?? 0),
         'rework_stage' => trim((string)($_POST['rework_stage'] ?? ''))
     ];
 
+    if (!canEditBankLoginFields()) {
+        $payload['login_bank_name'] = (string)($leadRow['login_bank_name'] ?? '');
+        $payload['login_mode'] = (string)($leadRow['login_mode'] ?? '');
+        $payload['loan_app_no'] = (string)($leadRow['loan_app_no'] ?? '');
+        $payload['login_location'] = (string)($leadRow['login_location'] ?? '');
+        $payload['bank_rm_name'] = (string)($leadRow['bank_rm_name'] ?? '');
+        $payload['dsa_name'] = (string)($leadRow['dsa_name'] ?? '');
+        $payload['login_status'] = (string)($leadRow['login_status'] ?? '');
+    }
+
+    if (($_POST['keep_existing_mobile'] ?? '') === '1' && !empty($leadRow['MAINDATABASE_MOBILE'])) {
+        $payload['mobile'] = (string)$leadRow['MAINDATABASE_MOBILE'];
+    }
     if ($payload['customer_name'] === '' || $payload['mobile'] === '') {
         throw new RuntimeException('Customer name and mobile number are required.');
     }
@@ -118,21 +162,46 @@ try {
         throw new RuntimeException('Enter a valid 10-digit Indian mobile number (e.g. 9876543210 or +91 98765 43210).');
     }
     $payload['mobile'] = $cleanMobile;
-    if ($payload['assigned_to'] <= 0) {
-        throw new RuntimeException('Please select an assigned employee.');
-    }
+    $prevAssignedTo = (int)($leadRow['assigned_to'] ?? 0);
     if (!canEditLeadAssignment()) {
-        $payload['assigned_to'] = (int)$leadRow['assigned_to'];
-    } elseif (!canAssignLeadToUserId($link, $payload['assigned_to'])) {
-        throw new RuntimeException('You do not have permission to assign this lead to the selected employee.');
+        $payload['assigned_to'] = $prevAssignedTo;
+    } elseif ($payload['assigned_to'] !== $prevAssignedTo) {
+        if ($payload['assigned_to'] <= 0) {
+            throw new RuntimeException('Please select an assigned employee.');
+        }
+        if (!canAssignLeadToUserId($link, $payload['assigned_to'])) {
+            throw new RuntimeException('You do not have permission to assign this lead to the selected employee.');
+        }
     }
 
     $payload['team_id'] = 0;
     if ($payload['assigned_to'] > 0) {
-        $tu = mysqli_fetch_assoc(mysqli_query($link, "SELECT TEAM_ID FROM " . tn('TBL_USERS') . " WHERE ID = {$payload['assigned_to']}"));
-        if ($tu) {
-            $payload['team_id'] = (int)$tu['TEAM_ID'];
+        $tuStmt = mysqli_prepare($link, "SELECT TEAM_ID FROM " . tn('TBL_USERS') . " WHERE ID = ? LIMIT 1");
+        if ($tuStmt) {
+            mysqli_stmt_bind_param($tuStmt, 'i', $payload['assigned_to']);
+            mysqli_stmt_execute($tuStmt);
+            $tu = mysqli_stmt_get_result($tuStmt)->fetch_assoc();
+            mysqli_stmt_close($tuStmt);
+            if ($tu) {
+                $payload['team_id'] = (int)$tu['TEAM_ID'];
+            }
         }
+    }
+
+    if (!in_array($payload['lead_stage_new'], $salesStageOptions, true)) {
+        $payload['lead_stage_new'] = (string)($leadRow['lead_stage_new'] ?? 'NEW');
+    }
+    if ($payload['login_case_status'] !== '' && !in_array($payload['login_case_status'], $caseStatusOptions, true)) {
+        $payload['login_case_status'] = (string)($leadRow['login_case_status'] ?? '');
+    }
+    $loginCaseStatusVal = $payload['login_case_status'] !== '' ? $payload['login_case_status'] : null;
+
+    $prevSalesStage = strtoupper(trim((string)($leadRow['lead_stage_new'] ?? 'NEW')));
+    $prevCaseStatus = strtoupper(trim((string)($leadRow['login_case_status'] ?? '')));
+    $statusChanged = ($payload['lead_stage_new'] !== $prevSalesStage) || (($loginCaseStatusVal ?? '') !== $prevCaseStatus);
+
+    if (isLeadLockedFinal($leadRow) && !canChangeFinalLeadStatus() && $statusChanged) {
+        throw new RuntimeException('This lead is finalized and locked. Only Admin or Super Admin can change its status.');
     }
 
     if (!in_array($payload['lead_status_new'], $statusOptions, true)) {
@@ -142,25 +211,12 @@ try {
         $payload['login_mode'] = '';
     }
 
-    // Stage gating for the loan workflow
-    $stageOrder = array_flip(['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT']);
-    $canMoveStage = canMoveLeadStage();
-    $prevStage = $leadRow['lead_status_new'] ?? 'LEAD';
-    if (!$canMoveStage) {
-        $payload['lead_status_new'] = $prevStage;
-    }
-    $newStage = $payload['lead_status_new'];
-    $prevStage = $leadRow['lead_status_new'] ?? 'LEAD';
-    $newRank = $stageOrder[$newStage] ?? 0;
-    $prevRank = $stageOrder[$prevStage] ?? 0;
-    // Cannot advance past INTERNAL_UNDERWRITING unless already there or beyond
-    if ($newStage !== 'REJECT' && $newRank > $stageOrder['INTERNAL_UNDERWRITING'] && $prevRank < $stageOrder['INTERNAL_UNDERWRITING']) {
-        throw new RuntimeException('Complete Internal Underwriting before Bank Login.');
-    }
-    // BANK_UNDERWRITING requires successful bank login
-    if (in_array($newStage, ['BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED'], true) && $payload['login_status'] !== 'SUCCESS') {
-        throw new RuntimeException('Set Login Status to Success before Bank Underwriting.');
-    }
+    $payload['lead_status_new'] = syncLegacyLeadStatus($payload['lead_stage_new'], $loginCaseStatusVal);
+
+    $isFinalNow = in_array((string)$loginCaseStatusVal, ['DISBURSED', 'REJECT'], true) || $payload['lead_stage_new'] === 'REJECT';
+    $isLockedFinalVal = $isFinalNow ? 1 : 0;
+    $lockedAtVal = $isFinalNow ? ($leadRow['locked_at'] ?: date('Y-m-d H:i:s')) : null;
+    $lockedByVal = $isFinalNow ? ($leadRow['locked_by'] ?: USER_ID) : null;
     // Validate login_status / rework_stage enums
     if ($payload['login_status'] !== '' && !in_array($payload['login_status'], ['PENDING', 'SUCCESS', 'REWORK_PENDING', 'REJECTED'], true)) {
         $payload['login_status'] = '';
@@ -172,6 +228,20 @@ try {
         $payload['rework_flag'] = 0;
         $payload['rework_stage'] = '';
     }
+
+    $existingCustom = json_decode((string)($leadRow['custom_fields_json'] ?? ''), true);
+    if (!is_array($existingCustom)) {
+        $existingCustom = [];
+    }
+    $rawCustom = is_array($_POST['custom_fields'] ?? null) ? $_POST['custom_fields'] : [];
+    $actorRole = defined('USER_ROLE') ? (string)USER_ROLE : (string)($_SESSION['role'] ?? '');
+    $customRes = function_exists('extractSanitizedCustomFields')
+        ? extractSanitizedCustomFields($link, $rawCustom, $existingCustom, $actorRole)
+        : ['ok' => true, 'json' => ($leadRow['custom_fields_json'] ?? null)];
+    if (!($customRes['ok'] ?? true)) {
+        throw new RuntimeException((string)($customRes['message'] ?? 'Invalid custom fields.'));
+    }
+    $customFieldsJson = $customRes['json'] ?? null;
 
     $custIdExclude = (int)$leadRow['cust_id'];
     $stmtDup = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE = ? AND ID <> ? LIMIT 1");
@@ -220,10 +290,13 @@ try {
         $link,
         "UPDATE " . tn('TBL_LEADS') . "
          SET assigned_to = ?, team_id = ?, login_date = ?, net_salary = ?, salary_account = ?, bank_name = ?,
-              loan_amount = ?, loan_tenure = ?, promo_code = ?, login_bank_name = ?, lead_status_new = ?,
+              loan_amount = ?, loan_tenure = ?, promo_code = ?, login_bank_name = ?,
+              lead_stage_new = ?, login_case_status = ?, lead_status_new = ?,
               login_mode = ?, loan_type = ?, loan_app_no = ?, login_location = ?, bank_rm_name = ?,
-              bt_details = ?, remarks = ?, dsa_name = ?, next_followup_at = ?, lead_status = ?,
-              login_status = ?, rework_flag = ?, rework_stage = ?, updated_by = ?, updated_at = NOW()
+              bt_details = ?, remarks = ?, dsa_name = ?, other_info_2 = ?, next_followup_at = ?, lead_status = ?,
+              login_status = ?, rework_flag = ?, rework_stage = ?,
+              is_locked_final = ?, locked_at = ?, locked_by = ?, custom_fields_json = ?,
+              updated_by = ?, updated_at = NOW()
           WHERE lead_id = ?"
     );
     $assignedTo = $payload['assigned_to'];
@@ -236,6 +309,7 @@ try {
     $loanTenure = $payload['loan_tenure'];
     $promoCode = $payload['promo_code'];
     $loginBankName = $payload['login_bank_name'];
+    $leadStageNew = $payload['lead_stage_new'];
     $leadStatusNew = $payload['lead_status_new'];
     $loginMode = $payload['login_mode'];
     $loanType = $payload['loan_type'];
@@ -245,6 +319,7 @@ try {
     $btDetails = $payload['bt_details'];
     $remarks = $payload['remarks'];
     $dsaName = $payload['dsa_name'];
+    $otherInfo2 = $payload['other_info_2'];
     $nextFollowupAt = $payload['next_followup_at'];
     $loginStatus = $payload['login_status'];
     $reworkFlag = $payload['rework_flag'];
@@ -252,7 +327,7 @@ try {
     $updatedBy = USER_ID;
     mysqli_stmt_bind_param(
         $stmt,
-        'iissssssssssssssssssssisii',
+        'iisssssssssssssssssssssssisisisii',
         $assignedTo,
         $teamId,
         $loginDate,
@@ -263,6 +338,8 @@ try {
         $loanTenure,
         $promoCode,
         $loginBankName,
+        $leadStageNew,
+        $loginCaseStatusVal,
         $leadStatusNew,
         $loginMode,
         $loanType,
@@ -272,11 +349,16 @@ try {
         $btDetails,
         $remarks,
         $dsaName,
+        $otherInfo2,
         $nextFollowupAt,
         $legacyStatus,
         $loginStatus,
         $reworkFlag,
         $reworkStage,
+        $isLockedFinalVal,
+        $lockedAtVal,
+        $lockedByVal,
+        $customFieldsJson,
         $updatedBy,
         $leadId
     );
@@ -294,11 +376,17 @@ try {
 
     mysqli_commit($link);
     $transactionStarted = false;
+    if ($isAjaxRequest) {
+        api_send_json(['success' => true, 'message' => 'Lead updated successfully.', 'lead_id' => $leadId]);
+    }
     $_SESSION['success_message'] = 'Lead updated successfully.';
     $_SESSION['flash_class'] = 'success';
 } catch (Throwable $e) {
     if ($transactionStarted) {
         mysqli_rollback($link);
+    }
+    if ($isAjaxRequest) {
+        api_error('Update failed: ' . $e->getMessage(), 400);
     }
     $_SESSION['success_message'] = 'Update failed: ' . $e->getMessage();
     $_SESSION['flash_class'] = 'danger';

@@ -918,6 +918,22 @@ Strictly aligned the entire project with `zoho-crm-ui-ux-skill.md` (enterprise h
 - Fixed duplicate call-count increments: the selected record is no longer updated a second time during normalized-phone synchronization.
 - Verification: `C:\xampp\php\php.exe -l php_scripts\lead_distribution_engine.php` passed; `tests/test_lead_distribution_engine.php` passed 34/34 assertions.
 
+## Leads Two-Stage Workflow & Google Sheet Lead Register (2026-12-03)
+- **Two-Stage Architecture (`leads` table)**:
+  - **Sales Phase (`lead_stage_new`)**: `NEW` -> `FOLLOWUP` -> `DOC_PICKUP` (or `REJECT`). Legacy `lead_status_new` is kept synchronized via `syncLegacyLeadStatus()` in `modules/leads/lead_common.php`.
+  - **Login / Case Phase (`login_case_status`)**: `LOGIN_QUEUE` <-> `REWORK` -> `LOGIN` -> `HOLD` / `PENDING` / `BANK_UNDERWRITING` -> `SANCTIONED` -> `DISBURSED` / `REJECT`. Supports `login_mode` (`ONLINE`, `OFFLINE`, `EXPRESS`), `rework_flag` / `rework_reason` / `rework_count`, `other_info_2`, and multi-bank cloning (`parent_lead_id` via `cloneLeadToBank()`).
+- **`Back Office` Role**:
+  - Hierarchy level 2 (`getRoleHierarchyLevel('Back Office') === 2`), `isBackOffice()` helper, and `back_office_queue` permission.
+  - Branch-scoped (`admin_id`) visibility and edit access restricted to leads with `login_case_status IS NOT NULL` (`getLeadAccessCondition()`, `canViewLead()`, `canEditLead()`).
+- **Finality Lock**:
+  - Moving a lead to `DISBURSED` or `REJECT` sets `is_locked_final = 1`, `locked_at`, and `locked_by`.
+  - Only `Admin` and `Super Admin` (`canChangeFinalLeadStatus()`) can modify or unlock a finalized lead; `Officer`, `Supervisor`, `Back Office`, and `Manager` are blocked.
+- **Files & Services**:
+  - `modules/leads/lead_sheet.php`: Sheet-style lead register UI with workflow tabs (`all`, `login_queue`, `rework`, `login_cases`, `disbursed`, `rejected`) and search/filters.
+  - `modules/leads/php_scripts/lead_sheet_data.php` & `modules/leads/lead_sheet_service.php`: DataTables/sheet dataset endpoint and query service (`buildLeadSheetTabCondition()`, `fetchLeadSheetDataset()`).
+  - `modules/leads/php_scripts/lead_queue_action.php` & `modules/leads/lead_queue_service.php`: CSRF-protected workflow transition endpoint and service (`updateLeadSalesStage()`, `pushLeadToLoginQueue()`, `sendLeadToRework()`, `pushLeadToBankLogin()`, `updateLeadCaseStatus()`, `cloneLeadToBank()`).
+  - `php_scripts/api_auth.php`: `syncCallToLeadsAndPipeline()` populates `lead_stage_new = 'NEW'` on mobile API lead inserts and syncs `lead_stage_new = 'FOLLOWUP'` on callback updates while in the sales phase.
+
 
 
 

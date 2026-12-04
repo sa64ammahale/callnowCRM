@@ -815,6 +815,19 @@ $(document).ready(function() {
                     }[data] || 'badge-secondary';
                     return `<span class="badge ${badge}">${data || 'Not Called'}</span>`;
                 }
+            },
+            {
+                orderable: false,
+                searchable: false,
+                targets: 8,
+                className: 'text-nowrap text-center',
+                render: function(data, type, row) {
+                    const id = row[1];
+                    return `<div class="d-inline-flex align-items-center gap-1">
+                        <button type="button" class="btn btn-sm btn-outline-primary btn-edit" data-id="${id}" title="Edit Record"><i class="bi bi-pencil-square"></i></button>
+                        <button type="button" class="btn btn-sm btn-outline-danger btn-del" data-id="${id}" title="Delete Record"><i class="bi bi-trash"></i></button>
+                    </div>`;
+                }
             }
         ],
         language: {

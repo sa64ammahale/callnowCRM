@@ -9,14 +9,9 @@ mysqli_set_charset($link, 'utf8mb4');
 
 $leadDateFilter = getLeadDateFilterConfig();
 $whereClauses = [];
-$accessibleUserIds = getAccessibleUserIds($link);
-if (!isSuperAdmin()) {
-    if (!empty($accessibleUserIds)) {
-        $inIds = implode(',', array_map('intval', $accessibleUserIds));
-        $whereClauses[] = "l.assigned_to IN ($inIds)";
-    } else {
-        $whereClauses[] = "l.assigned_to = " . (int)USER_ID;
-    }
+$accessCondition = getLeadAccessCondition($link, 'l');
+if ($accessCondition !== null) {
+    $whereClauses[] = $accessCondition;
 }
 if (!empty($leadDateFilter['sql']) && $leadDateFilter['sql'] !== '1=1') {
     $whereClauses[] = $leadDateFilter['sql'];
@@ -31,26 +26,32 @@ $viewParams = array_filter([
 $viewQs = !empty($viewParams) ? ('?' . http_build_query($viewParams)) : '';
 $listUrl = url('modules/leads/lead_list.php') . $viewQs;
 $pipelineUrl = url('modules/leads/lead_pipeline.php') . $viewQs;
+$sheetUrl = url('modules/leads/lead_sheet.php') . $viewQs;
 $dashUrl = url('modules/leads/leads_dashboard.php') . $viewQs;
 
-$statusMeta = leadStatusMeta();
-$statusCounts = array_fill_keys(array_keys($statusMeta), 0);
+$allStageKeys = ['NEW', 'FOLLOWUP', 'DOC_PICKUP', 'LOGIN_QUEUE', 'REWORK', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
+$statusCounts = array_fill_keys($allStageKeys, 0);
 
 $countSql = "
     SELECT
-        SUM(CASE WHEN l.lead_status_new = 'LEAD' THEN 1 ELSE 0 END) AS cnt_LEAD,
-        SUM(CASE WHEN l.lead_status_new = 'FOLLOWUP' THEN 1 ELSE 0 END) AS cnt_FOLLOWUP,
-        SUM(CASE WHEN l.lead_status_new = 'INTERNAL_UNDERWRITING' THEN 1 ELSE 0 END) AS cnt_INTERNAL_UNDERWRITING,
-        SUM(CASE WHEN l.lead_status_new = 'LOGIN' THEN 1 ELSE 0 END) AS cnt_LOGIN,
-        SUM(CASE WHEN l.lead_status_new = 'BANK_UNDERWRITING' THEN 1 ELSE 0 END) AS cnt_BANK_UNDERWRITING,
-        SUM(CASE WHEN l.lead_status_new = 'SANCTIONED' THEN 1 ELSE 0 END) AS cnt_SANCTIONED,
-        SUM(CASE WHEN l.lead_status_new = 'DISBURSED' THEN 1 ELSE 0 END) AS cnt_DISBURSED,
-        SUM(CASE WHEN l.lead_status_new = 'REJECT' THEN 1 ELSE 0 END) AS cnt_REJECT,
+        SUM(CASE WHEN (l.login_case_status IS NULL OR l.login_case_status = '') AND COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW') = 'NEW' THEN 1 ELSE 0 END) AS cnt_NEW,
+        SUM(CASE WHEN (l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'FOLLOWUP' THEN 1 ELSE 0 END) AS cnt_FOLLOWUP,
+        SUM(CASE WHEN (l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'DOC_PICKUP' THEN 1 ELSE 0 END) AS cnt_DOC_PICKUP,
+        SUM(CASE WHEN (l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'REJECT' THEN 1 ELSE 0 END) AS cnt_SALES_REJECT,
+        SUM(CASE WHEN l.login_case_status = 'LOGIN_QUEUE' THEN 1 ELSE 0 END) AS cnt_LOGIN_QUEUE,
+        SUM(CASE WHEN l.login_case_status = 'REWORK' THEN 1 ELSE 0 END) AS cnt_REWORK,
+        SUM(CASE WHEN l.login_case_status = 'LOGIN' THEN 1 ELSE 0 END) AS cnt_LOGIN,
+        SUM(CASE WHEN l.login_case_status = 'HOLD' THEN 1 ELSE 0 END) AS cnt_HOLD,
+        SUM(CASE WHEN l.login_case_status = 'PENDING' THEN 1 ELSE 0 END) AS cnt_PENDING,
+        SUM(CASE WHEN l.login_case_status = 'BANK_UNDERWRITING' THEN 1 ELSE 0 END) AS cnt_BANK_UNDERWRITING,
+        SUM(CASE WHEN l.login_case_status = 'SANCTIONED' THEN 1 ELSE 0 END) AS cnt_SANCTIONED,
+        SUM(CASE WHEN l.login_case_status = 'DISBURSED' THEN 1 ELSE 0 END) AS cnt_DISBURSED,
+        SUM(CASE WHEN l.login_case_status = 'REJECT' THEN 1 ELSE 0 END) AS cnt_CASE_REJECT,
         COUNT(*) AS total_all,
         SUM(CASE WHEN DATE(l.next_followup_at) = CURDATE() THEN 1 ELSE 0 END) AS cnt_today_followup,
         SUM(CASE WHEN DATE_FORMAT(l.login_date, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m') THEN 1 ELSE 0 END) AS cnt_month_logins,
         SUM(CASE WHEN DATE(l.created_at) = CURDATE() THEN 1 ELSE 0 END) AS cnt_today_new,
-        SUM(CASE WHEN l.rework_flag = 1 THEN 1 ELSE 0 END) AS cnt_rework_all,
+        SUM(CASE WHEN l.rework_flag = 1 OR l.login_case_status = 'REWORK' THEN 1 ELSE 0 END) AS cnt_rework_all,
         SUM(CASE WHEN l.rework_flag = 1 AND l.rework_stage = 'INTERNAL' THEN 1 ELSE 0 END) AS cnt_rework_internal,
         SUM(CASE WHEN l.rework_flag = 1 AND l.rework_stage = 'BANK' THEN 1 ELSE 0 END) AS cnt_rework_bank,
         SUM(CASE WHEN l.login_status = 'PENDING' THEN 1 ELSE 0 END) AS cnt_login_pending,
@@ -75,22 +76,31 @@ $loginSuccess = (int)($row['cnt_login_success'] ?? 0);
 $loginRejected = (int)($row['cnt_login_rejected'] ?? 0);
 $loginNone = (int)($row['cnt_login_none'] ?? 0);
 
-foreach (['LEAD','FOLLOWUP','INTERNAL_UNDERWRITING','LOGIN','BANK_UNDERWRITING','SANCTIONED','DISBURSED','REJECT'] as $k) {
+foreach (['NEW', 'FOLLOWUP', 'DOC_PICKUP', 'LOGIN_QUEUE', 'REWORK', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED'] as $k) {
     $statusCounts[$k] = (int)($row["cnt_$k"] ?? 0);
 }
+$statusCounts['REJECT'] = (int)($row['cnt_SALES_REJECT'] ?? 0) + (int)($row['cnt_CASE_REJECT'] ?? 0);
 
-$activePipeline = $statusCounts['LEAD'] + $statusCounts['FOLLOWUP'] + $statusCounts['INTERNAL_UNDERWRITING'] + $statusCounts['LOGIN'] + $statusCounts['BANK_UNDERWRITING'] + $statusCounts['SANCTIONED'];
+$activePipeline = $statusCounts['NEW'] + $statusCounts['FOLLOWUP'] + $statusCounts['DOC_PICKUP']
+    + $statusCounts['LOGIN_QUEUE'] + $statusCounts['REWORK'] + $statusCounts['LOGIN']
+    + $statusCounts['HOLD'] + $statusCounts['PENDING'] + $statusCounts['BANK_UNDERWRITING']
+    + $statusCounts['SANCTIONED'];
 $conversionBase = max(1, $statusCounts['DISBURSED'] + $activePipeline + $statusCounts['REJECT']);
 $conversionRate = round(($statusCounts['DISBURSED'] / $conversionBase) * 100, 1);
 
 $pipelineSteps = [
-    ['key' => 'LEAD',         'icon' => 'bi-person-plus',   'color' => '#6D45F9', 'label' => 'New Lead'],
-    ['key' => 'FOLLOWUP',     'icon' => 'bi-arrow-repeat',  'color' => '#0090DF', 'label' => 'Follow-up'],
-    ['key' => 'INTERNAL_UNDERWRITING', 'icon' => 'bi-building-check', 'color' => '#4D72E8', 'label' => 'Internal UW'],
-    ['key' => 'LOGIN',        'icon' => 'bi-box-arrow-in-right', 'color' => '#D89012', 'label' => 'Bank Login'],
-    ['key' => 'BANK_UNDERWRITING', 'icon' => 'bi-bank',     'color' => '#8C72FF', 'label' => 'Bank UW'],
-    ['key' => 'SANCTIONED',   'icon' => 'bi-check-circle',  'color' => '#16A66A', 'label' => 'Sanctioned'],
-    ['key' => 'DISBURSED',    'icon' => 'bi-cash-coin',     'color' => '#087A4B', 'label' => 'Disbursed'],
+    ['key' => 'NEW',               'icon' => 'bi-person-plus',        'color' => '#6D45F9', 'label' => 'New'],
+    ['key' => 'FOLLOWUP',          'icon' => 'bi-arrow-repeat',       'color' => '#0090DF', 'label' => 'Follow-up'],
+    ['key' => 'DOC_PICKUP',        'icon' => 'bi-file-earmark-check', 'color' => '#F59E0B', 'label' => 'Doc Pickup'],
+    ['key' => 'LOGIN_QUEUE',       'icon' => 'bi-inbox',              'color' => '#4D72E8', 'label' => 'Login Queue'],
+    ['key' => 'REWORK',            'icon' => 'bi-arrow-counterclockwise', 'color' => '#EF4444', 'label' => 'Rework'],
+    ['key' => 'LOGIN',             'icon' => 'bi-box-arrow-in-right', 'color' => '#D89012', 'label' => 'Login'],
+    ['key' => 'HOLD',              'icon' => 'bi-pause-circle',       'color' => '#CA8A04', 'label' => 'Hold'],
+    ['key' => 'PENDING',           'icon' => 'bi-hourglass-split',    'color' => '#0EA5E9', 'label' => 'Pending'],
+    ['key' => 'BANK_UNDERWRITING', 'icon' => 'bi-bank',               'color' => '#8C72FF', 'label' => 'Bank UW'],
+    ['key' => 'SANCTIONED',        'icon' => 'bi-check-circle',       'color' => '#16A66A', 'label' => 'Sanctioned'],
+    ['key' => 'DISBURSED',         'icon' => 'bi-cash-coin',          'color' => '#087A4B', 'label' => 'Disbursed'],
+    ['key' => 'REJECT',            'icon' => 'bi-x-octagon',          'color' => '#DC2626', 'label' => 'Reject'],
 ];
 $pipelineMax = max(1, max(array_map(function($s) use ($statusCounts) { return $statusCounts[$s['key']] ?? 0; }, $pipelineSteps)));
 $userName = $_SESSION['name'] ?? 'User';
@@ -119,6 +129,9 @@ $userName = $_SESSION['name'] ?? 'User';
         </a>
         <a href="<?= htmlspecialchars($listUrl) ?>" class="btn btn-secondary btn-sm">
             <i class="bi bi-person-lines-fill me-1"></i> View Leads Register
+        </a>
+        <a href="<?= htmlspecialchars($sheetUrl) ?>" class="btn btn-secondary btn-sm">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i> Login Sheet
         </a>
         <?php if (can('manage_leads')): ?>
         <a href="<?= url('modules/leads/lead_insert.php') ?>" class="btn btn-primary btn-sm">
@@ -253,7 +266,7 @@ $userName = $_SESSION['name'] ?? 'User';
                 $cnt = $statusCounts[$step['key']] ?? 0;
                 $pct = $pipelineMax > 0 ? round(($cnt / $pipelineMax) * 100) : 0;
                 ?>
-                <div class="col">
+                <div class="col-6 col-sm-4 col-md-3 col-xl-2">
                     <div class="p-2 border rounded bg-subtle text-center">
                         <div class="text-muted text-uppercase mb-1" style="font-size:0.625rem; font-weight:600;">
                             <i class="bi <?= $step['icon'] ?> me-1" style="color:<?= $step['color'] ?>"></i>
@@ -364,10 +377,25 @@ function escapeHtml(s) {
 
 function leadStatusBadgeClass(status) {
     const cls = {
-        'LEAD': 'bg-primary', 'FOLLOWUP': 'bg-info', 'LOGIN': 'bg-warning',
-        'INTERNAL_UNDERWRITING': 'bg-secondary', 'BANK_UNDERWRITING': 'bg-purple', 'SANCTIONED': 'bg-success', 'DISBURSED': 'bg-dark', 'REJECT': 'bg-danger'
+        'NEW': 'bg-primary', 'LEAD': 'bg-primary',
+        'FOLLOWUP': 'bg-info text-dark',
+        'DOC_PICKUP': 'bg-warning text-dark',
+        'INTERNAL_UNDERWRITING': 'bg-secondary',
+        'LOGIN_QUEUE': 'bg-secondary',
+        'REWORK': 'bg-danger',
+        'LOGIN': 'bg-warning text-dark',
+        'HOLD': 'bg-warning text-dark',
+        'PENDING': 'bg-info text-dark',
+        'BANK_UNDERWRITING': 'bg-purple',
+        'SANCTIONED': 'bg-success',
+        'DISBURSED': 'bg-dark',
+        'REJECT': 'bg-danger'
     };
-    return cls[status] || 'bg-secondary';
+    return cls[String(status || '').toUpperCase()] || 'bg-secondary';
+}
+
+function resolveCardStage(l) {
+    return l.login_case_status || l.lead_stage_new || l.status || l.lead_status_new || 'NEW';
 }
 
 function renderTodayFollowups(data) {
@@ -378,13 +406,14 @@ function renderTodayFollowups(data) {
     }
     container.innerHTML = '<div class="list-group list-group-flush">' + data.map(function(l) {
         var timeStr = l.next_followup_at ? new Date(l.next_followup_at).toLocaleString('en-GB', {day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : 'No time set';
+        var stage = resolveCardStage(l);
         return '<div class="list-group-item px-3 py-2 border-bottom">'
             + '<div class="d-flex justify-content-between align-items-start gap-2">'
             + '<div>'
             + '<a href="' + LEAD_VIEW_URL + '?id=' + l.lead_id + '" class="fw-semibold text-dark small text-decoration-none">' + escapeHtml(l.customer_name) + '</a>'
             + '<div class="text-muted small" style="font-size:0.6875rem;">' + escapeHtml(l.assigned_name) + ' &bull; ' + timeStr + '</div>'
             + '</div>'
-            + '<span class="badge ' + leadStatusBadgeClass(l.lead_status_new) + '">' + escapeHtml(l.lead_status_new) + '</span>'
+            + '<span class="badge ' + leadStatusBadgeClass(stage) + '">' + (Number(l.is_locked_final) === 1 ? '<i class="bi bi-lock-fill me-1"></i>' : '') + escapeHtml(stage) + '</span>'
             + '</div>'
             + '<div class="d-flex align-items-center justify-content-between mt-1">'
             + (window.canViewFullPhone || !l.mobile ? '<a href="tel:' + escapeHtml(l.mobile) + '" class="badge bg-secondary text-decoration-none"><i class="bi bi-telephone me-1"></i>' + escapeHtml(l.mobile || '—') + '</a>' : '<span class="phone-masked badge bg-secondary text-decoration-none" style="cursor:pointer;" data-record-id="' + l.lead_id + '" data-source="LEADS" data-table="" title="Click to reveal number">' + (l.mobile ? '••••••' + String(l.mobile).slice(-4) : '—') + '</span> <button type="button" class="btn btn-sm btn-outline-secondary phone-reveal-btn ms-1" data-record-id="' + l.lead_id + '" data-source="LEADS" data-table="" title="Reveal number"><i class="bi bi-eye"></i></button>')
@@ -401,13 +430,14 @@ function renderRecentLeads(data) {
         return;
     }
     container.innerHTML = '<div class="list-group list-group-flush">' + data.map(function(l) {
+        var stage = resolveCardStage(l);
         return '<div class="list-group-item px-3 py-2 border-bottom">'
             + '<div class="d-flex justify-content-between align-items-start gap-2">'
             + '<div>'
             + '<a href="' + LEAD_VIEW_URL + '?id=' + l.lead_id + '" class="fw-semibold text-dark small text-decoration-none">' + escapeHtml(l.customer_name) + '</a>'
             + '<div class="text-muted small" style="font-size:0.6875rem;">' + escapeHtml(l.company_name || 'Individual') + ' &bull; ' + escapeHtml(l.assigned_name) + '</div>'
             + '</div>'
-            + '<span class="badge ' + leadStatusBadgeClass(l.lead_status_new) + '">' + escapeHtml(l.lead_status_new) + '</span>'
+            + '<span class="badge ' + leadStatusBadgeClass(stage) + '">' + (Number(l.is_locked_final) === 1 ? '<i class="bi bi-lock-fill me-1"></i>' : '') + escapeHtml(stage) + '</span>'
             + '</div>'
             + '<div class="d-flex align-items-center justify-content-between mt-1">'
             + (CAN_VIEW_FULL_PHONE || !l.mobile ? '<a href="tel:' + escapeHtml(l.mobile) + '" class="badge bg-secondary text-decoration-none"><i class="bi bi-telephone me-1"></i>' + escapeHtml(l.mobile || '—') + '</a>' : '<span class="phone-masked badge bg-secondary text-decoration-none" style="cursor:pointer;" data-record-id="' + l.lead_id + '" data-source="LEADS" data-table="" title="Click to reveal number">' + (l.mobile ? '••••••' + String(l.mobile).slice(-4) : '—') + '</span> <button type="button" class="btn btn-sm btn-outline-secondary phone-reveal-btn ms-1" data-record-id="' + l.lead_id + '" data-source="LEADS" data-table="" title="Reveal number"><i class="bi bi-eye"></i></button>')
@@ -424,8 +454,8 @@ async function loadDashboardLists() {
     const base = APP_BASE_URL + '/modules/leads/php_scripts/';
     try {
         const [todayRes, recentRes] = await Promise.all([
-            fetch(base + 'lead_cards_data', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf_token: CSRF_TOKEN, quickStatus: 'PIPELINE', followupMonth: 'current', perPage: '6', page: '1' }) }),
-            fetch(base + 'lead_cards_data', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf_token: CSRF_TOKEN, perPage: '5', page: '1' }) })
+            fetch(base + 'lead_cards_data.php', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf_token: CSRF_TOKEN, quickStatus: 'PIPELINE', followupMonth: 'current', perPage: '6', page: '1' }) }),
+            fetch(base + 'lead_cards_data.php', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf_token: CSRF_TOKEN, perPage: '5', page: '1' }) })
         ]);
         const today = await todayRes.json();
         const recent = await recentRes.json();
