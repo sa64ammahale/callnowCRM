@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-04): Back Office Activity Privacy & User-Form Manager Assignment
+- **Activity Trail**: Back Office users are now server-side restricted to their own activity records in both the rendered page and DataTables endpoint; the User filter is shown as “My Activity Only.”
+- **User form**: When Admin or Super Admin creates or edits a Back Office user, the form hides team and direct-supervisor assignment and offers a multiple-select Manager Branch Access control. Saving replaces the user’s manager-branch mapping; other roles retain the existing team and manager process.
+
 ## Completed Fix (2026-12-04): Back Office Multi-Manager Lead Access
 - **`back_office_manager_access`**: Added self-healing tenant table for assigning each Back Office user to multiple active Manager branches within the same Admin/company branch.
 - **Lead authorization**: Back Office users now view and modify all sales and login leads assigned within their selected Manager branches. An unassigned Back Office user has no branch-lead access. Lead page visits are recorded as `LEAD_ACCESS` activities.

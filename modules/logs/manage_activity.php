@@ -104,7 +104,7 @@ if ($q !== '') {
 if ($date_from !== '') { $where[] = "a.LOG_TIME >= ?"; $types .= 's'; $params[] = $date_from . " 00:00:00"; }
 if ($date_to !== '') { $where[] = "a.LOG_TIME <= ?"; $types .= 's'; $params[] = $date_to . " 23:59:59"; }
 
-if (isOfficer()) {
+if (isOfficer() || isBackOffice()) {
     $where[] = "a.USER_ID = ?";
     $types .= 'i';
     $params[] = USER_ID;
@@ -222,7 +222,7 @@ if (function_exists('getSuperAdminUserIds')) {
         $actUserWhere[] = 'ID NOT IN (' . implode(',', array_map('intval', $sAdminIds)) . ')';
     }
 }
-if (isOfficer()) {
+if (isOfficer() || isBackOffice()) {
     $actUserWhere[] = 'ID = ' . (int)USER_ID;
 } elseif (!isSuperAdmin()) {
     if (!empty($accessibleUserIds)) {
@@ -332,12 +332,15 @@ $baseQuery = $_GET;
         <form class="row g-2 align-items-end" method="GET">
             <div class="col-12 col-sm-6 col-md-2">
                 <label class="form-label small text-muted mb-1">User</label>
-                <select name="filter_user" class="form-select form-select-sm">
-                    <option value="">All Users</option>
+                <select name="filter_user" class="form-select form-select-sm" <?= isBackOffice() ? 'disabled' : '' ?>>
+                    <option value=""><?= isBackOffice() ? 'My Activity Only' : 'All Users' ?></option>
                     <?php foreach ($TBL_USERSList as $uid => $uname): ?>
                         <option value="<?= (int)$uid; ?>" <?= (string)$uid === (string)$filter_user ? 'selected' : '' ?>><?= htmlspecialchars($uname); ?></option>
                     <?php endforeach; ?>
                 </select>
+                <?php if (isBackOffice()): ?>
+                    <input type="hidden" name="filter_user" value="<?= (int)USER_ID ?>">
+                <?php endif; ?>
             </div>
 
             <div class="col-6 col-sm-3 col-md-2">

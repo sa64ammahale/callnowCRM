@@ -82,6 +82,10 @@ if ($isEdit) {
     }
 }
 
+$selectedBackOfficeManagerIds = ($isEdit && ($editUser['ROLE'] ?? '') === 'Back Office')
+    ? getBackOfficeManagerIds($link, (int)$userID)
+    : [];
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $Message = "Invalid session token";
@@ -104,6 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
         $password     = $_POST['password'] ?? '';
         $role         = $_POST['role'] ?? '';
         $team_id      = $_POST['team_id'] ?? '';
+        $backOfficeManagerIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['back_office_manager_ids'] ?? [])))));
         $package      = trim($_POST['package'] ?? '');
         $status       = $_POST['status'] ?? 'Active';
         $daily_calling_limit = isset($_POST['daily_calling_limit']) && $_POST['daily_calling_limit'] !== '' ? max(0, (int)$_POST['daily_calling_limit']) : 250;
@@ -232,13 +237,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                     $teamIdInt = null;
                     $teamInfo = null;
                     $teamSupId = null;
-                    if ($assignedManagerId && $creatorAdminId) {
+                    if (!empty($backOfficeManagerIds)) {
+                        $assignedManagerId = $backOfficeManagerIds[0];
+                    }
+                    if ($assignedManagerId && !$creatorAdminId) {
+                        $managerAdminStmt = mysqli_prepare($link, "SELECT admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' LIMIT 1");
+                        if ($managerAdminStmt) {
+                            mysqli_stmt_bind_param($managerAdminStmt, 'i', $assignedManagerId);
+                            mysqli_stmt_execute($managerAdminStmt);
+                            $managerAdminResult = mysqli_stmt_get_result($managerAdminStmt);
+                            $managerAdmin = $managerAdminResult ? mysqli_fetch_assoc($managerAdminResult) : null;
+                            mysqli_stmt_close($managerAdminStmt);
+                            $creatorAdminId = (int)($managerAdmin['admin_id'] ?? 0) ?: null;
+                        }
+                    }
+                    if (!empty($backOfficeManagerIds) && !$creatorAdminId) {
+                        $Message = 'Select a valid Admin branch before assigning Back Office manager access.';
+                    } elseif (!empty($backOfficeManagerIds) && $creatorAdminId) {
                         $managerBranchStmt = mysqli_prepare($link, "SELECT 1 FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' AND admin_id = ? LIMIT 1");
                         if ($managerBranchStmt) {
-                            mysqli_stmt_bind_param($managerBranchStmt, 'ii', $assignedManagerId, $creatorAdminId);
-                            mysqli_stmt_execute($managerBranchStmt);
-                            $managerBranchResult = mysqli_stmt_get_result($managerBranchStmt);
-                            $managerInBranch = $managerBranchResult && mysqli_fetch_assoc($managerBranchResult);
+                            $managerInBranch = true;
+                            foreach ($backOfficeManagerIds as $backOfficeManagerId) {
+                                mysqli_stmt_bind_param($managerBranchStmt, 'ii', $backOfficeManagerId, $creatorAdminId);
+                                mysqli_stmt_execute($managerBranchStmt);
+                                $managerBranchResult = mysqli_stmt_get_result($managerBranchStmt);
+                                if (!$managerBranchResult || !mysqli_fetch_assoc($managerBranchResult)) {
+                                    $managerInBranch = false;
+                                    break;
+                                }
+                            }
                             mysqli_stmt_close($managerBranchStmt);
                             if (!$managerInBranch) {
                                 $Message = 'Back Office users can only be assigned to a Manager in the same company branch.';
@@ -300,14 +327,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                                     mysqli_stmt_execute($clearTeam);
                                     mysqli_stmt_close($clearTeam);
                                 }
-                                if (!$isEdit && $assignedManagerId) {
+                                $removeMaps = mysqli_prepare($link, "DELETE FROM " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " WHERE back_office_user_id = ?");
+                                if ($removeMaps) {
+                                    mysqli_stmt_bind_param($removeMaps, 'i', $savedUserId);
+                                    mysqli_stmt_execute($removeMaps);
+                                    mysqli_stmt_close($removeMaps);
+                                }
+                                if (!empty($backOfficeManagerIds)) {
                                     $map = mysqli_prepare($link, "INSERT IGNORE INTO " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " (back_office_user_id, manager_user_id, assigned_by) VALUES (?, ?, ?)");
                                     if ($map) {
                                         $actorId = (int)USER_ID;
-                                        mysqli_stmt_bind_param($map, 'iii', $savedUserId, $assignedManagerId, $actorId);
-                                        mysqli_stmt_execute($map);
+                                        foreach ($backOfficeManagerIds as $backOfficeManagerId) {
+                                            mysqli_stmt_bind_param($map, 'iii', $savedUserId, $backOfficeManagerId, $actorId);
+                                            mysqli_stmt_execute($map);
+                                        }
                                         mysqli_stmt_close($map);
                                     }
+                                }
+                            } elseif ($isEdit) {
+                                $removeMaps = mysqli_prepare($link, "DELETE FROM " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " WHERE back_office_user_id = ?");
+                                if ($removeMaps) {
+                                    mysqli_stmt_bind_param($removeMaps, 'i', $savedUserId);
+                                    mysqli_stmt_execute($removeMaps);
+                                    mysqli_stmt_close($removeMaps);
                                 }
                             }
                             $Message = $isEdit ? "User updated successfully!" : "New user created successfully!";
@@ -410,7 +452,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                         <h6 class="fw-bold mb-0 text-dark">Personal Information</h6>
                     </div>
                     <div class="row g-3">
-                        <div class="col-md-6">
+                        <div class="col-md-6" id="teamAssignWrap">
                             <label class="form-label small text-muted mb-1">Full Name <span class="text-danger">*</span></label>
                             <input type="text" name="name" class="form-control form-control-sm" placeholder="e.g. John Doe" value="<?= htmlspecialchars($editUser['NAME'] ?? '') ?>" required>
                         </div>
@@ -549,6 +591,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                                     <?php endforeach; ?>
                                 </select>
                             </div>
+                            <div class="col-md-6 d-none" id="backOfficeManagerAssignWrap">
+                                <label class="form-label small text-muted mb-1">Manager Branch Access</label>
+                                <select name="back_office_manager_ids[]" id="backOfficeManagerSelect" class="form-select form-select-sm" multiple size="5">
+                                    <?php foreach ($allManagers as $mgr): ?>
+                                        <option value="<?= (int)$mgr['ID'] ?>" <?= in_array((int)$mgr['ID'], $selectedBackOfficeManagerIds, true) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($mgr['NAME']) ?> (<?= htmlspecialchars($mgr['LOGIN_ID']) ?>)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="form-text">Select one or more Managers. Back Office users are not assigned to a team or supervisor.</div>
+                            </div>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -627,11 +680,25 @@ function togglePass() {
     var roleSel = document.getElementById('roleSelect');
     var star = document.getElementById('teamRequiredStar');
     var hint = document.getElementById('teamOptionalHint');
+    var teamWrap = document.getElementById('teamAssignWrap');
+    var teamSel = document.getElementById('teamSelect');
+    var managerWrap = document.getElementById('managerAssignWrap');
+    var managerSel = document.getElementById('managerSelect');
+    var backOfficeManagerWrap = document.getElementById('backOfficeManagerAssignWrap');
+    var backOfficeManagerSel = document.getElementById('backOfficeManagerSelect');
     if (!roleSel || !star || !hint) return;
     function syncTeamRequirement() {
-        var optional = roleSel.value === 'Admin' || roleSel.value === 'Manager';
+        var isBackOffice = roleSel.value === 'Back Office';
+        var optional = roleSel.value === 'Admin' || roleSel.value === 'Manager' || isBackOffice;
         star.classList.toggle('d-none', optional);
+        hint.textContent = isBackOffice ? '(Not used for Back Office)' : '(Optional for Admin / Manager)';
         hint.classList.toggle('d-none', !optional);
+        if (teamWrap) teamWrap.classList.toggle('d-none', isBackOffice);
+        if (teamSel) teamSel.disabled = isBackOffice;
+        if (managerWrap) managerWrap.classList.toggle('d-none', isBackOffice);
+        if (managerSel) managerSel.disabled = isBackOffice;
+        if (backOfficeManagerWrap) backOfficeManagerWrap.classList.toggle('d-none', !isBackOffice);
+        if (backOfficeManagerSel) backOfficeManagerSel.disabled = !isBackOffice;
     }
     roleSel.addEventListener('change', syncTeamRequirement);
     syncTeamRequirement();

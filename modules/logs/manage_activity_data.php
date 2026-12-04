@@ -37,7 +37,7 @@ if ($q !== '') {
 if ($date_from !== '') { $where[] = "a.LOG_TIME >= ?"; $types .= 's'; $params[] = $date_from . " 00:00:00"; }
 if ($date_to !== '') { $where[] = "a.LOG_TIME <= ?"; $types .= 's'; $params[] = $date_to . " 23:59:59"; }
 
-if (isOfficer()) {
+if (isOfficer() || isBackOffice()) {
     $where[] = "a.USER_ID = ?";
     $types .= 'i';
     $params[] = $userId;
@@ -58,7 +58,7 @@ $where_sql = count($where) ? 'WHERE ' . implode(' AND ', $where) : '';
 $totalWhereParts = ['1=1'];
 $totalTypes = '';
 $totalParams = [];
-if (isOfficer()) {
+if (isOfficer() || isBackOffice()) {
     $totalWhereParts[] = 'a.USER_ID = ?';
     $totalTypes .= 'i';
     $totalParams[] = $userId;
