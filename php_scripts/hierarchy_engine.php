@@ -115,6 +115,28 @@ function ensureLeadSplitPermissionsSchema(mysqli $link): void {
 
 ensureLeadSplitPermissionsSchema($GLOBALS['link']);
 
+function ensureLeadReportsPermissionSchema(mysqli $link): void {
+    static $done = false;
+    if ($done) return;
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_reports_perm_ready_20261204')) {
+        $done = true;
+        return;
+    }
+
+    try {
+        @$link->query("INSERT IGNORE INTO " . tn('TBL_PERMISSIONS') . " (permission_key, label, category, description, is_system) VALUES ('view_leads_reports', 'View Leads Reports', 'Leads', 'Access Lead Pipeline Reports, KPI growth, and pivot analytics', 1)");
+        @$link->query("INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Super Admin', 'view_leads_reports', 1), ('Admin', 'view_leads_reports', 1), ('Manager', 'view_leads_reports', 1), ('Supervisor', 'view_leads_reports', 1), ('Officer', 'view_leads_reports', 0), ('Back Office', 'view_leads_reports', 0)");
+
+        if (function_exists('crmMarkSchema')) {
+            crmMarkSchema($link, 'lead_reports_perm_ready_20261204');
+        }
+    } catch (\Throwable $e) {}
+
+    $done = true;
+}
+
+ensureLeadReportsPermissionSchema($GLOBALS['link']);
+
 /**
  * Normalize role to one of the 4 primary hierarchy roles
  */

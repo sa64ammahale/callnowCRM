@@ -2179,5 +2179,299 @@ PHP;
     }
 }
 
+echo "\n=== Section 13: view_leads_reports RBAC, Reports Service & Full Excel Export ===\n";
+
+// 13A: view_leads_reports RBAC
+$perm13Res = $link->query("SELECT permission_key, category FROM " . tn('TBL_PERMISSIONS') . " WHERE permission_key = 'view_leads_reports' LIMIT 1");
+$perm13Row = $perm13Res ? $perm13Res->fetch_assoc() : null;
+assertTrue($perm13Row !== null, 'Section 13: view_leads_reports exists in TBL_PERMISSIONS');
+assertSameValue('Leads', $perm13Row['category'] ?? null, 'Section 13: view_leads_reports category is Leads');
+
+$rp13 = [];
+$rp13Res = $link->query("SELECT role, permission_value FROM " . tn('TBL_ROLE_PERMISSIONS') . " WHERE permission_key = 'view_leads_reports'");
+if ($rp13Res) {
+    while ($r = $rp13Res->fetch_assoc()) {
+        $rp13[$r['role']] = (int)$r['permission_value'];
+    }
+}
+foreach (['Supervisor', 'Manager', 'Admin', 'Super Admin'] as $allowedRole) {
+    assertSameValue(1, $rp13[$allowedRole] ?? null, "Section 13: view_leads_reports = 1 for {$allowedRole}");
+}
+foreach (['Officer', 'Back Office'] as $deniedRole) {
+    assertSameValue(0, $rp13[$deniedRole] ?? null, "Section 13: view_leads_reports = 0 for {$deniedRole}");
+}
+
+// 13B: leads_reports_service.php & lead_sheet_export.php existence
+$reportsServiceFile = __DIR__ . '/../modules/leads/leads_reports_service.php';
+$exportEndpointFile = __DIR__ . '/../modules/leads/php_scripts/lead_sheet_export.php';
+assertTrue(file_exists($reportsServiceFile), 'Section 13: leads_reports_service.php exists');
+assertTrue(file_exists($exportEndpointFile), 'Section 13: lead_sheet_export.php exists');
+
+if (file_exists($reportsServiceFile)) {
+    require_once $reportsServiceFile;
+}
+
+$s13LeadIds = [];
+$s13CustIds = [];
+$s13UserIds = [];
+$s13TeamIds = [];
+$s13Tag = 'S13_' . substr(md5((string)microtime(true)), 0, 8);
+
+try {
+    // Create test Manager, Officer 1 (Team 1), Officer 2 (Team 2)
+    $createS13User = function (string $suffix, string $role, ?int $teamId = null, ?int $managerId = null, ?int $adminId = null) use ($link, $s13Tag, &$s13UserIds): int {
+        $uname = strtolower($s13Tag . '_' . $suffix);
+        $name = $s13Tag . '_' . $suffix;
+        $mobile = '91' . str_pad((string)random_int(10000000, 99999999), 8, '0', STR_PAD_LEFT);
+        $hash = password_hash('Test@123', PASSWORD_DEFAULT);
+        $stmt = $link->prepare("INSERT INTO " . tn('TBL_USERS') . " (NAME, MOBILE, LOGIN_ID, PASSWORD, ROLE, TEAM_ID, manager_id, admin_id, STATUS) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Active')");
+        $stmt->bind_param('sssssiii', $name, $mobile, $uname, $hash, $role, $teamId, $managerId, $adminId);
+        $stmt->execute();
+        $uid = (int)$link->insert_id;
+        $stmt->close();
+        $s13UserIds[] = $uid;
+        return $uid;
+    };
+
+    $createS13Team = function (string $suffix, int $mgrId) use ($link, $s13Tag, &$s13TeamIds): int {
+        $tname = $s13Tag . '_Team_' . $suffix;
+        $stmt = $link->prepare("INSERT INTO " . tn('TBL_TEAMS') . " (TEAM_NAME, NAME, MANAGER_ID) VALUES (?, ?, ?)");
+        $stmt->bind_param('ssi', $tname, $tname, $mgrId);
+        $stmt->execute();
+        $tid = (int)$link->insert_id;
+        $stmt->close();
+        $s13TeamIds[] = $tid;
+        return $tid;
+    };
+
+    $mgr1 = $createS13User('Mgr1', 'Manager');
+    $mgr2 = $createS13User('Mgr2', 'Manager');
+    $team1 = $createS13Team('T1', $mgr1);
+    $team2 = $createS13Team('T2', $mgr2);
+    $off1 = $createS13User('Off1', 'Officer', $team1, $mgr1);
+    $off2 = $createS13User('Off2', 'Officer', $team2, $mgr2);
+
+    $createS13Lead = function (
+        string $suffix,
+        string $salesStage,
+        ?string $caseStatus,
+        string $legacyStatus,
+        int $officerId,
+        int $teamId,
+        string $bank,
+        string $loanType,
+        string $location,
+        string $dsa,
+        string $amount,
+        string $dateSql,
+        int $reworkFlag = 0
+    ) use ($link, $s13Tag, &$s13LeadIds, &$s13CustIds): int {
+        $mobile = '94' . str_pad((string)random_int(10000000, 99999999), 8, '0', STR_PAD_LEFT);
+        $name = $s13Tag . '_' . $suffix;
+        $stmtM = $link->prepare("INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY) VALUES (?, ?, 'S13 Corp')");
+        $stmtM->bind_param('ss', $name, $mobile);
+        $stmtM->execute();
+        $custId = (int)$link->insert_id;
+        $stmtM->close();
+        $s13CustIds[] = $custId;
+
+        $stmtL = $link->prepare(
+            "INSERT INTO " . tn('TBL_LEADS') . " (cust_id, NAME, MOBILE, COMPANY_NAME, assigned_to, team_id, lead_stage_new, login_case_status, lead_status_new, bank_name, login_bank_name, loan_type, login_location, dsa_name, loan_amount, rework_flag, created_at, updated_at)
+             VALUES (?, ?, ?, 'S13 Corp', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        );
+        $stmtL->bind_param(
+            'issiisssssssssiss',
+            $custId, $name, $mobile, $officerId, $teamId,
+            $salesStage, $caseStatus, $legacyStatus,
+            $bank, $bank, $loanType, $location, $dsa, $amount, $reworkFlag,
+            $dateSql, $dateSql
+        );
+        $stmtL->execute();
+        $leadId = (int)$link->insert_id;
+        $stmtL->close();
+        $s13LeadIds[] = $leadId;
+        return $leadId;
+    };
+
+    $thisMonthDate = date('Y-m-d 10:00:00');
+    $lastMonthDate = date('Y-m-15 10:00:00', strtotime('first day of last month'));
+
+    // Current month leads (4 leads)
+    $createS13Lead('CM_Disb1', 'DOC_PICKUP', 'DISBURSED', 'DISBURSED', $off1, $team1, 'HDFC', 'Personal Loan', 'Mumbai', 'DSA_Alpha', '500000', $thisMonthDate);
+    $createS13Lead('CM_Sanc1', 'DOC_PICKUP', 'SANCTIONED', 'SANCTIONED', $off1, $team1, 'ICICI', 'Business Loan', 'Delhi', 'DSA_Beta', '300000', $thisMonthDate);
+    $createS13Lead('CM_Rewk1', 'DOC_PICKUP', 'REWORK', 'INTERNAL_UNDERWRITING', $off2, $team2, 'HDFC', 'Personal Loan', 'Mumbai', 'DSA_Alpha', '200000', $thisMonthDate, 1);
+    $createS13Lead('CM_Rej1', 'REJECT', 'REJECT', 'REJECT', $off2, $team2, 'SBI', 'Home Loan', 'Pune', 'DSA_Gamma', '100000', $thisMonthDate);
+
+    // Last month leads (2 leads)
+    $createS13Lead('LM_Disb1', 'DOC_PICKUP', 'DISBURSED', 'DISBURSED', $off1, $team1, 'HDFC', 'Personal Loan', 'Mumbai', 'DSA_Alpha', '250000', $lastMonthDate);
+    $createS13Lead('LM_Login1', 'DOC_PICKUP', 'LOGIN', 'LOGIN', $off2, $team2, 'ICICI', 'Auto Loan', 'Delhi', 'DSA_Beta', '150000', $lastMonthDate);
+
+    // 13C: fetchLeadsReportKpisAndGrowth
+    assertTrue(function_exists('fetchLeadsReportKpisAndGrowth'), 'Section 13: fetchLeadsReportKpisAndGrowth() exists');
+    if (function_exists('fetchLeadsReportKpisAndGrowth')) {
+        $kpiRes = fetchLeadsReportKpisAndGrowth($link, ['range' => 'this_month', 'q' => $s13Tag]);
+        assertSameValue(4, $kpiRes['current']['total'] ?? null, 'Section 13: KPI current.total === 4');
+        assertSameValue(4, $kpiRes['current']['login'] ?? null, 'Section 13: KPI current.login === 4');
+        assertSameValue(1, $kpiRes['current']['sanctioned'] ?? null, 'Section 13: KPI current.sanctioned === 1');
+        assertSameValue(1, $kpiRes['current']['disbursed_count'] ?? null, 'Section 13: KPI current.disbursed_count === 1');
+        assertSameValue(500000.0, (float)($kpiRes['current']['disbursed_volume'] ?? -1), 'Section 13: KPI current.disbursed_volume === 500000');
+        assertSameValue(1, $kpiRes['current']['rejected_count'] ?? null, 'Section 13: KPI current.rejected_count === 1');
+        assertSameValue(1, $kpiRes['current']['rework_count'] ?? null, 'Section 13: KPI current.rework_count === 1');
+
+        assertSameValue(2, $kpiRes['previous']['total'] ?? null, 'Section 13: KPI previous.total === 2');
+        assertSameValue(1, $kpiRes['previous']['disbursed_count'] ?? null, 'Section 13: KPI previous.disbursed_count === 1');
+        assertSameValue(250000.0, (float)($kpiRes['previous']['disbursed_volume'] ?? -1), 'Section 13: KPI previous.disbursed_volume === 250000');
+
+        assertSameValue(2, $kpiRes['growth']['total']['delta'] ?? null, 'Section 13: KPI growth.total.delta === 2');
+        assertSameValue(100.0, (float)($kpiRes['growth']['total']['pct'] ?? -1), 'Section 13: KPI growth.total.pct === 100.0');
+        assertSameValue(250000.0, (float)($kpiRes['growth']['disbursed_volume']['delta'] ?? -1), 'Section 13: KPI growth.disbursed_volume.delta === 250000');
+        assertSameValue(100.0, (float)($kpiRes['growth']['disbursed_volume']['pct'] ?? -1), 'Section 13: KPI growth.disbursed_volume.pct === 100.0');
+    }
+
+    // 13D: fetchLeadsReportStageCards
+    assertTrue(function_exists('fetchLeadsReportStageCards'), 'Section 13: fetchLeadsReportStageCards() exists');
+    if (function_exists('fetchLeadsReportStageCards')) {
+        $cards = fetchLeadsReportStageCards($link, ['range' => 'this_month', 'q' => $s13Tag]);
+        assertTrue(is_array($cards) && count($cards) >= 9, 'Section 13: fetchLeadsReportStageCards returns configured stage cards');
+        $disbCard = null;
+        foreach ($cards as $c) {
+            if (($c['board'] ?? '') === 'login' && ($c['stage_key'] ?? '') === 'DISBURSED') {
+                $disbCard = $c;
+                break;
+            }
+        }
+        assertTrue($disbCard !== null, 'Section 13: Stage cards include login DISBURSED');
+        if ($disbCard) {
+            assertSameValue(1, $disbCard['count'] ?? null, 'Section 13: DISBURSED stage card count === 1');
+            assertSameValue(25.0, (float)($disbCard['pct'] ?? -1), 'Section 13: DISBURSED stage card pct === 25.0');
+            assertSameValue(500000.0, (float)($disbCard['amount'] ?? -1), 'Section 13: DISBURSED stage card amount === 500000');
+        }
+    }
+
+    // 13E: fetchLeadsReportByDimension + hierarchy scoping
+    assertTrue(function_exists('fetchLeadsReportByDimension'), 'Section 13: fetchLeadsReportByDimension() exists');
+    if (function_exists('fetchLeadsReportByDimension')) {
+        foreach (['user', 'role', 'team', 'manager'] as $dim) {
+            $dimRows = fetchLeadsReportByDimension($link, $dim, ['range' => 'all', 'q' => $s13Tag]);
+            assertTrue(is_array($dimRows) && count($dimRows) >= 1, "Section 13: fetchLeadsReportByDimension('{$dim}') returns rows");
+        }
+
+        // Subprocess check for Officer (sees only own) and Manager (sees branch)
+        $s13ScopeScript = <<<'PHP'
+require '__ROOT__/php_scripts/config.php';
+require '__ROOT__/php_scripts/hierarchy_engine.php';
+$uid = __UID__;
+$role = '__ROLE__';
+define('USER_ID', $uid);
+define('USER_ROLE', $role);
+function isSuperAdmin() { return false; }
+function isAdmin() { return false; }
+function isManager() { return USER_ROLE === 'Manager'; }
+function isSupervisor() { return false; }
+function isOfficer() { return USER_ROLE === 'Officer'; }
+function isBackOffice() { return false; }
+function can($k) { return true; }
+function getAccessibleUserIds($l) { return getAuthorizedUserIds($l, USER_ID, USER_ROLE); }
+require '__ROOT__/modules/leads/lead_common.php';
+require '__ROOT__/modules/leads/leads_reports_service.php';
+$rows = fetchLeadsReportByDimension($link, 'user', ['range' => 'all', 'q' => '__TAG__']);
+echo json_encode(['count' => count($rows), 'keys' => array_column($rows, 'key')]);
+PHP;
+        $runScopeCheck = static function (int $uid, string $role) use ($s13ScopeScript, $repoRoot, $s13Tag): ?array {
+            $code = str_replace(['__ROOT__', '__UID__', '__ROLE__', '__TAG__'], [$repoRoot, (string)$uid, $role, $s13Tag], $s13ScopeScript);
+            $tmp = tempnam(sys_get_temp_dir(), 's13sc_');
+            file_put_contents($tmp, "<?php\n" . $code);
+            $out = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($tmp));
+            @unlink($tmp);
+            return is_string($out) ? json_decode(trim($out), true) : null;
+        };
+
+        $off1Scope = $runScopeCheck($off1, 'Officer');
+        assertSameValue([$off1], array_map('intval', $off1Scope['keys'] ?? []), 'Section 13: Officer sees only own leads in dimension report');
+
+        $mgr1Scope = $runScopeCheck($mgr1, 'Manager');
+        assertSameValue([$off1], array_map('intval', $mgr1Scope['keys'] ?? []), 'Section 13: Manager sees only branch leads in dimension report');
+    }
+
+    // 13F: fetchLeadsReportPivot
+    assertTrue(function_exists('fetchLeadsReportPivot'), 'Section 13: fetchLeadsReportPivot() exists');
+    if (function_exists('fetchLeadsReportPivot')) {
+        $expectedPivotCols = ['LOGIN_QUEUE', 'REWORK', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
+        foreach (['officer', 'team', 'manager', 'bank', 'loan_type', 'location', 'dsa'] as $axis) {
+            $pivot = fetchLeadsReportPivot($link, $axis, ['range' => 'all', 'q' => $s13Tag]);
+            assertSameValue($expectedPivotCols, $pivot['columns'] ?? null, "Section 13: Pivot('{$axis}') has expected stage columns");
+            assertTrue(!empty($pivot['rows']), "Section 13: Pivot('{$axis}') returns non-empty rows");
+            assertSameValue(6, $pivot['grand_total']['total']['count'] ?? null, "Section 13: Pivot('{$axis}') grand_total.total.count === 6");
+            assertSameValue(1500000.0, (float)($pivot['grand_total']['total']['amount'] ?? -1), "Section 13: Pivot('{$axis}') grand_total.total.amount === 1500000");
+        }
+    }
+
+    // 13G: fetchLeadSheetDataset length=-1 returns all matching rows
+    $allExportDs = fetchLeadSheetDataset($link, [
+        'mode' => 'all',
+        'tab' => 'all',
+        'search' => $s13Tag,
+        'range' => 'all',
+        'length' => -1,
+    ]);
+    assertSameValue(6, count($allExportDs['rows'] ?? []), 'Section 13: fetchLeadSheetDataset length=-1 returns all 6 matching rows');
+
+    // 13H: lead_sheet_export.php streams .xls and .csv respecting hidden_cols and phone masking
+    $runExport = static function (int $userId, array $getParams) use ($repoRoot): string {
+        $getExport = var_export($getParams, true);
+        $code = <<<PHP
+<?php
+require '{$repoRoot}/php_scripts/config.php';
+\$_SESSION['loggedin'] = true;
+\$_SESSION['id'] = {$userId};
+\$_SESSION['LAST_ACTIVITY'] = time();
+\$_SERVER['REQUEST_METHOD'] = 'GET';
+\$_GET = {$getExport};
+ob_start();
+include '{$repoRoot}/modules/leads/php_scripts/lead_sheet_export.php';
+return;
+PHP;
+        $tmp = tempnam(sys_get_temp_dir(), 's13exp_');
+        file_put_contents($tmp, $code);
+        $out = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($tmp));
+        @unlink($tmp);
+        return (string)$out;
+    };
+
+    $xlsOut = $runExport(1, [
+        'mode' => 'all',
+        'tab' => 'all',
+        'search' => $s13Tag,
+        'range' => 'all',
+        'format' => 'xls',
+        'hidden_cols' => 'net_salary,promo_code',
+    ]);
+    assertTrue(strpos($xlsOut, '<table') !== false, 'Section 13: lead_sheet_export.php outputs HTML table for .xls');
+    assertTrue(strpos($xlsOut, $s13Tag . '_CM_Disb1') !== false, 'Section 13: lead_sheet_export.php .xls contains matching lead');
+    assertTrue(strpos($xlsOut, 'Net Salary') === false, 'Section 13: lead_sheet_export.php respects hidden_cols');
+
+    $csvOut = $runExport(1, [
+        'mode' => 'all',
+        'tab' => 'all',
+        'search' => $s13Tag,
+        'range' => 'all',
+        'format' => 'csv',
+    ]);
+    assertTrue(strpos($csvOut, $s13Tag . '_LM_Login1') !== false, 'Section 13: lead_sheet_export.php .csv contains matching lead');
+} finally {
+    if (!empty($s13LeadIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id IN (" . implode(',', array_map('intval', $s13LeadIds)) . ")");
+    }
+    if (!empty($s13CustIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_MAIN') . " WHERE ID IN (" . implode(',', array_map('intval', $s13CustIds)) . ")");
+    }
+    if (!empty($s13UserIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_USERS') . " WHERE ID IN (" . implode(',', array_map('intval', $s13UserIds)) . ")");
+    }
+    if (!empty($s13TeamIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_TEAMS') . " WHERE ID IN (" . implode(',', array_map('intval', $s13TeamIds)) . ")");
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);
