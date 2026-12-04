@@ -213,11 +213,6 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     $range = trim((string)($params['range'] ?? 'all'));
     $from = trim((string)($params['from'] ?? ''));
     $to = trim((string)($params['to'] ?? ''));
-    $bank = trim((string)($params['bank'] ?? ''));
-    $status = strtoupper(trim((string)($params['status'] ?? '')));
-    $assignedTo = (int)($params['assigned_to'] ?? 0);
-    $teamId = (int)($params['team_id'] ?? 0);
-    $loanType = trim((string)($params['loan_type'] ?? ''));
     $start = max(0, (int)($params['start'] ?? 0));
     $length = (int)($params['length'] ?? 25);
     $orderCol = trim((string)($params['order_col'] ?? 'updated_at'));
@@ -257,38 +252,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     $facetTypes = $baseTypes;
     $facetValues = $baseValues;
 
-    if ($bank !== '') {
-        $facetWhere[] = "(l.login_bank_name = ? OR l.bank_name = ?)";
-        $facetTypes .= 'ss';
-        $facetValues[] = $bank;
-        $facetValues[] = $bank;
-    }
-
-    if ($status !== '') {
-        $facetWhere[] = "(l.login_case_status = ? OR l.lead_stage_new = ? OR l.lead_status_new = ?)";
-        $facetTypes .= 'sss';
-        $facetValues[] = $status;
-        $facetValues[] = $status;
-        $facetValues[] = $status;
-    }
-
-    if ($assignedTo > 0) {
-        $facetWhere[] = "l.assigned_to = ?";
-        $facetTypes .= 'i';
-        $facetValues[] = $assignedTo;
-    }
-
-    if ($teamId > 0) {
-        $facetWhere[] = "COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID) = ?";
-        $facetTypes .= 'i';
-        $facetValues[] = $teamId;
-    }
-
-    if ($loanType !== '') {
-        $facetWhere[] = "l.loan_type = ?";
-        $facetTypes .= 's';
-        $facetValues[] = $loanType;
-    }
+    appendLeadMultiFilterClauses($facetWhere, $facetTypes, $facetValues, $params);
 
     if ($search !== '') {
         $like = '%' . $search . '%';

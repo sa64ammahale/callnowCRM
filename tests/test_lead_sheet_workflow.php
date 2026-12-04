@@ -1921,5 +1921,263 @@ try {
     }
 }
 
+echo "\n=== Section 12: Multi-Select Filter Support (Sheet Service, Pipeline Query & AJAX) ===\n";
+
+$s12LeadIds = [];
+$s12CustIds = [];
+$s12Tag = 'S12_' . substr(md5((string)microtime(true)), 0, 8);
+
+try {
+    $createS12Lead = function (string $suffix, string $stage, ?string $caseStatus, string $legacyStatus, string $bank, int $officerId, int $teamId, string $loanType) use ($link, $s12Tag, &$s12LeadIds, &$s12CustIds): int {
+        $mobile = '95' . str_pad((string)random_int(10000000, 99999999), 8, '0', STR_PAD_LEFT);
+        $name = $s12Tag . '_' . $suffix;
+        $stmtM = mysqli_prepare($link, "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY) VALUES (?, ?, 'S12 Corp')");
+        mysqli_stmt_bind_param($stmtM, 'ss', $name, $mobile);
+        mysqli_stmt_execute($stmtM);
+        $custId = (int)mysqli_insert_id($link);
+        mysqli_stmt_close($stmtM);
+        $s12CustIds[] = $custId;
+
+        $loginBank = $caseStatus !== null ? $bank : null;
+        $salesBank = $caseStatus === null ? $bank : null;
+        $stmtL = mysqli_prepare(
+            $link,
+            "INSERT INTO " . tn('TBL_LEADS') . " (cust_id, NAME, MOBILE, COMPANY_NAME, assigned_to, team_id, lead_stage_new, login_case_status, lead_status_new, bank_name, login_bank_name, loan_type, created_at, updated_at) VALUES (?, ?, ?, 'S12 Corp', ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())"
+        );
+        mysqli_stmt_bind_param($stmtL, 'issiissssss', $custId, $name, $mobile, $officerId, $teamId, $stage, $caseStatus, $legacyStatus, $salesBank, $loginBank, $loanType);
+        mysqli_stmt_execute($stmtL);
+        $leadId = (int)mysqli_insert_id($link);
+        mysqli_stmt_close($stmtL);
+        $s12LeadIds[] = $leadId;
+        return $leadId;
+    };
+
+    $uRows12 = [];
+    $uRes12 = mysqli_query($link, "SELECT ID FROM " . tn('TBL_USERS') . " ORDER BY ID ASC LIMIT 3");
+    while ($uRes12 && ($ur = mysqli_fetch_assoc($uRes12))) {
+        $uRows12[] = (int)$ur['ID'];
+    }
+    $s12U1 = $uRows12[0] ?? 1;
+    $s12U2 = $uRows12[1] ?? ($s12U1 + 1);
+    $s12U3 = $uRows12[2] ?? ($s12U2 + 1);
+
+    $s12T1 = 99301;
+    $s12T2 = 99302;
+    $s12T3 = 99303;
+
+    // Sales leads
+    $idS12Sales1 = $createS12Lead('SalesNew', 'NEW', null, 'LEAD', 'HDFC', $s12U1, $s12T1, 'Personal Loan');
+    $idS12Sales2 = $createS12Lead('SalesFollow', 'FOLLOWUP', null, 'FOLLOWUP', 'ICICI', $s12U2, $s12T2, 'Auto Loan');
+    $idS12Sales3 = $createS12Lead('SalesDoc', 'DOC_PICKUP', null, 'INTERNAL_UNDERWRITING', 'Axis', $s12U3, $s12T3, 'Home Loan');
+
+    // Login leads
+    $idS12Login1 = $createS12Lead('LoginQueue', 'DOC_PICKUP', 'LOGIN_QUEUE', 'INTERNAL_UNDERWRITING', 'HDFC', $s12U1, $s12T1, 'Personal Loan');
+    $idS12Login2 = $createS12Lead('LoginHold', 'DOC_PICKUP', 'HOLD', 'BANK_UNDERWRITING', 'ICICI', $s12U2, $s12T2, 'Auto Loan');
+    $idS12Login3 = $createS12Lead('LoginDisb', 'DOC_PICKUP', 'DISBURSED', 'DISBURSED', 'SBI', $s12U3, $s12T3, 'Business Loan');
+
+    $s12Script = <<<'PHP'
+require '__ROOT__/php_scripts/config.php';
+require '__ROOT__/php_scripts/hierarchy_engine.php';
+define('USER_ID', 1);
+define('USER_ROLE', 'Super Admin');
+function isSuperAdmin() { return true; }
+function isAdmin() { return false; }
+function isManager() { return false; }
+function isSupervisor() { return false; }
+function isOfficer() { return false; }
+function isBackOffice() { return false; }
+function can($k) { return true; }
+function getAccessibleUserIds($l) { return []; }
+require '__ROOT__/modules/leads/lead_common.php';
+require '__ROOT__/modules/leads/lead_sheet_service.php';
+
+$tag = '__TAG__';
+$u1 = __U1__;
+$u2 = __U2__;
+$t1 = __T1__;
+$t2 = __T2__;
+
+$idsOf = static fn (array $r): array => array_map(static fn ($row) => (int)$row['lead_id'], $r['rows'] ?? []);
+
+$execPipeline = static function (mysqli $link, string $board, array $input): array {
+    $fq = buildLeadPipelineFilterQuery($link, $board, $input);
+    $sql = "SELECT l.lead_id {$fq['joins']} {$fq['where']} ORDER BY l.lead_id ASC";
+    $stmt = mysqli_prepare($link, $sql);
+    if (!$stmt) {
+        return ['error' => mysqli_error($link), 'ids' => [], 'where' => $fq['where']];
+    }
+    if ($fq['types'] !== '' && !empty($fq['values'])) {
+        mysqli_stmt_bind_param($stmt, $fq['types'], ...$fq['values']);
+    }
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    $ids = [];
+    while ($res && ($row = mysqli_fetch_assoc($res))) {
+        $ids[] = (int)$row['lead_id'];
+    }
+    mysqli_stmt_close($stmt);
+    return ['ids' => $ids, 'where' => $fq['where']];
+};
+
+$out = [
+    'sheet_status_arr' => $idsOf(fetchLeadSheetDataset($link, ['mode' => 'all', 'tab' => 'all', 'search' => $tag, 'range' => 'all', 'length' => -1, 'status' => ['LOGIN_QUEUE', 'HOLD']])),
+    'sheet_status_csv' => $idsOf(fetchLeadSheetDataset($link, ['mode' => 'all', 'tab' => 'all', 'search' => $tag, 'range' => 'all', 'length' => -1, 'status' => 'LOGIN_QUEUE, HOLD'])),
+    'sheet_bank_arr' => $idsOf(fetchLeadSheetDataset($link, ['mode' => 'all', 'tab' => 'all', 'search' => $tag, 'range' => 'all', 'length' => -1, 'bank' => ['HDFC', 'ICICI']])),
+    'sheet_officer_arr' => $idsOf(fetchLeadSheetDataset($link, ['mode' => 'all', 'tab' => 'all', 'search' => $tag, 'range' => 'all', 'length' => -1, 'officer_id' => [$u1, $u2]])),
+    'sheet_team_arr' => $idsOf(fetchLeadSheetDataset($link, ['mode' => 'all', 'tab' => 'all', 'search' => $tag, 'range' => 'all', 'length' => -1, 'team_id' => [$t1, $t2]])),
+    'sheet_loan_arr' => $idsOf(fetchLeadSheetDataset($link, ['mode' => 'all', 'tab' => 'all', 'search' => $tag, 'range' => 'all', 'length' => -1, 'loan_type' => ['Personal Loan', 'Auto Loan']])),
+
+    'pipe_sales_status' => $execPipeline($link, 'sales', ['range' => 'all', 'q' => $tag, 'status' => ['NEW', 'FOLLOWUP']]),
+    'pipe_sales_bank' => $execPipeline($link, 'sales', ['range' => 'all', 'q' => $tag, 'bank' => ['HDFC', 'ICICI']]),
+    'pipe_sales_officer' => $execPipeline($link, 'sales', ['range' => 'all', 'q' => $tag, 'officer_id' => [$u1, $u2]]),
+    'pipe_sales_team' => $execPipeline($link, 'sales', ['range' => 'all', 'q' => $tag, 'team_id' => [$t1, $t2]]),
+    'pipe_sales_loan' => $execPipeline($link, 'sales', ['range' => 'all', 'q' => $tag, 'loan_type' => 'Personal Loan,Auto Loan']),
+
+    'pipe_login_status' => $execPipeline($link, 'login', ['range' => 'all', 'q' => $tag, 'status' => ['LOGIN_QUEUE', 'HOLD']]),
+    'pipe_login_bank' => $execPipeline($link, 'login', ['range' => 'all', 'q' => $tag, 'bank' => 'HDFC,ICICI']),
+    'pipe_login_officer' => $execPipeline($link, 'login', ['range' => 'all', 'q' => $tag, 'officer_id' => [$u1, $u2]]),
+    'pipe_login_team' => $execPipeline($link, 'login', ['range' => 'all', 'q' => $tag, 'team_id' => [$t1, $t2]]),
+    'pipe_login_loan' => $execPipeline($link, 'login', ['range' => 'all', 'q' => $tag, 'loan_type' => ['Personal Loan', 'Auto Loan']]),
+];
+
+echo json_encode($out);
+PHP;
+    $s12Script = "<?php\n" . str_replace(
+        ['__ROOT__', '__TAG__', '__U1__', '__U2__', '__T1__', '__T2__'],
+        [$repoRoot, $s12Tag, (string)$s12U1, (string)$s12U2, (string)$s12T1, (string)$s12T2],
+        $s12Script
+    );
+    $s12Tmp = tempnam(sys_get_temp_dir(), 's12_');
+    file_put_contents($s12Tmp, $s12Script);
+    $s12Out = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($s12Tmp));
+    @unlink($s12Tmp);
+    $s12Data = is_string($s12Out) ? json_decode(trim($s12Out), true) : null;
+
+    assertTrue(is_array($s12Data), 'Section 12: multi-select subprocess returned valid JSON');
+    if (is_array($s12Data)) {
+        $sortIds = static function (array $ids): array {
+            sort($ids);
+            return array_values($ids);
+        };
+
+        assertSameValue(
+            $sortIds([$idS12Login1, $idS12Login2]),
+            $sortIds($s12Data['sheet_status_arr'] ?? []),
+            'Section 12: fetchLeadSheetDataset status=[LOGIN_QUEUE, HOLD] returns matching leads'
+        );
+        assertSameValue(
+            $sortIds([$idS12Login1, $idS12Login2]),
+            $sortIds($s12Data['sheet_status_csv'] ?? []),
+            'Section 12: fetchLeadSheetDataset status CSV returns matching leads'
+        );
+        assertSameValue(
+            $sortIds([$idS12Sales1, $idS12Sales2, $idS12Login1, $idS12Login2]),
+            $sortIds($s12Data['sheet_bank_arr'] ?? []),
+            'Section 12: fetchLeadSheetDataset bank=[HDFC, ICICI] returns matching leads'
+        );
+        assertSameValue(
+            $sortIds([$idS12Sales1, $idS12Sales2, $idS12Login1, $idS12Login2]),
+            $sortIds($s12Data['sheet_officer_arr'] ?? []),
+            'Section 12: fetchLeadSheetDataset officer_id=[u1, u2] returns matching leads'
+        );
+        assertSameValue(
+            $sortIds([$idS12Sales1, $idS12Sales2, $idS12Login1, $idS12Login2]),
+            $sortIds($s12Data['sheet_team_arr'] ?? []),
+            'Section 12: fetchLeadSheetDataset team_id=[t1, t2] returns matching leads'
+        );
+        assertSameValue(
+            $sortIds([$idS12Sales1, $idS12Sales2, $idS12Login1, $idS12Login2]),
+            $sortIds($s12Data['sheet_loan_arr'] ?? []),
+            'Section 12: fetchLeadSheetDataset loan_type=[Personal Loan, Auto Loan] returns matching leads'
+        );
+
+        assertSameValue(
+            $sortIds([$idS12Sales1, $idS12Sales2]),
+            $sortIds($s12Data['pipe_sales_status']['ids'] ?? []),
+            'Section 12: buildLeadPipelineFilterQuery(sales) status IN matches NEW & FOLLOWUP'
+        );
+        assertTrue(strpos((string)($s12Data['pipe_sales_status']['where'] ?? ''), 'IN (') !== false, 'Section 12: pipeline sales status uses IN (...)');
+        assertSameValue(
+            $sortIds([$idS12Sales1, $idS12Sales2]),
+            $sortIds($s12Data['pipe_sales_bank']['ids'] ?? []),
+            'Section 12: buildLeadPipelineFilterQuery(sales) bank IN matches HDFC & ICICI'
+        );
+        assertSameValue(
+            $sortIds([$idS12Sales1, $idS12Sales2]),
+            $sortIds($s12Data['pipe_sales_officer']['ids'] ?? []),
+            'Section 12: buildLeadPipelineFilterQuery(sales) officer_id IN matches u1 & u2'
+        );
+        assertSameValue(
+            $sortIds([$idS12Sales1, $idS12Sales2]),
+            $sortIds($s12Data['pipe_sales_team']['ids'] ?? []),
+            'Section 12: buildLeadPipelineFilterQuery(sales) team_id IN matches t1 & t2'
+        );
+        assertSameValue(
+            $sortIds([$idS12Sales1, $idS12Sales2]),
+            $sortIds($s12Data['pipe_sales_loan']['ids'] ?? []),
+            'Section 12: buildLeadPipelineFilterQuery(sales) loan_type CSV IN matches Personal Loan & Auto Loan'
+        );
+
+        assertSameValue(
+            $sortIds([$idS12Login1, $idS12Login2]),
+            $sortIds($s12Data['pipe_login_status']['ids'] ?? []),
+            'Section 12: buildLeadPipelineFilterQuery(login) status IN matches LOGIN_QUEUE & HOLD'
+        );
+        assertSameValue(
+            $sortIds([$idS12Login1, $idS12Login2]),
+            $sortIds($s12Data['pipe_login_bank']['ids'] ?? []),
+            'Section 12: buildLeadPipelineFilterQuery(login) bank CSV IN matches HDFC & ICICI'
+        );
+        assertSameValue(
+            $sortIds([$idS12Login1, $idS12Login2]),
+            $sortIds($s12Data['pipe_login_officer']['ids'] ?? []),
+            'Section 12: buildLeadPipelineFilterQuery(login) officer_id IN matches u1 & u2'
+        );
+        assertSameValue(
+            $sortIds([$idS12Login1, $idS12Login2]),
+            $sortIds($s12Data['pipe_login_team']['ids'] ?? []),
+            'Section 12: buildLeadPipelineFilterQuery(login) team_id IN matches t1 & t2'
+        );
+        assertSameValue(
+            $sortIds([$idS12Login1, $idS12Login2]),
+            $sortIds($s12Data['pipe_login_loan']['ids'] ?? []),
+            'Section 12: buildLeadPipelineFilterQuery(login) loan_type IN matches Personal Loan & Auto Loan'
+        );
+    }
+
+    // AJAX endpoints with multi-select array/CSV params
+    $sheetAjaxRes = $runEndpoint('modules/leads/php_scripts/lead_sheet_data.php', 1, 'GET', [
+        'mode' => 'login',
+        'tab' => 'login_all',
+        'search' => $s12Tag,
+        'range' => 'all',
+        'length' => -1,
+        'status' => ['LOGIN_QUEUE', 'HOLD'],
+        'bank' => ['HDFC', 'ICICI'],
+    ]);
+    $sheetAjaxIds = array_map(static fn ($r) => (int)$r['lead_id'], $sheetAjaxRes['data'] ?? []);
+    sort($sheetAjaxIds);
+    $expectedLoginIds = [$idS12Login1, $idS12Login2];
+    sort($expectedLoginIds);
+    assertSameValue($expectedLoginIds, $sheetAjaxIds, 'Section 12: lead_sheet_data.php accepts array status & bank params');
+
+    $pipeAjaxRes = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts',
+        'board' => 'login',
+        'range' => 'all',
+        'q' => $s12Tag,
+        'status' => ['LOGIN_QUEUE', 'HOLD'],
+        'bank' => ['HDFC', 'ICICI'],
+    ]);
+    assertSameValue(2, $pipeAjaxRes['total_all'] ?? null, 'Section 12: lead_pipeline_ajax.php counts accepts array status & bank params');
+} finally {
+    if (!empty($s12LeadIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id IN (" . implode(',', array_map('intval', $s12LeadIds)) . ")");
+    }
+    if (!empty($s12CustIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_MAIN') . " WHERE ID IN (" . implode(',', array_map('intval', $s12CustIds)) . ")");
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);

@@ -1256,6 +1256,86 @@ function getLeadDateFilterConfig(?string $range = null, ?string $from = null, ?s
     ];
 }
 
+function parseLeadFilterMultiValues($raw, bool $intOnly = false): array
+{
+    if ($raw === null || $raw === '') {
+        return [];
+    }
+    $items = is_array($raw) ? $raw : [$raw];
+    $result = [];
+    foreach ($items as $item) {
+        if (is_array($item) || is_object($item)) {
+            continue;
+        }
+        foreach (explode(',', (string)$item) as $part) {
+            $trimmed = trim($part);
+            if ($trimmed === '') {
+                continue;
+            }
+            if ($intOnly) {
+                $intVal = (int)$trimmed;
+                if ($intVal > 0) {
+                    $result[] = $intVal;
+                }
+            } else {
+                $result[] = $trimmed;
+            }
+        }
+    }
+    return array_values(array_unique($result));
+}
+
+function appendLeadMultiFilterClauses(array &$whereClauses, string &$types, array &$values, array $input): array
+{
+    $banks = parseLeadFilterMultiValues($input['bank'] ?? null);
+    if (!empty($banks)) {
+        $ph = implode(', ', array_fill(0, count($banks), '?'));
+        $whereClauses[] = "(l.login_bank_name IN ({$ph}) OR l.bank_name IN ({$ph}))";
+        $types .= str_repeat('s', count($banks) * 2);
+        $values = array_merge($values, $banks, $banks);
+    }
+
+    $statuses = array_values(array_unique(array_map('strtoupper', parseLeadFilterMultiValues($input['status'] ?? null))));
+    if (!empty($statuses)) {
+        $ph = implode(', ', array_fill(0, count($statuses), '?'));
+        $whereClauses[] = "(l.login_case_status IN ({$ph}) OR l.lead_stage_new IN ({$ph}) OR l.lead_status_new IN ({$ph}))";
+        $types .= str_repeat('s', count($statuses) * 3);
+        $values = array_merge($values, $statuses, $statuses, $statuses);
+    }
+
+    $officerIds = parseLeadFilterMultiValues($input['officer_id'] ?? $input['assigned_to'] ?? null, true);
+    if (!empty($officerIds)) {
+        $ph = implode(', ', array_fill(0, count($officerIds), '?'));
+        $whereClauses[] = "l.assigned_to IN ({$ph})";
+        $types .= str_repeat('i', count($officerIds));
+        $values = array_merge($values, $officerIds);
+    }
+
+    $teamIds = parseLeadFilterMultiValues($input['team_id'] ?? null, true);
+    if (!empty($teamIds)) {
+        $ph = implode(', ', array_fill(0, count($teamIds), '?'));
+        $whereClauses[] = "COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID) IN ({$ph})";
+        $types .= str_repeat('i', count($teamIds));
+        $values = array_merge($values, $teamIds);
+    }
+
+    $loanTypes = parseLeadFilterMultiValues($input['loan_type'] ?? null);
+    if (!empty($loanTypes)) {
+        $ph = implode(', ', array_fill(0, count($loanTypes), '?'));
+        $whereClauses[] = "l.loan_type IN ({$ph})";
+        $types .= str_repeat('s', count($loanTypes));
+        $values = array_merge($values, $loanTypes);
+    }
+
+    return [
+        'bank' => $banks,
+        'status' => $statuses,
+        'officer_id' => $officerIds,
+        'team_id' => $teamIds,
+        'loan_type' => $loanTypes,
+    ];
+}
+
 function buildLeadPipelineFilterQuery(mysqli $link, string $board, array $input, ?string $stage = null): array
 {
     $joins = "
@@ -1299,43 +1379,7 @@ function buildLeadPipelineFilterQuery(mysqli $link, string $board, array $input,
         $whereClauses[] = $dateCfg['sql'];
     }
 
-    $bank = trim((string)($input['bank'] ?? ''));
-    if ($bank !== '') {
-        $whereClauses[] = "(l.login_bank_name = ? OR l.bank_name = ?)";
-        $types .= 'ss';
-        $values[] = $bank;
-        $values[] = $bank;
-    }
-
-    $status = strtoupper(trim((string)($input['status'] ?? '')));
-    if ($status !== '') {
-        $whereClauses[] = "(l.login_case_status = ? OR l.lead_stage_new = ? OR l.lead_status_new = ?)";
-        $types .= 'sss';
-        $values[] = $status;
-        $values[] = $status;
-        $values[] = $status;
-    }
-
-    $officerId = (int)($input['officer_id'] ?? $input['assigned_to'] ?? 0);
-    if ($officerId > 0) {
-        $whereClauses[] = "l.assigned_to = ?";
-        $types .= 'i';
-        $values[] = $officerId;
-    }
-
-    $teamId = (int)($input['team_id'] ?? 0);
-    if ($teamId > 0) {
-        $whereClauses[] = "COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID) = ?";
-        $types .= 'i';
-        $values[] = $teamId;
-    }
-
-    $loanType = trim((string)($input['loan_type'] ?? ''));
-    if ($loanType !== '') {
-        $whereClauses[] = "l.loan_type = ?";
-        $types .= 's';
-        $values[] = $loanType;
-    }
+    $multiFilters = appendLeadMultiFilterClauses($whereClauses, $types, $values, $input);
 
     $q = trim((string)($input['q'] ?? $input['search'] ?? ''));
     if ($q !== '') {
@@ -1372,13 +1416,14 @@ function buildLeadPipelineFilterQuery(mysqli $link, string $board, array $input,
             'range' => $dateCfg['range'],
             'from' => $dateCfg['from'],
             'to' => $dateCfg['to'],
-            'bank' => $bank,
-            'status' => $status,
-            'officer_id' => $officerId,
-            'team_id' => $teamId,
-            'loan_type' => $loanType,
+            'bank' => implode(',', $multiFilters['bank']),
+            'status' => implode(',', $multiFilters['status']),
+            'officer_id' => $multiFilters['officer_id'][0] ?? 0,
+            'team_id' => $multiFilters['team_id'][0] ?? 0,
+            'loan_type' => implode(',', $multiFilters['loan_type']),
             'q' => $q,
         ],
+        'multi_filters' => $multiFilters,
     ];
 }
 
