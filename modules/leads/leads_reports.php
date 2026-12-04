@@ -412,8 +412,8 @@ include __DIR__ . '/../../php_scripts/header.php';
     }
 }
 .lr-kpi-card {
-    background: #11131c;
-    border: 1px solid #262b3d;
+    background: linear-gradient(145deg, #111827 0%, #090d18 100%);
+    border: 1px solid #334155;
     border-radius: 0.55rem;
     padding: 0.65rem 0.75rem;
     display: flex;
@@ -432,7 +432,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: #94a3b8;
+    color: #bfdbfe;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -445,7 +445,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 .lr-kpi-prev {
     font-size: 0.69rem;
-    color: #94a3b8;
+    color: #cbd5e1;
 }
 .lr-growth-badge {
     display: inline-flex;
@@ -503,8 +503,8 @@ include __DIR__ . '/../../php_scripts/header.php';
     box-shadow: 0 2px 8px rgba(109, 69, 249, 0.35);
 }
 .lr-filter-card {
-    background: #11131c;
-    border: 1px solid #262b3d;
+    background: linear-gradient(110deg, #080b14 0%, #111827 100%);
+    border: 1px solid #334155;
     border-radius: 0.55rem;
 }
 .ls-filter-bar {
@@ -520,9 +520,20 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 .ls-filter-bar .form-select-sm,
 .ls-filter-bar .form-control-sm {
-    background-color: #171923;
-    border-color: #2d3348;
+    background-color: #131b2c !important;
+    border-color: #475569 !important;
+    color: #f8fafc !important;
+    color-scheme: dark;
+}
+.ls-filter-bar .form-select-sm option {
+    background-color: #131b2c;
     color: #f8fafc;
+}
+.ls-filter-bar .form-select-sm:focus,
+.ls-filter-bar .form-control-sm:focus {
+    background-color: #17213a !important;
+    border-color: #8b5cf6 !important;
+    box-shadow: 0 0 0 0.18rem rgba(139, 92, 246, 0.24);
 }
 .ls-filter-bar .form-select-sm {
     width: auto;
@@ -535,9 +546,9 @@ include __DIR__ . '/../../php_scripts/header.php';
     height: 29px;
     font-size: 0.75rem;
     padding: 0.15rem 0.55rem;
-    background: #171923;
-    border: 1px solid #2d3348;
-    color: #e2e8f0;
+    background: #131b2c;
+    border: 1px solid #475569;
+    color: #f1f5f9;
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
@@ -592,9 +603,9 @@ include __DIR__ . '/../../php_scripts/header.php';
     cursor: pointer;
 }
 .lr-dark-card {
-    background-color: #11131c !important;
-    border: 1px solid #262b3d !important;
-    color: #e2e8f0;
+    background-color: #0b1020 !important;
+    border: 1px solid #334155 !important;
+    color: #f1f5f9;
     border-radius: 0.55rem;
 }
 .lr-dark-card-header {
@@ -684,7 +695,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     white-space: nowrap;
     padding: 0.42rem 0.55rem;
     vertical-align: middle;
-    color: #e2e8f0;
+    color: #f1f5f9;
     border-top: none;
     border-left: none;
     border-right: 1px solid #282e42 !important;
@@ -699,6 +710,11 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 .lr-dark-table tbody tr:hover > td {
     background-color: #2b3148 !important;
+}
+.lr-dark-table .text-secondary,
+.lr-dark-table .text-muted,
+.lr-dark-table .lr-pivot-zero {
+    color: #cbd5e1 !important;
 }
 .lr-dark-table tfoot th,
 .lr-dark-table tfoot td {

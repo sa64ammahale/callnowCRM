@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-04): Leads Reports Dark-Card Contrast
+- **`modules/leads/leads_reports.php`**: Strengthened report-only dark surfaces and text contrast. KPI cards and filter bar now use deep navy-black gradients; select controls force a dark, high-contrast native surface; prior-period, muted, and zero-value text use readable slate tones instead of low-contrast gray. No report logic changed.
+
 ## Completed Fix (2026-12-04): Dark Theme Text Color Contrast & Readability
 - **`assets/css/app-theme.css`**: Added comprehensive `[data-bs-theme="dark"]` block with dark theme design tokens and overrides for all hardcoded dark text colors that would be unreadable on dark backgrounds:
   - Dark text hierarchy: `--text-primary: #F8FAFC`, `--text-secondary: #CBD5E1`, `--text-muted: #94A3B8`, `--text-disabled: #64748B`
