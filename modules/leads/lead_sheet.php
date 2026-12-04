@@ -1621,7 +1621,6 @@ include __DIR__ . '/../../php_scripts/header.php';
             var html = '<div class="ls-action-btns">';
             html += '<button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 ls-btn-edit" data-id="' + id + '" title="Quick Edit"><i class="bi bi-pencil"></i></button>';
             if (canEdit && (!locked || CAN_OVERRIDE_FINAL)) {
-                html += '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 ls-btn-inline-edit" data-id="' + id + '" title="Inline Edit"><i class="bi bi-input-cursor-text"></i></button>';
                 if (cs === '' || cs === 'REWORK') {
                     html += '<button type="button" class="btn btn-outline-info btn-sm py-0 px-1 ls-btn-push-queue" data-id="' + id + '" title="Push to Login Queue"><i class="bi bi-send-check"></i></button>';
                 }
@@ -2004,10 +2003,6 @@ include __DIR__ . '/../../php_scripts/header.php';
         submitInlineEdit(leadId);
     }
 
-    $('#leadSheetTable tbody').on('click', '.ls-btn-inline-edit', function () {
-        enterInlineEdit(Number($(this).data('id')));
-    });
-
     $('#leadSheetTable tbody').on('click', '.ls-btn-inline-cancel', function () {
         exitInlineEdit(Number($(this).data('id')));
     });
@@ -2016,7 +2011,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         handleInlineSave(Number($(this).data('id')));
     });
 
-    $('#leadSheetTable tbody').on('dblclick', 'tr', function (e) {
+    $('#leadSheetTable tbody').on('click', 'tr', function (e) {
         if ($(e.target).closest('a, button, input, select, textarea').length) {
             return;
         }

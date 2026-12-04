@@ -1,7 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
-## Completed Fix (2026-12-04): Leads Reports Dark-Card Contrast
-- **`modules/leads/leads_reports.php`**: Strengthened report-only dark surfaces and text contrast. KPI cards and filter bar now use deep navy-black gradients; select controls force a dark, high-contrast native surface; prior-period, muted, and zero-value text use readable slate tones instead of low-contrast gray. No report logic changed.
+## Completed Fix (2026-12-04): Leads Reports Dark-Card Contrast & Direct Inline Editing
+- **`modules/leads/leads_reports.php`**: Strengthened report-only dark surfaces and text contrast. KPI cards and filter bar now use deep navy-black gradients; select controls force a dark, high-contrast native surface; prior-period, muted, and zero-value text use readable slate tones instead of low-contrast gray. Dark report-card bodies are explicitly filled to prevent the Bootstrap white parent surface from showing.
+- **`modules/leads/lead_sheet.php`**: Removed the redundant Inline Edit action button. Clicking an eligible lead row now enters inline editing directly; action buttons and form controls remain excluded from that trigger.
 
 ## Completed Fix (2026-12-04): Dark Theme Text Color Contrast & Readability
 - **`assets/css/app-theme.css`**: Added comprehensive `[data-bs-theme="dark"]` block with dark theme design tokens and overrides for all hardcoded dark text colors that would be unreadable on dark backgrounds:

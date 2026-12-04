@@ -607,6 +607,11 @@ include __DIR__ . '/../../php_scripts/header.php';
     border: 1px solid #334155 !important;
     color: #f1f5f9;
     border-radius: 0.55rem;
+    overflow: hidden;
+}
+.lr-dark-card > .card-body {
+    background-color: #0b1020 !important;
+    color: #f1f5f9;
 }
 .lr-dark-card-header {
     background-color: #0f111a;
