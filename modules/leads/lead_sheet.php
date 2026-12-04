@@ -142,7 +142,7 @@ if (empty($kanbanStages)) {
     }
 }
 
-$pageTitle = $isSalesMode ? 'Sales Leads' : 'Login Sheet';
+$pageTitle = $isSalesMode ? 'Sales Leads' : 'Login Entry Sheet';
 include __DIR__ . '/../../php_scripts/header.php';
 ?>
 <link rel="stylesheet" href="<?= url('assets/css/pipeline-premium.css') ?>">
@@ -740,7 +740,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     <ol class="breadcrumb mb-2">
         <li class="breadcrumb-item"><a href="<?= url('dashboard.php') ?>">Home</a></li>
         <li class="breadcrumb-item"><a href="<?= htmlspecialchars($sheetUrl, ENT_QUOTES, 'UTF-8') ?>">Leads</a></li>
-        <li class="breadcrumb-item active" aria-current="page"><?= $isSalesMode ? 'Sales Leads' : 'Login Sheet' ?></li>
+        <li class="breadcrumb-item active" aria-current="page"><?= $isSalesMode ? 'Sales Leads' : 'Login Entry Sheet' ?></li>
     </ol>
 </nav>
 
@@ -748,7 +748,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     <div>
         <div class="crm-module-header-title">
             <i class="bi <?= $isSalesMode ? 'bi-person-lines-fill' : 'bi-file-earmark-spreadsheet' ?> text-primary"></i>
-            <h1><?= $isSalesMode ? 'Sales Leads Sheet' : 'Login &amp; Case Tracking Sheet' ?></h1>
+            <h1><?= $isSalesMode ? 'Sales Leads Sheet' : 'Login Entry Sheet' ?></h1>
         </div>
         <p class="crm-module-header-desc"><?= $isSalesMode
             ? 'Active sales pipeline, follow-ups, doc pickup, rework loop, and login queue handoff'
@@ -757,12 +757,17 @@ include __DIR__ . '/../../php_scripts/header.php';
     <div class="crm-module-header-actions">
         <div class="btn-group btn-group-sm" role="group" aria-label="Leads View Toggle">
             <button type="button" id="lsViewSheetBtn" class="btn <?= $activeView === 'sheet' ? 'btn-primary active' : 'btn-secondary' ?>">
-                <i class="bi bi-file-earmark-spreadsheet"></i> <?= $isSalesMode ? 'Sales Sheet' : 'Login Sheet' ?>
+                <i class="bi bi-file-earmark-spreadsheet"></i> <?= $isSalesMode ? 'Sales Sheet' : 'Login Entry Sheet' ?>
             </button>
             <button type="button" id="lsViewKanbanBtn" class="btn <?= $activeView === 'kanban' ? 'btn-primary active' : 'btn-secondary' ?>">
                 <i class="bi bi-kanban"></i> Kanban Board
             </button>
         </div>
+        <?php if ($canExport): ?>
+        <button type="button" id="lsExportExcelBtn" class="btn btn-outline-success btn-sm" title="Export all filtered rows to Excel">
+            <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+        </button>
+        <?php endif; ?>
         <?php if (can('manage_leads')): ?>
         <a href="<?= url('modules/leads/lead_view.php') ?>" class="btn btn-success btn-sm">
             <i class="bi bi-plus-lg"></i> + Add New Lead
@@ -1402,6 +1407,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     var COL_PREF_PAGE_KEY = <?= json_encode($colPrefPageKey) ?>;
     var SAVED_HIDDEN_COLS = <?= json_encode($savedHiddenCols) ?>;
     var DATA_URL = <?= json_encode(url('modules/leads/php_scripts/lead_sheet_data.php')) ?>;
+    var EXPORT_URL = <?= json_encode(url('modules/leads/php_scripts/lead_sheet_export.php')) ?>;
     var QUEUE_ACTION_URL = <?= json_encode(url('modules/leads/php_scripts/lead_queue_action.php')) ?>;
     var CLONE_BANK_URL = <?= json_encode(url('modules/leads/php_scripts/lead_clone_bank.php')) ?>;
     var UPDATE_URL = <?= json_encode(url('modules/leads/lead_update.php')) ?>;
@@ -2094,6 +2100,40 @@ include __DIR__ . '/../../php_scripts/header.php';
             q: ($('#lsFilterSearch').val() || '').trim()
         };
     }
+
+    function getHiddenColKeys() {
+        var $cbs = $('#lsColVisMenu .ls-colvis-cb');
+        if ($cbs.length) {
+            var hidden = [];
+            $cbs.each(function () {
+                if (!$(this).is(':checked')) {
+                    hidden.push(String($(this).data('col-key')));
+                }
+            });
+            return hidden;
+        }
+        return Array.from(hiddenColSet);
+    }
+
+    $('#lsExportExcelBtn').on('click', function () {
+        if (!CAN_EXPORT) return;
+        var f = getActiveFilterPayload();
+        var params = new URLSearchParams();
+        params.set('format', 'xls');
+        params.set('mode', SHEET_MODE);
+        params.set('tab', activeTab);
+        params.set('range', f.range);
+        if (f.from) params.set('from', f.from);
+        if (f.to) params.set('to', f.to);
+        if (f.q) params.set('q', f.q);
+        f.bank.forEach(function (v) { params.append('bank[]', v); });
+        f.status.forEach(function (v) { params.append('status[]', v); });
+        f.officer_id.forEach(function (v) { params.append('officer_id[]', v); });
+        f.team_id.forEach(function (v) { params.append('team_id[]', v); });
+        f.loan_type.forEach(function (v) { params.append('loan_type[]', v); });
+        getHiddenColKeys().forEach(function (v) { params.append('hidden_cols[]', v); });
+        window.location.href = EXPORT_URL + '?' + params.toString();
+    });
 
     function syncUrlState() {
         if (!window.history || !window.history.replaceState) return;

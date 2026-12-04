@@ -14,7 +14,7 @@ function navActive($patterns) {
 }
 
 $isWorkspaceActive = navActive(['dashboard.php', 'profile.php']);
-$isLeadsActive     = navActive(['sales_leads.php', 'lead_sheet.php', 'lead_pipeline.php', 'lead_view.php', 'leads_dashboard.php', 'lead_insert.php', 'lead_list.php']);
+$isLeadsActive     = navActive(['sales_leads.php', 'lead_sheet.php', 'lead_pipeline.php', 'lead_view.php', 'leads_dashboard.php', 'lead_insert.php', 'lead_list.php', 'leads_reports.php']);
 $isDataActive      = navActive(['data_management_main.php', 'data_management_temporary.php', 'upload_data.php', 'add_single_number.php', 'add_update_status.php', 'ViewDND.php', 'download_bach.php']);
 $isReportsActive   = navActive(['call_history.php', 'Reports.php', 'manage_activity.php']);
 $isUsersActive     = navActive(['users_view.php', 'users_add.php', 'teams_dashboard.php', 'team_members.php']);
@@ -62,7 +62,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         </div>
 
         <!-- 2. Leads & Pipeline Section -->
-        <?php if (can('view_sales_leads') || can('view_login_sheet') || can('manage_leads')): ?>
+        <?php if (can('view_sales_leads') || can('view_login_sheet') || can('manage_leads') || can('view_leads_reports') || can('view_reports')): ?>
         <div class="app-sidebar-section <?= $isLeadsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="leads">
             <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Leads &amp; Pipeline" aria-expanded="<?= $isLeadsActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
@@ -80,9 +80,15 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                     </a>
                     <?php endif; ?>
                     <?php if (can('view_login_sheet')): ?>
-                    <a class="app-sidebar-link <?= navActive(['lead_sheet.php', 'lead_list.php', 'leads_dashboard.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_sheet.php') ?>" title="Leads &amp; Login Sheet">
+                    <a class="app-sidebar-link <?= navActive(['lead_sheet.php', 'lead_list.php', 'leads_dashboard.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_sheet.php') ?>" title="Login Entry Sheet">
                         <i class="bi bi-file-earmark-spreadsheet"></i>
-                        <span class="link-text">Leads &amp; Login Sheet</span>
+                        <span class="link-text">Login Entry Sheet</span>
+                    </a>
+                    <?php endif; ?>
+                    <?php if (can('view_leads_reports') || can('view_reports')): ?>
+                    <a class="app-sidebar-link <?= navActive(['leads_reports.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/leads_reports.php') ?>" title="Leads Reports">
+                        <i class="bi bi-bar-chart-line"></i>
+                        <span class="link-text">Leads Reports</span>
                     </a>
                     <?php endif; ?>
                     <?php if (can('manage_leads')): ?>
