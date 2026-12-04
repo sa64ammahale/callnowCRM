@@ -3,30 +3,63 @@ require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/lead_common.php';
 require_once __DIR__ . '/lead_sheet_service.php';
 
-requirePermission('manage_leads');
+if (!isset($sheetMode)) {
+    requirePermission('view_login_sheet');
+    $sheetMode = 'login';
+} else {
+    $sheetMode = $sheetMode === 'sales' ? 'sales' : 'login';
+    requirePermission($sheetMode === 'sales' ? 'view_sales_leads' : 'view_login_sheet');
+}
 
 ensureLeadModuleSchema($link);
 mysqli_set_charset($link, 'utf8mb4');
 
-$activeTab = strtolower(trim((string)($_GET['tab'] ?? 'all')));
-$validTabs = ['all', 'login_queue', 'rework', 'login_cases', 'disbursed', 'rejected'];
+$isSalesMode = ($sheetMode === 'sales');
+$validTabs = $isSalesMode
+    ? ['sales_all', 'sales_new', 'sales_followup', 'sales_doc_pickup', 'rework', 'sales_rejected']
+    : ['login_all', 'login_queue', 'rework', 'login_cases', 'disbursed', 'rejected'];
+$defaultTab = $isSalesMode ? 'sales_all' : 'login_all';
+$activeTab = strtolower(trim((string)($_GET['tab'] ?? $defaultTab)));
 if (!in_array($activeTab, $validTabs, true)) {
-    $activeTab = 'all';
+    $activeTab = $defaultTab;
 }
 
 $prefillSearch = trim((string)($_GET['q'] ?? ''));
+$prefillBank = trim((string)($_GET['bank'] ?? ''));
+$prefillStatus = trim((string)($_GET['status'] ?? ''));
+$prefillOfficerId = (int)($_GET['officer_id'] ?? ($_GET['assigned_to'] ?? 0));
+$prefillTeamId = (int)($_GET['team_id'] ?? 0);
+$prefillLoanType = trim((string)($_GET['loan_type'] ?? ''));
 
 $leadDateFilter = getLeadDateFilterConfig($_GET['range'] ?? 'all', $_GET['from'] ?? '', $_GET['to'] ?? '');
 $viewParams = array_filter([
     'range' => $leadDateFilter['range'] !== 'this_month' && $leadDateFilter['range'] !== 'all' ? $leadDateFilter['range'] : null,
     'from' => $leadDateFilter['from'] ?: null,
     'to' => $leadDateFilter['to'] ?: null,
+    'bank' => $prefillBank !== '' ? $prefillBank : null,
+    'status' => $prefillStatus !== '' ? $prefillStatus : null,
+    'officer_id' => $prefillOfficerId > 0 ? $prefillOfficerId : null,
+    'team_id' => $prefillTeamId > 0 ? $prefillTeamId : null,
+    'loan_type' => $prefillLoanType !== '' ? $prefillLoanType : null,
+    'q' => $prefillSearch !== '' ? $prefillSearch : null,
 ]);
 $viewQs = !empty($viewParams) ? ('?' . http_build_query($viewParams)) : '';
+$pipelineParams = array_merge(['board' => $sheetMode], $viewParams);
+$pipelineQs = '?' . http_build_query($pipelineParams);
 
-$pipelineUrl = url('modules/leads/lead_pipeline.php') . $viewQs;
-$sheetUrl = url('modules/leads/lead_sheet.php') . $viewQs;
-$kpiSummary = fetchLeadSheetKpiSummary($link, $leadDateFilter['range'], $leadDateFilter['from'], $leadDateFilter['to']);
+$pipelineBaseUrl = url('modules/leads/lead_pipeline.php');
+$pipelineUrl = $pipelineBaseUrl . $pipelineQs;
+$sheetUrl = url($isSalesMode ? 'modules/leads/sales_leads.php' : 'modules/leads/lead_sheet.php') . $viewQs;
+$initialDataset = fetchLeadSheetDataset($link, [
+    'mode' => $sheetMode,
+    'tab' => $activeTab,
+    'range' => $leadDateFilter['range'],
+    'from' => $leadDateFilter['from'],
+    'to' => $leadDateFilter['to'],
+    'start' => 0,
+    'length' => 1,
+]);
+$kpiSummary = $initialDataset['kpiSummary'] ?? [];
 
 $accessCondition = getLeadAccessCondition($link, 'l');
 $accessWhere = $accessCondition ? ('WHERE ' . $accessCondition) : '';
@@ -86,7 +119,7 @@ $canOverrideFinal = canChangeFinalLeadStatus();
 $canBackOfficeQueue = isSuperAdmin() || isAdmin() || isManager() || can('back_office_queue');
 $csrfToken = (string)($_SESSION['csrf_token'] ?? '');
 
-$pageTitle = 'Login Sheet';
+$pageTitle = $isSalesMode ? 'Sales Leads' : 'Login Sheet';
 include __DIR__ . '/../../php_scripts/header.php';
 ?>
 
@@ -96,6 +129,9 @@ include __DIR__ . '/../../php_scripts/header.php';
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 0.45rem;
     margin-bottom: 0.55rem;
+}
+.ls-kpi-bar.ls-kpi-bar-6 {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 @media (max-width: 1199.98px) {
     .ls-kpi-bar {
@@ -528,72 +564,123 @@ include __DIR__ . '/../../php_scripts/header.php';
     <ol class="breadcrumb mb-2">
         <li class="breadcrumb-item"><a href="<?= url('dashboard.php') ?>">Home</a></li>
         <li class="breadcrumb-item"><a href="<?= htmlspecialchars($sheetUrl, ENT_QUOTES, 'UTF-8') ?>">Leads</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Login Sheet</li>
+        <li class="breadcrumb-item active" aria-current="page"><?= $isSalesMode ? 'Sales Leads' : 'Login Sheet' ?></li>
     </ol>
 </nav>
 
 <div class="crm-module-header">
     <div>
         <div class="crm-module-header-title">
-            <i class="bi bi-file-earmark-spreadsheet text-primary"></i>
-            <h1>Login &amp; Case Tracking Sheet</h1>
+            <i class="bi <?= $isSalesMode ? 'bi-person-lines-fill' : 'bi-file-earmark-spreadsheet' ?> text-primary"></i>
+            <h1><?= $isSalesMode ? 'Sales Leads Sheet' : 'Login &amp; Case Tracking Sheet' ?></h1>
         </div>
-        <p class="crm-module-header-desc">21-column operational sheet with live queue tabs, rework loop, multi-bank cloning, and finality lock</p>
+        <p class="crm-module-header-desc"><?= $isSalesMode
+            ? 'Active sales pipeline, follow-ups, doc pickup, rework loop, and login queue handoff'
+            : '21-column operational sheet with live queue tabs, rework loop, multi-bank cloning, and finality lock' ?></p>
     </div>
     <div class="crm-module-header-actions">
         <div class="btn-group btn-group-sm" role="group" aria-label="Leads View Toggle">
             <a href="<?= htmlspecialchars($sheetUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary active">
-                <i class="bi bi-file-earmark-spreadsheet"></i> Login Sheet
+                <i class="bi bi-file-earmark-spreadsheet"></i> <?= $isSalesMode ? 'Sales Sheet' : 'Login Sheet' ?>
             </a>
-            <a href="<?= htmlspecialchars($pipelineUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-secondary">
+            <a href="<?= htmlspecialchars($pipelineUrl, ENT_QUOTES, 'UTF-8') ?>" id="lsKanbanBoardBtn" class="btn btn-secondary">
                 <i class="bi bi-kanban"></i> Kanban Board
             </a>
         </div>
         <?php if (can('manage_leads')): ?>
         <a href="<?= url('modules/leads/lead_view.php') ?>" class="btn btn-success btn-sm">
-            <i class="bi bi-plus-lg"></i> Add Lead
+            <i class="bi bi-plus-lg"></i> + Add New Lead
         </a>
         <?php endif; ?>
     </div>
 </div>
 
 <!-- Compact KPI Summary Bar -->
+<?php if ($isSalesMode): ?>
+<div class="ls-kpi-bar ls-kpi-bar-6" id="lsKpiBar">
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label">Total Sales</span>
+        <span class="ls-kpi-val" id="kpiTotalLeads"><?= number_format((int)($kpiSummary['total'] ?? 0)) ?></span>
+    </div>
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label text-primary"><?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val text-primary" id="kpiSalesNew"><?= number_format((int)($kpiSummary['sales_new'] ?? 0)) ?></span>
+    </div>
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label text-info"><?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val text-info" id="kpiSalesFollowup"><?= number_format((int)($kpiSummary['sales_followup'] ?? 0)) ?></span>
+    </div>
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label text-warning"><?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val text-warning" id="kpiSalesDocPickup"><?= number_format((int)($kpiSummary['sales_doc_pickup'] ?? 0)) ?></span>
+    </div>
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label text-warning"><?= htmlspecialchars($caseStatusMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val text-warning" id="kpiRework"><?= number_format((int)($kpiSummary['rework'] ?? 0)) ?></span>
+    </div>
+    <div class="ls-kpi-card">
+        <span class="ls-kpi-label text-danger"><?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val text-danger" id="kpiSalesRejected"><?= number_format((int)($kpiSummary['sales_rejected'] ?? 0)) ?></span>
+    </div>
+</div>
+<?php else: ?>
 <div class="ls-kpi-bar" id="lsKpiBar">
     <div class="ls-kpi-card">
         <span class="ls-kpi-label">Total Leads</span>
-        <span class="ls-kpi-val" id="kpiTotalLeads"><?= number_format($kpiSummary['total']) ?></span>
+        <span class="ls-kpi-val" id="kpiTotalLeads"><?= number_format((int)($kpiSummary['total'] ?? 0)) ?></span>
     </div>
     <div class="ls-kpi-card">
         <span class="ls-kpi-label text-primary">Login Queue</span>
-        <span class="ls-kpi-val text-primary" id="kpiLoginQueue"><?= number_format($kpiSummary['login_queue']) ?></span>
+        <span class="ls-kpi-val text-primary" id="kpiLoginQueue"><?= number_format((int)($kpiSummary['login_queue'] ?? 0)) ?></span>
     </div>
     <div class="ls-kpi-card">
         <span class="ls-kpi-label text-warning">Rework</span>
-        <span class="ls-kpi-val text-warning" id="kpiRework"><?= number_format($kpiSummary['rework']) ?></span>
+        <span class="ls-kpi-val text-warning" id="kpiRework"><?= number_format((int)($kpiSummary['rework'] ?? 0)) ?></span>
     </div>
     <div class="ls-kpi-card">
         <span class="ls-kpi-label text-info">In Login / Bank UW</span>
-        <span class="ls-kpi-val text-info" id="kpiInLoginUw"><?= number_format($kpiSummary['in_login_uw']) ?></span>
+        <span class="ls-kpi-val text-info" id="kpiInLoginUw"><?= number_format((int)($kpiSummary['in_login_uw'] ?? 0)) ?></span>
     </div>
     <div class="ls-kpi-card">
         <span class="ls-kpi-label text-success">Sanctioned</span>
-        <span class="ls-kpi-val text-success" id="kpiSanctioned"><?= number_format($kpiSummary['sanctioned']) ?></span>
+        <span class="ls-kpi-val text-success" id="kpiSanctioned"><?= number_format((int)($kpiSummary['sanctioned'] ?? 0)) ?></span>
     </div>
     <div class="ls-kpi-card">
         <span class="ls-kpi-label text-success">Disbursed</span>
-        <span class="ls-kpi-val text-success" id="kpiDisbursed"><?= number_format($kpiSummary['disbursed']) ?></span>
-        <span class="ls-kpi-sub" id="kpiDisbursedVol"><?= htmlspecialchars($kpiSummary['disbursed_volume_formatted'], ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val text-success" id="kpiDisbursed"><?= number_format((int)($kpiSummary['disbursed'] ?? 0)) ?></span>
+        <span class="ls-kpi-sub" id="kpiDisbursedVol"><?= htmlspecialchars((string)($kpiSummary['disbursed_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
     </div>
     <div class="ls-kpi-card">
         <span class="ls-kpi-label text-danger">Rejected</span>
-        <span class="ls-kpi-val text-danger" id="kpiRejected"><?= number_format($kpiSummary['rejected']) ?></span>
+        <span class="ls-kpi-val text-danger" id="kpiRejected"><?= number_format((int)($kpiSummary['rejected'] ?? 0)) ?></span>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- Queue Tabs -->
 <div class="ls-tabs-wrap" id="lsQueueTabs">
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'all' ? 'active' : '' ?>" data-tab="all">
-        <i class="bi bi-grid"></i> All Leads <span class="ls-tab-badge" id="tabCount_all">0</span>
+<?php if ($isSalesMode): ?>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_all' ? 'active' : '' ?>" data-tab="sales_all">
+        <i class="bi bi-grid"></i> All Sales <span class="ls-tab-badge" id="tabCount_sales_all">0</span>
+    </button>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_new' ? 'active' : '' ?>" data-tab="sales_new">
+        <i class="bi bi-person-badge"></i> <?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_new">0</span>
+    </button>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_followup' ? 'active' : '' ?>" data-tab="sales_followup">
+        <i class="bi bi-arrow-repeat"></i> <?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_followup">0</span>
+    </button>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_doc_pickup' ? 'active' : '' ?>" data-tab="sales_doc_pickup">
+        <i class="bi bi-file-earmark-check"></i> <?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_doc_pickup">0</span>
+    </button>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'rework' ? 'active' : '' ?>" data-tab="rework">
+        <i class="bi bi-arrow-counterclockwise"></i> <?= htmlspecialchars($caseStatusMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_rework">0</span>
+    </button>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_rejected' ? 'active' : '' ?>" data-tab="sales_rejected">
+        <i class="bi bi-x-octagon"></i> <?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_rejected">0</span>
+    </button>
+<?php else: ?>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'login_all' ? 'active' : '' ?>" data-tab="login_all">
+        <i class="bi bi-grid"></i> All Cases <span class="ls-tab-badge" id="tabCount_login_all">0</span>
     </button>
     <button type="button" class="ls-tab-btn <?= $activeTab === 'login_queue' ? 'active' : '' ?>" data-tab="login_queue">
         <i class="bi bi-inbox"></i> Login Queue <span class="ls-tab-badge" id="tabCount_login_queue">0</span>
@@ -610,6 +697,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     <button type="button" class="ls-tab-btn <?= $activeTab === 'rejected' ? 'active' : '' ?>" data-tab="rejected">
         <i class="bi bi-x-octagon"></i> Rejected <span class="ls-tab-badge" id="tabCount_rejected">0</span>
     </button>
+<?php endif; ?>
 </div>
 
 <!-- Single-Row Compact Filter Bar -->
@@ -635,38 +723,44 @@ include __DIR__ . '/../../php_scripts/header.php';
             <select id="lsFilterBank" class="form-select form-select-sm" title="Bank">
                 <option value="">All Banks</option>
                 <?php foreach ($bankFilterOptions as $bn): ?>
-                    <option value="<?= htmlspecialchars($bn, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($bn, ENT_QUOTES, 'UTF-8') ?></option>
+                    <option value="<?= htmlspecialchars($bn, ENT_QUOTES, 'UTF-8') ?>" <?= $prefillBank === $bn ? 'selected' : '' ?>><?= htmlspecialchars($bn, ENT_QUOTES, 'UTF-8') ?></option>
                 <?php endforeach; ?>
             </select>
             <select id="lsFilterStatus" class="form-select form-select-sm" title="Status">
                 <option value="">All Statuses</option>
-                <optgroup label="Login / Case Status">
-                    <?php foreach ($caseStatusOptions as $st): ?>
-                        <option value="<?= htmlspecialchars($st, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($caseStatusMeta[$st]['label'] ?? $st, ENT_QUOTES, 'UTF-8') ?></option>
-                    <?php endforeach; ?>
-                </optgroup>
-                <optgroup label="Sales Stage">
-                    <?php foreach ($salesStageOptions as $sg): ?>
-                        <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
-                    <?php endforeach; ?>
-                </optgroup>
+                <?php if ($isSalesMode): ?>
+                    <optgroup label="Sales Stage">
+                        <?php foreach ($salesStageOptions as $sg): ?>
+                            <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>" <?= strtoupper($prefillStatus) === strtoupper($sg) ? 'selected' : '' ?>><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </optgroup>
+                    <optgroup label="Rework">
+                        <option value="REWORK" <?= strtoupper($prefillStatus) === 'REWORK' ? 'selected' : '' ?>><?= htmlspecialchars($caseStatusMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?></option>
+                    </optgroup>
+                <?php else: ?>
+                    <optgroup label="Login / Case Status">
+                        <?php foreach ($caseStatusOptions as $st): ?>
+                            <option value="<?= htmlspecialchars($st, ENT_QUOTES, 'UTF-8') ?>" <?= strtoupper($prefillStatus) === strtoupper($st) ? 'selected' : '' ?>><?= htmlspecialchars($caseStatusMeta[$st]['label'] ?? $st, ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </optgroup>
+                <?php endif; ?>
             </select>
             <select id="lsFilterOfficer" class="form-select form-select-sm" title="TSA / Officer">
                 <option value="0">All Officers</option>
                 <?php foreach ($officerOptions as $u): ?>
-                    <option value="<?= (int)$u['ID'] ?>"><?= htmlspecialchars($u['NAME'], ENT_QUOTES, 'UTF-8') ?></option>
+                    <option value="<?= (int)$u['ID'] ?>" <?= $prefillOfficerId === (int)$u['ID'] ? 'selected' : '' ?>><?= htmlspecialchars($u['NAME'], ENT_QUOTES, 'UTF-8') ?></option>
                 <?php endforeach; ?>
             </select>
             <select id="lsFilterTeam" class="form-select form-select-sm" title="Team">
                 <option value="0">All Teams</option>
                 <?php foreach ($teamOptions as $tm): ?>
-                    <option value="<?= (int)$tm['ID'] ?>"><?= htmlspecialchars($tm['TEAM_NAME'], ENT_QUOTES, 'UTF-8') ?></option>
+                    <option value="<?= (int)$tm['ID'] ?>" <?= $prefillTeamId === (int)$tm['ID'] ? 'selected' : '' ?>><?= htmlspecialchars($tm['TEAM_NAME'], ENT_QUOTES, 'UTF-8') ?></option>
                 <?php endforeach; ?>
             </select>
             <select id="lsFilterLoanType" class="form-select form-select-sm" title="Loan Type">
                 <option value="">All Types</option>
                 <?php foreach ($loanTypeFilterOptions as $lt): ?>
-                    <option value="<?= htmlspecialchars($lt, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($lt, ENT_QUOTES, 'UTF-8') ?></option>
+                    <option value="<?= htmlspecialchars($lt, ENT_QUOTES, 'UTF-8') ?>" <?= $prefillLoanType === $lt ? 'selected' : '' ?>><?= htmlspecialchars($lt, ENT_QUOTES, 'UTF-8') ?></option>
                 <?php endforeach; ?>
             </select>
             <div class="input-group input-group-sm ls-filter-search-wrap">
@@ -1036,6 +1130,8 @@ include __DIR__ . '/../../php_scripts/header.php';
 <script>
 (function () {
     var CSRF_TOKEN = <?= json_encode($csrfToken) ?>;
+    var SHEET_MODE = <?= json_encode($sheetMode) ?>;
+    var PIPELINE_BASE_URL = <?= json_encode($pipelineBaseUrl) ?>;
     var DATA_URL = <?= json_encode(url('modules/leads/php_scripts/lead_sheet_data.php')) ?>;
     var QUEUE_ACTION_URL = <?= json_encode(url('modules/leads/php_scripts/lead_queue_action.php')) ?>;
     var CLONE_BANK_URL = <?= json_encode(url('modules/leads/php_scripts/lead_clone_bank.php')) ?>;
@@ -1078,7 +1174,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 
     function updateTabBadges(counts) {
         if (!counts) return;
-        ['all', 'login_queue', 'rework', 'login_cases', 'disbursed', 'rejected'].forEach(function (k) {
+        Object.keys(counts).forEach(function (k) {
             if (counts[k] !== undefined) {
                 $('#tabCount_' + k).text(Number(counts[k]).toLocaleString());
             }
@@ -1088,6 +1184,10 @@ include __DIR__ . '/../../php_scripts/header.php';
     function updateKpiBar(kpi) {
         if (!kpi) return;
         if (kpi.total !== undefined) $('#kpiTotalLeads').text(Number(kpi.total).toLocaleString());
+        if (kpi.sales_new !== undefined) $('#kpiSalesNew').text(Number(kpi.sales_new).toLocaleString());
+        if (kpi.sales_followup !== undefined) $('#kpiSalesFollowup').text(Number(kpi.sales_followup).toLocaleString());
+        if (kpi.sales_doc_pickup !== undefined) $('#kpiSalesDocPickup').text(Number(kpi.sales_doc_pickup).toLocaleString());
+        if (kpi.sales_rejected !== undefined) $('#kpiSalesRejected').text(Number(kpi.sales_rejected).toLocaleString());
         if (kpi.login_queue !== undefined) $('#kpiLoginQueue').text(Number(kpi.login_queue).toLocaleString());
         if (kpi.rework !== undefined) $('#kpiRework').text(Number(kpi.rework).toLocaleString());
         if (kpi.in_login_uw !== undefined) $('#kpiInLoginUw').text(Number(kpi.in_login_uw).toLocaleString());
@@ -1281,6 +1381,7 @@ include __DIR__ . '/../../php_scripts/header.php';
             url: DATA_URL,
             type: 'GET',
             data: function (d) {
+                d.mode = SHEET_MODE;
                 d.tab = activeTab;
                 d.range = $('#lsFilterRange').val();
                 d.from = $('#lsFilterFrom').val();
@@ -1652,6 +1753,37 @@ include __DIR__ . '/../../php_scripts/header.php';
         $('#lsFilterFrom, #lsFilterTo, #lsFilterBank, #lsFilterStatus, #lsFilterLoanType, #lsFilterSearch').val('');
         $('#lsFilterOfficer, #lsFilterTeam').val('0');
         table.ajax.reload();
+    });
+
+    function buildKanbanFilterUrl() {
+        var params = new URLSearchParams();
+        params.set('board', SHEET_MODE);
+        var range = $('#lsFilterRange').val() || 'all';
+        if (range && range !== 'all') {
+            params.set('range', range);
+        }
+        var from = $('#lsFilterFrom').val() || '';
+        var to = $('#lsFilterTo').val() || '';
+        if (from) params.set('from', from);
+        if (to) params.set('to', to);
+        var bank = $('#lsFilterBank').val() || '';
+        if (bank) params.set('bank', bank);
+        var status = $('#lsFilterStatus').val() || '';
+        if (status) params.set('status', status);
+        var officerId = $('#lsFilterOfficer').val() || '0';
+        if (Number(officerId) > 0) params.set('officer_id', officerId);
+        var teamId = $('#lsFilterTeam').val() || '0';
+        if (Number(teamId) > 0) params.set('team_id', teamId);
+        var loanType = $('#lsFilterLoanType').val() || '';
+        if (loanType) params.set('loan_type', loanType);
+        var q = ($('#lsFilterSearch').val() || '').trim();
+        if (q) params.set('q', q);
+        return PIPELINE_BASE_URL + '?' + params.toString();
+    }
+
+    $('#lsKanbanBoardBtn').on('click', function (e) {
+        e.preventDefault();
+        window.location.href = buildKanbanFilterUrl();
     });
 
     // Quick Edit Modal

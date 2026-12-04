@@ -14,7 +14,7 @@ function navActive($patterns) {
 }
 
 $isWorkspaceActive = navActive(['dashboard.php', 'profile.php']);
-$isLeadsActive     = navActive(['lead_sheet.php', 'lead_pipeline.php', 'lead_view.php', 'leads_dashboard.php', 'lead_insert.php', 'lead_list.php']);
+$isLeadsActive     = navActive(['sales_leads.php', 'lead_sheet.php', 'lead_pipeline.php', 'lead_view.php', 'leads_dashboard.php', 'lead_insert.php', 'lead_list.php']);
 $isDataActive      = navActive(['data_management_main.php', 'data_management_temporary.php', 'upload_data.php', 'add_single_number.php', 'add_update_status.php', 'ViewDND.php', 'download_bach.php']);
 $isReportsActive   = navActive(['call_history.php', 'Reports.php', 'manage_activity.php']);
 $isUsersActive     = navActive(['users_view.php', 'users_add.php', 'teams_dashboard.php', 'team_members.php']);
@@ -62,6 +62,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         </div>
 
         <!-- 2. Leads & Pipeline Section -->
+        <?php if (can('view_sales_leads') || can('view_login_sheet') || can('manage_leads')): ?>
         <div class="app-sidebar-section <?= $isLeadsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="leads">
             <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Leads &amp; Pipeline" aria-expanded="<?= $isLeadsActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
@@ -72,14 +73,18 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             </button>
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
+                    <?php if (can('view_sales_leads')): ?>
+                    <a class="app-sidebar-link <?= navActive(['sales_leads.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/sales_leads.php') ?>" title="Sales Leads">
+                        <i class="bi bi-person-lines-fill"></i>
+                        <span class="link-text">Sales Leads</span>
+                    </a>
+                    <?php endif; ?>
+                    <?php if (can('view_login_sheet')): ?>
                     <a class="app-sidebar-link <?= navActive(['lead_sheet.php', 'lead_list.php', 'leads_dashboard.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_sheet.php') ?>" title="Leads &amp; Login Sheet">
                         <i class="bi bi-file-earmark-spreadsheet"></i>
                         <span class="link-text">Leads &amp; Login Sheet</span>
                     </a>
-                    <a class="app-sidebar-link <?= navActive(['lead_pipeline.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_pipeline.php') ?>" title="Kanban Pipeline">
-                        <i class="bi bi-kanban"></i>
-                        <span class="link-text">Kanban Pipeline</span>
-                    </a>
+                    <?php endif; ?>
                     <?php if (can('manage_leads')): ?>
                     <a class="app-sidebar-link <?= navActive(['lead_view.php', 'lead_insert.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_view.php') ?>" title="Add New Lead">
                         <i class="bi bi-plus-circle"></i>
@@ -89,6 +94,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                 </div>
             </div>
         </div>
+        <?php endif; ?>
 
         <!-- 3. Database Management Section -->
         <?php if (can('manage_database')): ?>
