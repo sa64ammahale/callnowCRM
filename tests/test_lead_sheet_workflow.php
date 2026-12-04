@@ -1586,5 +1586,81 @@ try {
     }
 }
 
+echo "\n=== Section 10: Telecaller API GET /leads/config Dynamic Customizer Payload ===\n";
+
+$s10ColId = 0;
+$s10OrigTrialRes = mysqli_query($link, "SELECT id, trial_ends_at FROM super_admin_account LIMIT 1");
+$s10OrigTrialRow = $s10OrigTrialRes ? mysqli_fetch_assoc($s10OrigTrialRes) : null;
+
+try {
+    if ($s10OrigTrialRow) {
+        mysqli_query($link, "UPDATE super_admin_account SET trial_ends_at = DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE id = " . (int)$s10OrigTrialRow['id']);
+    }
+
+    // 1. Baseline GET /leads/config returns active sales_stages, login_stages, columns, and dropdowns
+    $cfgRes = $runTelecallerApi('GET', '/leads/config', 1, 'Officer');
+    assertTrue(($cfgRes['success'] ?? false) === true, 'Section 10: GET /leads/config succeeds');
+    $cfgData = $cfgRes['data'] ?? [];
+    assertTrue(is_array($cfgData['sales_stages'] ?? null) && count($cfgData['sales_stages']) === 4, 'Section 10: GET /leads/config returns 4 active sales_stages');
+    assertTrue(is_array($cfgData['login_stages'] ?? null) && count($cfgData['login_stages']) === 9, 'Section 10: GET /leads/config returns 9 active login_stages');
+    assertTrue(is_array($cfgData['columns'] ?? null) && count($cfgData['columns']) >= 21, 'Section 10: GET /leads/config returns active columns');
+    assertTrue(is_array($cfgData['dropdowns']['loan_type'] ?? null) && count($cfgData['dropdowns']['loan_type']) > 0, 'Section 10: GET /leads/config returns dropdowns.loan_type');
+    assertTrue(is_array($cfgData['dropdowns']['login_mode'] ?? null) && count($cfgData['dropdowns']['login_mode']) > 0, 'Section 10: GET /leads/config returns dropdowns.login_mode');
+
+    // 2. Customized stage label & color via saveLeadStageConfig() are reflected immediately
+    saveLeadStageConfig($link, [
+        'board' => 'sales',
+        'stage_key' => 'DOC_PICKUP',
+        'display_label' => 'Docs Collected',
+        'color_hex' => '#16A34A',
+    ]);
+    $cfgRes2 = $runTelecallerApi('GET', '/leads/config', 1, 'Officer');
+    $docPickupStage = null;
+    foreach ($cfgRes2['data']['sales_stages'] ?? [] as $st) {
+        if (($st['stage_key'] ?? '') === 'DOC_PICKUP') {
+            $docPickupStage = $st;
+            break;
+        }
+    }
+    assertTrue($docPickupStage !== null, 'Section 10: DOC_PICKUP stage present in sales_stages');
+    assertSameValue('Docs Collected', $docPickupStage['display_label'] ?? null, 'Section 10: Customized stage display_label reflected immediately');
+    assertSameValue('#16A34A', $docPickupStage['color_hex'] ?? null, 'Section 10: Customized stage color_hex reflected immediately');
+
+    // 3. Custom column added via saveLeadColumnConfig() is included in columns
+    $colSave10 = saveLeadColumnConfig($link, [
+        'column_key' => 's10_config_col',
+        'display_label' => 'S10 Config Col',
+        'field_type' => 'text',
+        'editable_group' => 'all',
+        'show_in_form' => 1,
+        'show_in_sheet' => 1,
+        'is_visible' => 1,
+    ]);
+    $s10ColId = (int)($colSave10['id'] ?? 0);
+    assertTrue($s10ColId > 0, 'Section 10: saveLeadColumnConfig creates s10_config_col');
+
+    $cfgRes3 = $runTelecallerApi('GET', '/leads/config', 1, 'Officer');
+    $foundCol10 = null;
+    foreach ($cfgRes3['data']['columns'] ?? [] as $colItem) {
+        if (($colItem['column_key'] ?? '') === 's10_config_col') {
+            $foundCol10 = $colItem;
+            break;
+        }
+    }
+    assertTrue($foundCol10 !== null, 'Section 10: Custom column s10_config_col included in GET /leads/config columns');
+    assertSameValue('S10 Config Col', $foundCol10['display_label'] ?? null, 'Section 10: Custom column display_label matches');
+} finally {
+    if (function_exists('resetLeadCustomizerDefaults')) {
+        resetLeadCustomizerDefaults($link, 'stages');
+    }
+    if ($s10ColId > 0 && function_exists('deleteLeadCustomColumn')) {
+        deleteLeadCustomColumn($link, $s10ColId);
+    }
+    if ($s10OrigTrialRow) {
+        $s10OrigTrialVal = $s10OrigTrialRow['trial_ends_at'] !== null ? ("'" . mysqli_real_escape_string($link, $s10OrigTrialRow['trial_ends_at']) . "'") : 'NULL';
+        mysqli_query($link, "UPDATE super_admin_account SET trial_ends_at = {$s10OrigTrialVal} WHERE id = " . (int)$s10OrigTrialRow['id']);
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);

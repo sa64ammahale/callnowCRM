@@ -102,6 +102,80 @@ function apiFormatLeadWorkflowFields(array $r, array $salesMeta, array $caseMeta
     ];
 }
 
+function apiBuildLeadsConfigPayload(mysqli $link): array {
+    $formatStage = static function (array $st): array {
+        return [
+            'id' => (int)($st['id'] ?? 0),
+            'board' => (string)($st['board'] ?? ''),
+            'stage_key' => (string)($st['stage_key'] ?? ''),
+            'display_label' => (string)($st['display_label'] ?? ''),
+            'color_hex' => (string)($st['color_hex'] ?? ''),
+            'badge_class' => (string)($st['badge_class'] ?? ''),
+            'icon' => (string)($st['icon'] ?? ''),
+            'description' => (string)($st['description'] ?? ''),
+            'sort_order' => (int)($st['sort_order'] ?? 0),
+            'is_active' => (int)($st['is_active'] ?? 1),
+        ];
+    };
+
+    $salesStages = array_map($formatStage, getLeadConfiguredStages($link, 'sales', true));
+    $loginStages = array_map($formatStage, getLeadConfiguredStages($link, 'login', true));
+
+    $columns = array_map(static function (array $col): array {
+        $options = [];
+        if (!empty($col['options_json'])) {
+            $decodedOpts = json_decode((string)$col['options_json'], true);
+            if (is_array($decodedOpts)) {
+                $options = $decodedOpts;
+            }
+        }
+        return [
+            'id' => (int)($col['id'] ?? 0),
+            'column_key' => (string)($col['column_key'] ?? ''),
+            'display_label' => (string)($col['display_label'] ?? ''),
+            'field_type' => (string)($col['field_type'] ?? 'text'),
+            'options' => $options,
+            'is_system' => (int)($col['is_system'] ?? 0),
+            'is_visible' => (int)($col['is_visible'] ?? 1),
+            'show_in_sheet' => (int)($col['show_in_sheet'] ?? 1),
+            'show_in_form' => (int)($col['show_in_form'] ?? 1),
+            'is_required' => (int)($col['is_required'] ?? 0),
+            'editable_group' => (string)($col['editable_group'] ?? 'all'),
+            'sort_order' => (int)($col['sort_order'] ?? 0),
+        ];
+    }, getLeadConfiguredColumns($link, ['only_visible' => true]));
+
+    $dropdowns = [
+        'loan_type' => [],
+        'login_mode' => [],
+    ];
+    foreach (getLeadConfiguredDropdowns($link, null, true) as $opt) {
+        $dKey = (string)($opt['dropdown_key'] ?? '');
+        if ($dKey === '') {
+            continue;
+        }
+        if (!isset($dropdowns[$dKey])) {
+            $dropdowns[$dKey] = [];
+        }
+        $dropdowns[$dKey][] = [
+            'id' => (int)($opt['id'] ?? 0),
+            'dropdown_key' => $dKey,
+            'option_value' => (string)($opt['option_value'] ?? ''),
+            'display_label' => (string)($opt['display_label'] ?? ''),
+            'sort_order' => (int)($opt['sort_order'] ?? 0),
+            'is_active' => (int)($opt['is_active'] ?? 1),
+            'is_system' => (int)($opt['is_system'] ?? 0),
+        ];
+    }
+
+    return [
+        'sales_stages' => $salesStages,
+        'login_stages' => $loginStages,
+        'columns' => $columns,
+        'dropdowns' => $dropdowns,
+    ];
+}
+
 function apiResolveLeadForAction(mysqli $link, int $leadParamId, int $userId, string $userRole, ?int $teamId): array {
     $stmt = $link->prepare("SELECT * FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? OR cust_id = ? ORDER BY lead_id DESC LIMIT 1");
     $stmt->bind_param('ii', $leadParamId, $leadParamId);
@@ -1774,6 +1848,12 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     } else {
         apiError(405, 'Method not allowed');
     }
+
+} elseif ($relativePath === '/leads/config' || $relativePath === '/leads/config/') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+        apiError(405, 'Method not allowed');
+    }
+    apiSuccess(apiBuildLeadsConfigPayload($link));
 
 } elseif (preg_match('#^/leads/(\d+)/push-login-queue$#', $relativePath, $pushMatches)) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
