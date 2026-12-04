@@ -23,33 +23,30 @@ $activeTab = strtolower(trim((string)($_GET['tab'] ?? $defaultTab)));
 if (!in_array($activeTab, $validTabs, true)) {
     $activeTab = $defaultTab;
 }
+$activeView = strtolower(trim((string)($_GET['view'] ?? 'sheet'))) === 'kanban' ? 'kanban' : 'sheet';
 
 $prefillSearch = trim((string)($_GET['q'] ?? ''));
-$prefillBank = trim((string)($_GET['bank'] ?? ''));
-$prefillStatus = trim((string)($_GET['status'] ?? ''));
-$prefillOfficerId = (int)($_GET['officer_id'] ?? ($_GET['assigned_to'] ?? 0));
-$prefillTeamId = (int)($_GET['team_id'] ?? 0);
-$prefillLoanType = trim((string)($_GET['loan_type'] ?? ''));
+$prefillBanks = parseLeadFilterMultiValues($_GET['bank'] ?? null);
+$prefillStatuses = array_values(array_unique(array_map('strtoupper', parseLeadFilterMultiValues($_GET['status'] ?? null))));
+$prefillOfficerIds = parseLeadFilterMultiValues($_GET['officer_id'] ?? ($_GET['assigned_to'] ?? null), true);
+$prefillTeamIds = parseLeadFilterMultiValues($_GET['team_id'] ?? null, true);
+$prefillLoanTypes = parseLeadFilterMultiValues($_GET['loan_type'] ?? null);
 
 $leadDateFilter = getLeadDateFilterConfig($_GET['range'] ?? 'all', $_GET['from'] ?? '', $_GET['to'] ?? '');
 $viewParams = array_filter([
     'range' => $leadDateFilter['range'] !== 'this_month' && $leadDateFilter['range'] !== 'all' ? $leadDateFilter['range'] : null,
     'from' => $leadDateFilter['from'] ?: null,
     'to' => $leadDateFilter['to'] ?: null,
-    'bank' => $prefillBank !== '' ? $prefillBank : null,
-    'status' => $prefillStatus !== '' ? $prefillStatus : null,
-    'officer_id' => $prefillOfficerId > 0 ? $prefillOfficerId : null,
-    'team_id' => $prefillTeamId > 0 ? $prefillTeamId : null,
-    'loan_type' => $prefillLoanType !== '' ? $prefillLoanType : null,
+    'bank' => !empty($prefillBanks) ? implode(',', $prefillBanks) : null,
+    'status' => !empty($prefillStatuses) ? implode(',', $prefillStatuses) : null,
+    'officer_id' => !empty($prefillOfficerIds) ? implode(',', $prefillOfficerIds) : null,
+    'team_id' => !empty($prefillTeamIds) ? implode(',', $prefillTeamIds) : null,
+    'loan_type' => !empty($prefillLoanTypes) ? implode(',', $prefillLoanTypes) : null,
     'q' => $prefillSearch !== '' ? $prefillSearch : null,
 ]);
 $viewQs = !empty($viewParams) ? ('?' . http_build_query($viewParams)) : '';
-$pipelineParams = array_merge(['board' => $sheetMode], $viewParams);
-$pipelineQs = '?' . http_build_query($pipelineParams);
-
-$pipelineBaseUrl = url('modules/leads/lead_pipeline.php');
-$pipelineUrl = $pipelineBaseUrl . $pipelineQs;
-$sheetUrl = url($isSalesMode ? 'modules/leads/sales_leads.php' : 'modules/leads/lead_sheet.php') . $viewQs;
+$sheetBaseUrl = url($isSalesMode ? 'modules/leads/sales_leads.php' : 'modules/leads/lead_sheet.php');
+$sheetUrl = $sheetBaseUrl . $viewQs;
 $initialDataset = fetchLeadSheetDataset($link, [
     'mode' => $sheetMode,
     'tab' => $activeTab,
@@ -116,12 +113,39 @@ $canEditBankFields = canEditBankLoginFields();
 $canExport = can('export_data');
 $canViewFullPhone = canViewFullPhone();
 $canOverrideFinal = canChangeFinalLeadStatus();
+$canMoveStage = canMoveLeadStage() || ($sheetMode === 'login' && function_exists('isBackOffice') && isBackOffice());
 $canBackOfficeQueue = isSuperAdmin() || isAdmin() || isManager() || can('back_office_queue');
 $csrfToken = (string)($_SESSION['csrf_token'] ?? '');
+
+$colPrefPageKey = 'lead_sheet_cols_' . $sheetMode;
+$colPref = getUserPageFilterPreference($link, USER_ID, $colPrefPageKey);
+$savedHiddenCols = (isset($colPref['hidden_cols']) && is_array($colPref['hidden_cols']))
+    ? array_values(array_map('strval', $colPref['hidden_cols']))
+    : [];
+
+$kanbanStages = function_exists('getLeadConfiguredStages')
+    ? getLeadConfiguredStages($link, $sheetMode, true)
+    : [];
+if (empty($kanbanStages)) {
+    $fallbackKeys = $isSalesMode ? $salesStageOptions : $caseStatusOptions;
+    $fallbackMeta = $isSalesMode ? $salesStageMeta : $caseStatusMeta;
+    foreach ($fallbackKeys as $idx => $fk) {
+        $fm = $fallbackMeta[$fk] ?? [];
+        $kanbanStages[] = [
+            'stage_key' => $fk,
+            'display_label' => $fm['label'] ?? $fk,
+            'color_hex' => '#6d45f9',
+            'icon' => $fm['icon'] ?? 'bi-circle',
+            'description' => $fm['description'] ?? '',
+            'sort_order' => $idx + 1,
+        ];
+    }
+}
 
 $pageTitle = $isSalesMode ? 'Sales Leads' : 'Login Sheet';
 include __DIR__ . '/../../php_scripts/header.php';
 ?>
+<link rel="stylesheet" href="<?= url('assets/css/pipeline-premium.css') ?>">
 
 <style>
 .ls-kpi-bar {
@@ -558,6 +582,158 @@ include __DIR__ . '/../../php_scripts/header.php';
 .bg-indigo-subtle {
     background-color: #eef2ff !important;
 }
+.ls-ms-filter {
+    position: relative;
+}
+.ls-ms-btn {
+    height: 28px;
+    font-size: 0.75rem;
+    padding: 0.15rem 0.55rem;
+    background: var(--surface, #fff);
+    border: 1px solid var(--border-color, #cbd5e1);
+    color: var(--text-primary, #1e293b);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    max-width: 170px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ls-ms-btn:hover {
+    border-color: var(--primary, #6d45f9);
+}
+.ls-ms-btn.active {
+    background: var(--primary, #6d45f9);
+    border-color: var(--primary, #6d45f9);
+    color: #fff;
+    font-weight: 600;
+}
+.ls-ms-menu {
+    min-width: 230px;
+    max-width: 280px;
+    z-index: 1060;
+}
+.ls-ms-list {
+    max-height: 210px;
+    overflow-y: auto;
+    font-size: 0.76rem;
+}
+.ls-ms-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.22rem 0.35rem;
+    border-radius: 4px;
+    cursor: pointer;
+    user-select: none;
+}
+.ls-ms-item:hover {
+    background: rgba(109, 69, 249, 0.08);
+}
+.ls-ms-item input[type="checkbox"] {
+    margin: 0;
+    cursor: pointer;
+}
+.ls-ms-group-hdr {
+    font-size: 0.66rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+    padding: 0.28rem 0.35rem 0.12rem;
+}
+#lsColVisMenu {
+    min-width: 230px;
+    background-color: #171923;
+    border: 1px solid #2d3348;
+    color: #e2e8f0;
+    z-index: 1060;
+}
+.ls-colvis-list {
+    max-height: 260px;
+    overflow-y: auto;
+    font-size: 0.76rem;
+}
+.ls-colvis-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.22rem 0.35rem;
+    border-radius: 4px;
+    cursor: pointer;
+    color: #e2e8f0;
+}
+.ls-colvis-item:hover {
+    background-color: #212534;
+}
+#lsKanbanContainer {
+    background-color: #11131c;
+    border: 1px solid #262b3d;
+    border-radius: 0.5rem;
+    padding: 0.75rem;
+    color: #e2e8f0;
+}
+#lsKanbanContainer .pl-toolbar {
+    margin-bottom: 0.65rem;
+    color: #cbd5e1;
+}
+#lsKanbanContainer .pl-showing-text,
+#lsKanbanContainer .pl-showing-count {
+    color: #cbd5e1;
+}
+#lsKanbanContainer .pl-drag-instruction {
+    background: rgba(109, 69, 249, 0.18);
+    color: #c4b5fd;
+    border: 1px solid rgba(139, 92, 246, 0.35);
+}
+#lsKanbanContainer .pl-col {
+    background: #171923;
+    border: 1px solid #262b3d;
+}
+#lsKanbanContainer .pl-col-head {
+    background: #0f111a;
+    border-bottom: 1px solid #262b3d;
+}
+#lsKanbanContainer .pl-col-title {
+    color: #f8fafc;
+}
+#lsKanbanContainer .pl-col-desc {
+    color: #94a3b8;
+}
+#lsKanbanContainer .pl-col-body {
+    background: #171923;
+}
+#lsKanbanContainer .pl-col-body.is-drop-target {
+    background: rgba(109, 69, 249, 0.12);
+    outline: 2px dashed #8b5cf6;
+}
+#lsKanbanContainer .pl-card {
+    background: #212534;
+    border-color: #2d3348;
+    color: #e2e8f0;
+}
+#lsKanbanContainer .pl-card:hover {
+    border-color: #6d45f9;
+}
+#lsKanbanContainer .pl-card-title a {
+    color: #f8fafc;
+}
+#lsKanbanContainer .pl-card-sub,
+#lsKanbanContainer .pl-card-meta,
+#lsKanbanContainer .pl-empty-text {
+    color: #94a3b8;
+}
+#lsKanbanContainer .pl-card-footer {
+    border-top-color: #2d3348;
+}
+#lsKanbanContainer .pl-load-more-btn {
+    color: #cbd5e1;
+    border-color: #2d3348;
+}
+#lsKanbanContainer .pl-load-more-btn:hover {
+    background: #2b3148;
+    color: #fff;
+}
 </style>
 
 <nav aria-label="breadcrumb">
@@ -580,12 +756,12 @@ include __DIR__ . '/../../php_scripts/header.php';
     </div>
     <div class="crm-module-header-actions">
         <div class="btn-group btn-group-sm" role="group" aria-label="Leads View Toggle">
-            <a href="<?= htmlspecialchars($sheetUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary active">
+            <button type="button" id="lsViewSheetBtn" class="btn <?= $activeView === 'sheet' ? 'btn-primary active' : 'btn-secondary' ?>">
                 <i class="bi bi-file-earmark-spreadsheet"></i> <?= $isSalesMode ? 'Sales Sheet' : 'Login Sheet' ?>
-            </a>
-            <a href="<?= htmlspecialchars($pipelineUrl, ENT_QUOTES, 'UTF-8') ?>" id="lsKanbanBoardBtn" class="btn btn-secondary">
+            </button>
+            <button type="button" id="lsViewKanbanBtn" class="btn <?= $activeView === 'kanban' ? 'btn-primary active' : 'btn-secondary' ?>">
                 <i class="bi bi-kanban"></i> Kanban Board
-            </a>
+            </button>
         </div>
         <?php if (can('manage_leads')): ?>
         <a href="<?= url('modules/leads/lead_view.php') ?>" class="btn btn-success btn-sm">
@@ -720,49 +896,72 @@ include __DIR__ . '/../../php_scripts/header.php';
             <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateToWrap">
                 <input type="date" id="lsFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
             </div>
-            <select id="lsFilterBank" class="form-select form-select-sm" title="Bank">
-                <option value="">All Banks</option>
-                <?php foreach ($bankFilterOptions as $bn): ?>
-                    <option value="<?= htmlspecialchars($bn, ENT_QUOTES, 'UTF-8') ?>" <?= $prefillBank === $bn ? 'selected' : '' ?>><?= htmlspecialchars($bn, ENT_QUOTES, 'UTF-8') ?></option>
-                <?php endforeach; ?>
-            </select>
-            <select id="lsFilterStatus" class="form-select form-select-sm" title="Status">
-                <option value="">All Statuses</option>
-                <?php if ($isSalesMode): ?>
-                    <optgroup label="Sales Stage">
-                        <?php foreach ($salesStageOptions as $sg): ?>
-                            <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>" <?= strtoupper($prefillStatus) === strtoupper($sg) ? 'selected' : '' ?>><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
+            <?php
+            $renderMsFilter = static function (string $key, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
+                $cnt = count($selectedValues);
+                $btnLabel = $cnt > 0 ? ($countLabel . ' (' . $cnt . ')') : $defaultLabel;
+                $activeCls = $cnt > 0 ? ' active' : '';
+            ?>
+            <div class="dropdown ls-ms-filter" data-filter-key="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>" data-default-label="<?= htmlspecialchars($defaultLabel, ENT_QUOTES, 'UTF-8') ?>" data-count-label="<?= htmlspecialchars($countLabel, ENT_QUOTES, 'UTF-8') ?>">
+                <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                    <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
+                </button>
+                <div class="dropdown-menu ls-ms-menu shadow-lg p-2">
+                    <input type="text" class="form-control form-control-sm ls-ms-search mb-1" placeholder="Search...">
+                    <div class="d-flex justify-content-between gap-1 mb-1 px-1">
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ls-ms-select-all" style="font-size:0.72rem;">Select All</button>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none ls-ms-clear" style="font-size:0.72rem;">Clear</button>
+                    </div>
+                    <div class="ls-ms-list">
+                        <?php foreach ($items as $item): ?>
+                            <?php if (!empty($item['group'])): ?>
+                                <div class="ls-ms-group-hdr"><?= htmlspecialchars((string)$item['group'], ENT_QUOTES, 'UTF-8') ?></div>
+                                <?php continue; ?>
+                            <?php endif; ?>
+                            <?php
+                            $val = (string)($item['value'] ?? '');
+                            $lbl = (string)($item['label'] ?? $val);
+                            $isChk = in_array($item['cmp'] ?? $val, $selectedValues, true);
+                            ?>
+                            <label class="ls-ms-item" data-search="<?= htmlspecialchars(strtolower($lbl), ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="checkbox" class="form-check-input ls-ms-cb" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>"<?= $isChk ? ' checked' : '' ?>>
+                                <span class="text-truncate"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
+                            </label>
                         <?php endforeach; ?>
-                    </optgroup>
-                    <optgroup label="Rework">
-                        <option value="REWORK" <?= strtoupper($prefillStatus) === 'REWORK' ? 'selected' : '' ?>><?= htmlspecialchars($caseStatusMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?></option>
-                    </optgroup>
-                <?php else: ?>
-                    <optgroup label="Login / Case Status">
-                        <?php foreach ($caseStatusOptions as $st): ?>
-                            <option value="<?= htmlspecialchars($st, ENT_QUOTES, 'UTF-8') ?>" <?= strtoupper($prefillStatus) === strtoupper($st) ? 'selected' : '' ?>><?= htmlspecialchars($caseStatusMeta[$st]['label'] ?? $st, ENT_QUOTES, 'UTF-8') ?></option>
-                        <?php endforeach; ?>
-                    </optgroup>
-                <?php endif; ?>
-            </select>
-            <select id="lsFilterOfficer" class="form-select form-select-sm" title="TSA / Officer">
-                <option value="0">All Officers</option>
-                <?php foreach ($officerOptions as $u): ?>
-                    <option value="<?= (int)$u['ID'] ?>" <?= $prefillOfficerId === (int)$u['ID'] ? 'selected' : '' ?>><?= htmlspecialchars($u['NAME'], ENT_QUOTES, 'UTF-8') ?></option>
-                <?php endforeach; ?>
-            </select>
-            <select id="lsFilterTeam" class="form-select form-select-sm" title="Team">
-                <option value="0">All Teams</option>
-                <?php foreach ($teamOptions as $tm): ?>
-                    <option value="<?= (int)$tm['ID'] ?>" <?= $prefillTeamId === (int)$tm['ID'] ? 'selected' : '' ?>><?= htmlspecialchars($tm['TEAM_NAME'], ENT_QUOTES, 'UTF-8') ?></option>
-                <?php endforeach; ?>
-            </select>
-            <select id="lsFilterLoanType" class="form-select form-select-sm" title="Loan Type">
-                <option value="">All Types</option>
-                <?php foreach ($loanTypeFilterOptions as $lt): ?>
-                    <option value="<?= htmlspecialchars($lt, ENT_QUOTES, 'UTF-8') ?>" <?= $prefillLoanType === $lt ? 'selected' : '' ?>><?= htmlspecialchars($lt, ENT_QUOTES, 'UTF-8') ?></option>
-                <?php endforeach; ?>
-            </select>
+                    </div>
+                </div>
+            </div>
+            <?php
+            };
+
+            $bankItems = array_map(static fn (string $bn): array => ['value' => $bn, 'label' => $bn], $bankFilterOptions);
+            $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $prefillBanks);
+
+            $statusItems = [];
+            if ($isSalesMode) {
+                $statusItems[] = ['group' => 'Sales Stage'];
+                foreach ($salesStageOptions as $sg) {
+                    $statusItems[] = ['value' => $sg, 'cmp' => strtoupper($sg), 'label' => (string)($salesStageMeta[$sg]['label'] ?? $sg)];
+                }
+                $statusItems[] = ['group' => 'Rework'];
+                $statusItems[] = ['value' => 'REWORK', 'cmp' => 'REWORK', 'label' => (string)($caseStatusMeta['REWORK']['label'] ?? 'Rework')];
+            } else {
+                $statusItems[] = ['group' => 'Login / Case Status'];
+                foreach ($caseStatusOptions as $st) {
+                    $statusItems[] = ['value' => $st, 'cmp' => strtoupper($st), 'label' => (string)($caseStatusMeta[$st]['label'] ?? $st)];
+                }
+            }
+            $renderMsFilter('status', 'All Statuses', 'Status', $statusItems, $prefillStatuses);
+
+            $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
+            $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $prefillOfficerIds);
+
+            $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
+            $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $prefillTeamIds);
+
+            $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
+            $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $prefillLoanTypes);
+            ?>
             <div class="input-group input-group-sm ls-filter-search-wrap">
                 <span class="input-group-text"><i class="bi bi-search"></i></span>
                 <input type="text" id="lsFilterSearch" class="form-control form-control-sm" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search customer, mobile, bank, app...">
@@ -775,7 +974,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 </div>
 
 <!-- Google Sheet DataTable -->
-<div class="card shadow-sm" id="leadSheetTableCard">
+<div class="card shadow-sm <?= $activeView === 'kanban' ? 'd-none' : '' ?>" id="leadSheetTableCard">
     <div class="card-body p-2">
         <div class="ls-table-scroll">
             <table id="leadSheetTable" class="table table-striped table-hover table-sm align-middle mb-0">
@@ -818,6 +1017,72 @@ include __DIR__ . '/../../php_scripts/header.php';
                 </thead>
                 <tbody></tbody>
             </table>
+        </div>
+    </div>
+</div>
+
+<!-- Embedded Dark Kanban Board -->
+<div id="lsKanbanContainer" class="<?= $activeView === 'sheet' ? 'd-none' : '' ?>">
+    <div class="pl-toolbar">
+        <div class="pl-toolbar-left">
+            <span class="pl-showing-text">
+                Showing <span id="plVisibleCount" class="pl-showing-count">0</span> of <span id="plTotalAllCount" class="pl-showing-count">0</span> leads
+            </span>
+        </div>
+        <div class="pl-toolbar-right">
+            <?php if ($canMoveStage): ?>
+                <span class="badge pl-drag-instruction">
+                    <i class="bi bi-hand-index-thumb"></i>
+                    <span>Drag cards between columns to change stage</span>
+                </span>
+            <?php else: ?>
+                <span class="badge bg-secondary-subtle text-secondary border">
+                    <i class="bi bi-lock me-1"></i>Stage movement view only
+                </span>
+            <?php endif; ?>
+        </div>
+    </div>
+    <div class="pl-board-scroll">
+        <div id="plBoard" class="pl-board">
+            <?php foreach ($kanbanStages as $stRow): ?>
+                <?php
+                $stKey = strtoupper(trim((string)($stRow['stage_key'] ?? '')));
+                if ($stKey === '') {
+                    continue;
+                }
+                $stLabel = (string)($stRow['display_label'] ?? $stKey);
+                $stColor = trim((string)($stRow['color_hex'] ?? '#6d45f9'));
+                $stIcon = trim((string)($stRow['icon'] ?? 'bi-circle'));
+                $stDesc = trim((string)($stRow['description'] ?? ''));
+                ?>
+                <section class="pl-col" data-status="<?= htmlspecialchars($stKey, ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="pl-col-head" style="border-top-color: <?= htmlspecialchars($stColor, ENT_QUOTES, 'UTF-8') ?>;">
+                        <div class="pl-col-head-top">
+                            <div class="pl-col-title-wrap">
+                                <span class="pl-col-icon" style="background-color: rgba(255,255,255,0.08); color: <?= htmlspecialchars($stColor, ENT_QUOTES, 'UTF-8') ?>;">
+                                    <i class="bi <?= htmlspecialchars($stIcon, ENT_QUOTES, 'UTF-8') ?>"></i>
+                                </span>
+                                <span class="pl-col-title"><?= htmlspecialchars($stLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                            </div>
+                            <span class="pl-col-count-badge pl-stage-count" data-stage="<?= htmlspecialchars($stKey, ENT_QUOTES, 'UTF-8') ?>" style="background-color: rgba(255,255,255,0.08); color: <?= htmlspecialchars($stColor, ENT_QUOTES, 'UTF-8') ?>; border: 1px solid <?= htmlspecialchars($stColor, ENT_QUOTES, 'UTF-8') ?>;">
+                                0
+                            </span>
+                        </div>
+                        <?php if ($stDesc !== ''): ?>
+                            <div class="pl-col-desc"><?= htmlspecialchars($stDesc, ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                    </div>
+                    <div class="pl-col-body" data-stage="<?= htmlspecialchars($stKey, ENT_QUOTES, 'UTF-8') ?>">
+                        <div class="pl-cards-container"></div>
+                        <div class="pl-empty">
+                            <div class="pl-empty-bubble" style="background-color: rgba(255,255,255,0.06); color: <?= htmlspecialchars($stColor, ENT_QUOTES, 'UTF-8') ?>;">
+                                <i class="bi <?= htmlspecialchars($stIcon, ENT_QUOTES, 'UTF-8') ?>"></i>
+                            </div>
+                            <div class="pl-empty-text">No leads in this stage</div>
+                        </div>
+                    </div>
+                </section>
+            <?php endforeach; ?>
         </div>
     </div>
 </div>
@@ -1131,7 +1396,11 @@ include __DIR__ . '/../../php_scripts/header.php';
 (function () {
     var CSRF_TOKEN = <?= json_encode($csrfToken) ?>;
     var SHEET_MODE = <?= json_encode($sheetMode) ?>;
-    var PIPELINE_BASE_URL = <?= json_encode($pipelineBaseUrl) ?>;
+    var SHEET_BASE_URL = <?= json_encode($sheetBaseUrl) ?>;
+    var PIPELINE_AJAX_URL = <?= json_encode(url('modules/leads/php_scripts/lead_pipeline_ajax.php')) ?>;
+    var FILTER_STATE_URL = <?= json_encode(url('modules/leads/php_scripts/lead_list_filter_state.php')) ?>;
+    var COL_PREF_PAGE_KEY = <?= json_encode($colPrefPageKey) ?>;
+    var SAVED_HIDDEN_COLS = <?= json_encode($savedHiddenCols) ?>;
     var DATA_URL = <?= json_encode(url('modules/leads/php_scripts/lead_sheet_data.php')) ?>;
     var QUEUE_ACTION_URL = <?= json_encode(url('modules/leads/php_scripts/lead_queue_action.php')) ?>;
     var CLONE_BANK_URL = <?= json_encode(url('modules/leads/php_scripts/lead_clone_bank.php')) ?>;
@@ -1140,11 +1409,15 @@ include __DIR__ . '/../../php_scripts/header.php';
     var REVEAL_URL = <?= json_encode(url('modules/leads/ajax/phone_reveal.php')) ?>;
     var CAN_EXPORT = <?= $canExport ? 'true' : 'false' ?>;
     var CAN_OVERRIDE_FINAL = <?= $canOverrideFinal ? 'true' : 'false' ?>;
+    var CAN_MOVE_STAGE = <?= $canMoveStage ? 'true' : 'false' ?>;
     var CAN_VIEW_FULL_PHONE = <?= $canViewFullPhone ? 'true' : 'false' ?>;
+    var KANBAN_STAGES = <?= json_encode(array_values(array_filter(array_map(static fn ($r) => strtoupper(trim((string)($r['stage_key'] ?? ''))), $kanbanStages)))) ?>;
 
     var activeTab = <?= json_encode($activeTab) ?>;
+    var activeView = <?= json_encode($activeView) ?>;
     var rowCache = {};
     var pendingFinalCallback = null;
+    var pendingReworkCallback = null;
 
     function esc(str) {
         if (str === null || str === undefined) return '';
@@ -1227,6 +1500,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         $opts = json_decode((string)($c['options_json'] ?? '[]'), true);
         return [
             'key' => (string)($c['column_key'] ?? ''),
+            'label' => (string)($c['display_label'] ?? $c['column_key'] ?? ''),
             'is_system' => (int)($c['is_system'] ?? 0),
             'field_type' => (string)($c['field_type'] ?? 'text'),
             'editable_group' => (string)($c['editable_group'] ?? 'all'),
@@ -1299,19 +1573,23 @@ include __DIR__ . '/../../php_scripts/header.php';
         }
     };
 
+    var hiddenColSet = new Set(Array.isArray(SAVED_HIDDEN_COLS) ? SAVED_HIDDEN_COLS.map(String) : []);
     var dynamicColumns = [];
     var colMetaList = [];
     var editingLeadId = null;
     if (Array.isArray(SHEET_COLUMN_CONFIG) && SHEET_COLUMN_CONFIG.length > 0) {
         SHEET_COLUMN_CONFIG.forEach(function (cfg) {
+            var isVis = !hiddenColSet.has(cfg.key);
             if (cfg.is_system === 1 && SYSTEM_COL_DEFS[cfg.key]) {
-                dynamicColumns.push(SYSTEM_COL_DEFS[cfg.key]);
+                var sysCol = Object.assign({}, SYSTEM_COL_DEFS[cfg.key], { visible: isVis });
+                dynamicColumns.push(sysCol);
                 colMetaList.push(cfg);
             } else {
                 var fieldKey = 'custom_' + cfg.key;
                 dynamicColumns.push({
                     data: fieldKey,
                     orderable: false,
+                    visible: isVis,
                     render: function (d) { return esc(d || '—'); }
                 });
                 colMetaList.push(cfg);
@@ -1319,8 +1597,9 @@ include __DIR__ . '/../../php_scripts/header.php';
         });
     } else {
         Object.keys(SYSTEM_COL_DEFS).forEach(function (k) {
-            dynamicColumns.push(SYSTEM_COL_DEFS[k]);
-            colMetaList.push({ key: k, is_system: 1, field_type: 'text', editable_group: 'all', is_required: 0, options: [] });
+            var sysCol = Object.assign({}, SYSTEM_COL_DEFS[k], { visible: !hiddenColSet.has(k) });
+            dynamicColumns.push(sysCol);
+            colMetaList.push({ key: k, label: k.toUpperCase(), is_system: 1, field_type: 'text', editable_group: 'all', is_required: 0, options: [] });
         });
     }
     dynamicColumns.push({
@@ -1356,6 +1635,14 @@ include __DIR__ . '/../../php_scripts/header.php';
     });
     colMetaList.push({ key: '_actions', is_system: 1 });
 
+    function getMultiFilterValues(key) {
+        var vals = [];
+        $('.ls-ms-filter[data-filter-key="' + key + '"] .ls-ms-cb:checked').each(function () {
+            vals.push(String($(this).val()));
+        });
+        return vals;
+    }
+
     var table = $('#leadSheetTable').DataTable({
         processing: true,
         serverSide: true,
@@ -1368,9 +1655,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         language: {
             lengthMenu: '_MENU_ entries per page'
         },
-        dom: CAN_EXPORT
-            ? '<"d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"lB>rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2"ip>'
-            : '<"d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"l>rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2"ip>',
+        dom: '<"d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"lB>rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2"ip>',
         buttons: dtButtons,
         createdRow: function (tr, data) {
             if (data && data.lead_id) {
@@ -1386,11 +1671,11 @@ include __DIR__ . '/../../php_scripts/header.php';
                 d.range = $('#lsFilterRange').val();
                 d.from = $('#lsFilterFrom').val();
                 d.to = $('#lsFilterTo').val();
-                d.bank = $('#lsFilterBank').val();
-                d.status = $('#lsFilterStatus').val();
-                d.assigned_to = $('#lsFilterOfficer').val();
-                d.team_id = $('#lsFilterTeam').val();
-                d.loan_type = $('#lsFilterLoanType').val();
+                d.bank = getMultiFilterValues('bank');
+                d.status = getMultiFilterValues('status');
+                d.assigned_to = getMultiFilterValues('officer_id');
+                d.team_id = getMultiFilterValues('team_id');
+                d.loan_type = getMultiFilterValues('loan_type');
                 d.q = $('#lsFilterSearch').val().trim();
             },
             dataSrc: function (json) {
@@ -1411,6 +1696,65 @@ include __DIR__ . '/../../php_scripts/header.php';
         },
         columns: dynamicColumns
     });
+
+    (function initColVisPicker() {
+        var $dtButtons = $('#leadSheetTableCard .dt-buttons');
+        if (!$dtButtons.length) return;
+        var listHtml = '';
+        colMetaList.forEach(function (meta, idx) {
+            if (!meta || meta.key === '_actions') return;
+            var checked = !hiddenColSet.has(meta.key) ? ' checked' : '';
+            var lbl = meta.label || meta.key;
+            listHtml += '<label class="ls-colvis-item"><input type="checkbox" class="form-check-input ls-colvis-cb" data-col-idx="' + idx + '" data-col-key="' + esc(meta.key) + '"' + checked + '><span class="text-truncate">' + esc(lbl) + '</span></label>';
+        });
+        var $wrap = $('<div class="dropdown d-inline-block ms-1" id="lsColVisWrap">' +
+            '<button type="button" id="lsColVisBtn" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">' +
+            '<i class="bi bi-layout-three-columns me-1"></i>Columns</button>' +
+            '<div class="dropdown-menu dropdown-menu-end shadow-lg p-2" id="lsColVisMenu">' +
+            '<div class="d-flex justify-content-between align-items-center mb-1 px-1">' +
+            '<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="lsColVisShowAll" style="font-size:0.72rem;">Show All</button>' +
+            '<button type="button" class="btn btn-link btn-sm p-0 text-secondary text-decoration-none" id="lsColVisReset" style="font-size:0.72rem;">Reset</button>' +
+            '</div>' +
+            '<div class="ls-colvis-list">' + listHtml + '</div>' +
+            '</div></div>');
+        $dtButtons.append($wrap);
+
+        function saveColVisPrefs() {
+            var hiddenCols = [];
+            $('#lsColVisMenu .ls-colvis-cb').each(function () {
+                if (!$(this).is(':checked')) {
+                    hiddenCols.push(String($(this).data('col-key')));
+                }
+            });
+            fetch(FILTER_STATE_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams({
+                    csrf_token: CSRF_TOKEN,
+                    page_key: COL_PREF_PAGE_KEY,
+                    state_json: JSON.stringify({ hidden_cols: hiddenCols })
+                }).toString()
+            });
+        }
+
+        $('#lsColVisMenu').on('change', '.ls-colvis-cb', function () {
+            var idx = Number($(this).data('col-idx'));
+            var checked = $(this).is(':checked');
+            table.column(idx).visible(checked, false);
+            table.columns.adjust().draw(false);
+            saveColVisPrefs();
+        });
+
+        $('#lsColVisShowAll, #lsColVisReset').on('click', function () {
+            $('#lsColVisMenu .ls-colvis-cb').each(function () {
+                $(this).prop('checked', true);
+                var idx = Number($(this).data('col-idx'));
+                table.column(idx).visible(true, false);
+            });
+            table.columns.adjust().draw(false);
+            saveColVisPrefs();
+        });
+    })();
 
     function buildInlineCellHtml(meta, row) {
         var key = meta.key;
@@ -1725,66 +2069,500 @@ include __DIR__ . '/../../php_scripts/header.php';
         }
     });
 
+    function updateMultiFilterButton($wrap) {
+        var count = $wrap.find('.ls-ms-cb:checked').length;
+        var defLabel = $wrap.data('default-label') || 'All';
+        var cntLabel = $wrap.data('count-label') || 'Selected';
+        var $btn = $wrap.find('.ls-ms-btn');
+        if (count > 0) {
+            $btn.text(cntLabel + ' (' + count + ')').addClass('active');
+        } else {
+            $btn.text(defLabel).removeClass('active');
+        }
+    }
+
+    function getActiveFilterPayload() {
+        return {
+            range: $('#lsFilterRange').val() || 'all',
+            from: $('#lsFilterFrom').val() || '',
+            to: $('#lsFilterTo').val() || '',
+            bank: getMultiFilterValues('bank'),
+            status: getMultiFilterValues('status'),
+            officer_id: getMultiFilterValues('officer_id'),
+            team_id: getMultiFilterValues('team_id'),
+            loan_type: getMultiFilterValues('loan_type'),
+            q: ($('#lsFilterSearch').val() || '').trim()
+        };
+    }
+
+    function syncUrlState() {
+        if (!window.history || !window.history.replaceState) return;
+        var f = getActiveFilterPayload();
+        var params = new URLSearchParams();
+        if (activeView === 'kanban') params.set('view', 'kanban');
+        if (f.range && f.range !== 'all') params.set('range', f.range);
+        if (f.from) params.set('from', f.from);
+        if (f.to) params.set('to', f.to);
+        if (f.bank.length) params.set('bank', f.bank.join(','));
+        if (f.status.length) params.set('status', f.status.join(','));
+        if (f.officer_id.length) params.set('officer_id', f.officer_id.join(','));
+        if (f.team_id.length) params.set('team_id', f.team_id.join(','));
+        if (f.loan_type.length) params.set('loan_type', f.loan_type.join(','));
+        if (f.q) params.set('q', f.q);
+        var qs = params.toString();
+        window.history.replaceState({}, '', SHEET_BASE_URL + (qs ? ('?' + qs) : ''));
+    }
+
+    function reloadActiveView(resetPaging) {
+        syncUrlState();
+        if (activeView === 'kanban') {
+            reloadKanbanBoard();
+        } else {
+            table.ajax.reload(null, resetPaging !== false);
+        }
+    }
+
+    $('.ls-ms-filter').on('input', '.ls-ms-search', function () {
+        var term = String($(this).val() || '').trim().toLowerCase();
+        var $list = $(this).closest('.ls-ms-menu').find('.ls-ms-list');
+        $list.find('.ls-ms-item').each(function () {
+            var hay = String($(this).data('search') || '');
+            $(this).toggleClass('d-none', term !== '' && hay.indexOf(term) === -1);
+        });
+    });
+
+    $('.ls-ms-filter').on('change', '.ls-ms-cb', function () {
+        updateMultiFilterButton($(this).closest('.ls-ms-filter'));
+        reloadActiveView(true);
+    });
+
+    $('.ls-ms-filter').on('click', '.ls-ms-select-all', function () {
+        var $wrap = $(this).closest('.ls-ms-filter');
+        $wrap.find('.ls-ms-item:not(.d-none) .ls-ms-cb').prop('checked', true);
+        updateMultiFilterButton($wrap);
+        reloadActiveView(true);
+    });
+
+    $('.ls-ms-filter').on('click', '.ls-ms-clear', function () {
+        var $wrap = $(this).closest('.ls-ms-filter');
+        $wrap.find('.ls-ms-cb').prop('checked', false);
+        updateMultiFilterButton($wrap);
+        reloadActiveView(true);
+    });
+
     // Queue Tabs
     $('#lsQueueTabs').on('click', '.ls-tab-btn', function () {
         $('#lsQueueTabs .ls-tab-btn').removeClass('active');
         $(this).addClass('active');
         activeTab = $(this).data('tab');
-        table.ajax.reload();
+        if (activeView === 'kanban') {
+            setActiveView('sheet');
+        } else {
+            table.ajax.reload();
+        }
     });
 
     // Filters
     $('#lsFilterRange').on('change', function () {
         var isCustom = $(this).val() === 'custom';
         $('#lsCustomDateFromWrap, #lsCustomDateToWrap').toggleClass('d-none', !isCustom);
-        if (!isCustom) table.ajax.reload();
+        if (!isCustom) reloadActiveView(true);
     });
-    $('#lsFilterFrom, #lsFilterTo, #lsFilterBank, #lsFilterStatus, #lsFilterOfficer, #lsFilterTeam, #lsFilterLoanType').on('change', function () {
-        table.ajax.reload();
+    $('#lsFilterFrom, #lsFilterTo').on('change', function () {
+        reloadActiveView(true);
     });
     var searchTimer = null;
     $('#lsFilterSearch').on('input', function () {
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(function () { table.ajax.reload(); }, 300);
+        searchTimer = setTimeout(function () { reloadActiveView(true); }, 300);
     });
     $('#lsResetFiltersBtn').on('click', function () {
         $('#lsFilterRange').val('all');
         $('#lsCustomDateFromWrap, #lsCustomDateToWrap').addClass('d-none');
-        $('#lsFilterFrom, #lsFilterTo, #lsFilterBank, #lsFilterStatus, #lsFilterLoanType, #lsFilterSearch').val('');
-        $('#lsFilterOfficer, #lsFilterTeam').val('0');
-        table.ajax.reload();
+        $('#lsFilterFrom, #lsFilterTo, #lsFilterSearch').val('');
+        $('.ls-ms-filter').each(function () {
+            $(this).find('.ls-ms-search').val('');
+            $(this).find('.ls-ms-item').removeClass('d-none');
+            $(this).find('.ls-ms-cb').prop('checked', false);
+            updateMultiFilterButton($(this));
+        });
+        reloadActiveView(true);
     });
 
-    function buildKanbanFilterUrl() {
-        var params = new URLSearchParams();
-        params.set('board', SHEET_MODE);
-        var range = $('#lsFilterRange').val() || 'all';
-        if (range && range !== 'all') {
-            params.set('range', range);
-        }
-        var from = $('#lsFilterFrom').val() || '';
-        var to = $('#lsFilterTo').val() || '';
-        if (from) params.set('from', from);
-        if (to) params.set('to', to);
-        var bank = $('#lsFilterBank').val() || '';
-        if (bank) params.set('bank', bank);
-        var status = $('#lsFilterStatus').val() || '';
-        if (status) params.set('status', status);
-        var officerId = $('#lsFilterOfficer').val() || '0';
-        if (Number(officerId) > 0) params.set('officer_id', officerId);
-        var teamId = $('#lsFilterTeam').val() || '0';
-        if (Number(teamId) > 0) params.set('team_id', teamId);
-        var loanType = $('#lsFilterLoanType').val() || '';
-        if (loanType) params.set('loan_type', loanType);
-        var q = ($('#lsFilterSearch').val() || '').trim();
-        if (q) params.set('q', q);
-        return PIPELINE_BASE_URL + '?' + params.toString();
+    // Embedded Dark Kanban Board
+    var kanbanReloadSeq = 0;
+    var kanbanCardsPerStage = 20;
+    var draggedCard = null;
+    var sourceColBody = null;
+    var sourceStage = null;
+
+    function appendKanbanFilters(fd, filters) {
+        fd.append('range', filters.range || 'all');
+        if (filters.from) fd.append('from', filters.from);
+        if (filters.to) fd.append('to', filters.to);
+        filters.bank.forEach(function (v) { fd.append('bank[]', v); });
+        filters.status.forEach(function (v) { fd.append('status[]', v); });
+        filters.officer_id.forEach(function (v) { fd.append('officer_id[]', v); });
+        filters.team_id.forEach(function (v) { fd.append('team_id[]', v); });
+        filters.loan_type.forEach(function (v) { fd.append('loan_type[]', v); });
+        if (filters.q) fd.append('q', filters.q);
     }
 
-    $('#lsKanbanBoardBtn').on('click', function (e) {
-        e.preventDefault();
-        window.location.href = buildKanbanFilterUrl();
+    function updateKanbanVisibleCount() {
+        var visible = 0;
+        document.querySelectorAll('#lsKanbanContainer .pl-col').forEach(function (col) {
+            if (col.style.display !== 'none') {
+                visible += col.querySelectorAll('.pl-card').length;
+            }
+        });
+        var visEl = document.getElementById('plVisibleCount');
+        if (visEl) visEl.textContent = visible.toLocaleString();
+    }
+
+    function updateKanbanCountsUI(data) {
+        if (!data || !data.counts) return;
+        KANBAN_STAGES.forEach(function (st) {
+            var cnt = Number(data.counts[st] || 0);
+            var badge = document.querySelector('#lsKanbanContainer .pl-stage-count[data-stage="' + st + '"]');
+            if (badge) badge.textContent = cnt.toLocaleString();
+        });
+        var totalAllEl = document.getElementById('plTotalAllCount');
+        if (totalAllEl && data.total_all !== undefined) {
+            totalAllEl.textContent = Number(data.total_all).toLocaleString();
+        }
+    }
+
+    function initKanbanExpandButtons(scope) {
+        var root = scope || document.getElementById('lsKanbanContainer');
+        if (!root) return;
+        root.querySelectorAll('.pl-expand-btn').forEach(function (btn) {
+            if (btn.__bound) return;
+            btn.__bound = true;
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                this.closest('.pl-card').classList.toggle('expanded');
+            });
+        });
+    }
+
+    function initKanbanDraggables(scope) {
+        if (!CAN_MOVE_STAGE) return;
+        var root = scope || document.getElementById('lsKanbanContainer');
+        if (!root) return;
+        root.querySelectorAll('.pl-card[draggable="true"]').forEach(function (card) {
+            if (card.__dragBound) return;
+            card.__dragBound = true;
+            card.addEventListener('dragstart', function (e) {
+                draggedCard = this;
+                sourceColBody = this.closest('.pl-col-body');
+                sourceStage = this.getAttribute('data-stage') || (sourceColBody ? sourceColBody.getAttribute('data-stage') : '');
+                this.classList.add('is-dragging');
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', JSON.stringify({
+                    leadId: this.getAttribute('data-lead-id'),
+                    fromStage: sourceStage
+                }));
+            });
+            card.addEventListener('dragend', function () {
+                this.classList.remove('is-dragging');
+                document.querySelectorAll('#lsKanbanContainer .pl-col-body').forEach(function (col) {
+                    col.classList.remove('is-drop-target');
+                });
+                draggedCard = null;
+                sourceColBody = null;
+                sourceStage = null;
+            });
+        });
+    }
+
+    function executeKanbanMove(movingCard, origColBody, targetColBody, fromStage, targetStage, reworkReason) {
+        if (!movingCard || !targetColBody) return;
+        var cardLeadId = movingCard.getAttribute('data-lead-id');
+        var cardsContainer = targetColBody.querySelector('.pl-cards-container');
+        var targetEmpty = targetColBody.querySelector('.pl-empty');
+        var origContainer = origColBody ? origColBody.querySelector('.pl-cards-container') : null;
+        var origEmpty = origColBody ? origColBody.querySelector('.pl-empty') : null;
+
+        cardsContainer.prepend(movingCard);
+        movingCard.setAttribute('data-stage', targetStage);
+        movingCard.className = movingCard.className.replace(/status-card-[a-z_]+/g, '').trim();
+        movingCard.classList.add('status-card-' + targetStage.toLowerCase());
+        if (targetEmpty) targetEmpty.style.display = 'none';
+        if (origContainer && origContainer.children.length === 0 && origEmpty) {
+            origEmpty.style.display = '';
+        }
+
+        var fd = new FormData();
+        fd.append('action', 'move_stage');
+        fd.append('board', SHEET_MODE);
+        fd.append('lead_id', cardLeadId);
+        fd.append('new_stage', targetStage);
+        if (reworkReason) fd.append('rework_reason', reworkReason);
+        appendKanbanFilters(fd, getActiveFilterPayload());
+        fd.append('csrf_token', CSRF_TOKEN);
+
+        fetch(PIPELINE_AJAX_URL, {
+            method: 'POST',
+            body: fd,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+            if (!data.success) {
+                throw new Error(data.error || 'Failed to update stage');
+            }
+            showToast(data.message || 'Lead moved successfully', true);
+            if (data.is_locked_final === 1 && !CAN_OVERRIDE_FINAL) {
+                movingCard.setAttribute('draggable', 'false');
+                var handle = movingCard.querySelector('.pl-drag-handle');
+                if (handle) handle.remove();
+            }
+            updateKanbanCountsUI(data);
+        })
+        .catch(function (err) {
+            if (origContainer && movingCard) {
+                origContainer.prepend(movingCard);
+                movingCard.setAttribute('data-stage', fromStage);
+                movingCard.className = movingCard.className.replace(/status-card-[a-z_]+/g, '').trim();
+                movingCard.classList.add('status-card-' + fromStage.toLowerCase());
+                if (origEmpty) origEmpty.style.display = 'none';
+                if (cardsContainer.children.length === 0 && targetEmpty) {
+                    targetEmpty.style.display = '';
+                }
+            }
+            showToast(err.message || 'Error moving lead', false);
+        });
+    }
+
+    document.querySelectorAll('#lsKanbanContainer .pl-col-body').forEach(function (colBody) {
+        colBody.addEventListener('dragover', function (e) {
+            if (!CAN_MOVE_STAGE || !draggedCard) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            if (!this.classList.contains('is-drop-target')) {
+                this.classList.add('is-drop-target');
+            }
+        });
+        colBody.addEventListener('dragleave', function (e) {
+            if (e.relatedTarget && this.contains(e.relatedTarget)) return;
+            this.classList.remove('is-drop-target');
+        });
+        colBody.addEventListener('drop', function (e) {
+            if (!CAN_MOVE_STAGE || !draggedCard) return;
+            if (draggedCard.getAttribute('draggable') !== 'true') return;
+            e.preventDefault();
+            this.classList.remove('is-drop-target');
+
+            var targetColBody = this;
+            var targetStage = this.getAttribute('data-stage');
+            var movingCard = draggedCard;
+            var origColBody = sourceColBody;
+            var fromStage = sourceStage;
+            if (!targetStage || fromStage === targetStage) return;
+
+            if (SHEET_MODE === 'login' && targetStage === 'REWORK') {
+                pendingReworkCallback = function (reason) {
+                    executeKanbanMove(movingCard, origColBody, targetColBody, fromStage, targetStage, reason);
+                };
+                $('#rwLeadId').val(movingCard.getAttribute('data-lead-id'));
+                $('#rwReasonInput').val('');
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('sheetReworkModal')).show();
+                return;
+            }
+
+            if (!CAN_OVERRIDE_FINAL && (targetStage === 'DISBURSED' || targetStage === 'REJECT')) {
+                openFinalityWarning(targetStage, function () {
+                    executeKanbanMove(movingCard, origColBody, targetColBody, fromStage, targetStage, '');
+                });
+                return;
+            }
+
+            executeKanbanMove(movingCard, origColBody, targetColBody, fromStage, targetStage, '');
+        });
     });
+
+    function attachKanbanLoadMore() {
+        document.querySelectorAll('#lsKanbanContainer .pl-load-more-btn').forEach(function (btn) {
+            if (btn.__bound) return;
+            btn.__bound = true;
+            btn.addEventListener('click', function () {
+                var btnEl = this;
+                var stage = btnEl.getAttribute('data-stage');
+                var offset = parseInt(btnEl.getAttribute('data-offset'), 10) || 0;
+                var limit = parseInt(btnEl.getAttribute('data-limit'), 10) || kanbanCardsPerStage;
+                var origHtml = btnEl.innerHTML;
+                btnEl.disabled = true;
+                btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Loading...';
+
+                var fd = new FormData();
+                fd.append('action', 'load_more');
+                fd.append('board', SHEET_MODE);
+                fd.append('stage', stage);
+                fd.append('offset', String(offset));
+                fd.append('limit', String(limit));
+                appendKanbanFilters(fd, getActiveFilterPayload());
+                fd.append('csrf_token', CSRF_TOKEN);
+
+                fetch(PIPELINE_AJAX_URL, {
+                    method: 'POST',
+                    body: fd,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    btnEl.disabled = false;
+                    btnEl.innerHTML = origHtml;
+                    if (!data.success) {
+                        showToast(data.error || 'Failed to load more leads', false);
+                        return;
+                    }
+                    var colBody = btnEl.closest('.pl-col-body');
+                    var container = colBody.querySelector('.pl-cards-container');
+                    if (container && data.html) {
+                        var temp = document.createElement('div');
+                        temp.innerHTML = data.html;
+                        while (temp.firstChild) {
+                            container.appendChild(temp.firstChild);
+                        }
+                        initKanbanExpandButtons(container);
+                        initKanbanDraggables(container);
+                    }
+                    btnEl.setAttribute('data-offset', String(offset + data.count));
+                    var remEl = btnEl.querySelector('.pl-remaining-count');
+                    if (remEl) remEl.textContent = Number(data.remaining).toLocaleString();
+                    if (data.remaining <= 0) btnEl.style.display = 'none';
+                    updateKanbanVisibleCount();
+                })
+                .catch(function () {
+                    btnEl.disabled = false;
+                    btnEl.innerHTML = origHtml;
+                    showToast('Network error loading cards', false);
+                });
+            });
+        });
+    }
+
+    function reloadKanbanBoard() {
+        var seq = ++kanbanReloadSeq;
+        var filters = getActiveFilterPayload();
+
+        var countFd = new FormData();
+        countFd.append('action', 'counts');
+        countFd.append('board', SHEET_MODE);
+        appendKanbanFilters(countFd, filters);
+        countFd.append('csrf_token', CSRF_TOKEN);
+
+        fetch(PIPELINE_AJAX_URL, {
+            method: 'POST',
+            body: countFd,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+            if (seq !== kanbanReloadSeq || !data.success) return;
+            updateKanbanCountsUI(data);
+        });
+
+        var activeStatusSet = filters.status.map(function (s) { return String(s).toUpperCase(); });
+        var stagesToLoad = [];
+        document.querySelectorAll('#lsKanbanContainer .pl-col').forEach(function (col) {
+            var st = (col.getAttribute('data-status') || '').toUpperCase();
+            if (activeStatusSet.length > 0 && activeStatusSet.indexOf(st) === -1) {
+                col.style.display = 'none';
+            } else {
+                col.style.display = '';
+                stagesToLoad.push({ col: col, stage: st });
+            }
+        });
+
+        var colPromises = stagesToLoad.map(function (item) {
+            var fd = new FormData();
+            fd.append('action', 'load_column');
+            fd.append('board', SHEET_MODE);
+            fd.append('stage', item.stage);
+            fd.append('offset', '0');
+            fd.append('limit', String(kanbanCardsPerStage));
+            appendKanbanFilters(fd, filters);
+            fd.append('csrf_token', CSRF_TOKEN);
+
+            return fetch(PIPELINE_AJAX_URL, {
+                method: 'POST',
+                body: fd,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                if (seq !== kanbanReloadSeq || !data.success) return;
+                var colBody = item.col.querySelector('.pl-col-body');
+                if (!colBody) return;
+                var container = colBody.querySelector('.pl-cards-container');
+                var empty = colBody.querySelector('.pl-empty');
+                if (container) {
+                    container.innerHTML = data.html || '';
+                    initKanbanExpandButtons(container);
+                    initKanbanDraggables(container);
+                }
+                if (empty) {
+                    empty.style.display = (data.count > 0) ? 'none' : '';
+                }
+                var loadMoreBtn = colBody.querySelector('.pl-load-more-btn');
+                if (data.remaining > 0) {
+                    if (!loadMoreBtn) {
+                        loadMoreBtn = document.createElement('button');
+                        loadMoreBtn.type = 'button';
+                        loadMoreBtn.className = 'btn btn-sm btn-outline-secondary w-100 pl-load-more-btn mt-2';
+                        loadMoreBtn.setAttribute('data-stage', item.stage);
+                        loadMoreBtn.setAttribute('data-limit', String(kanbanCardsPerStage));
+                        loadMoreBtn.innerHTML = '<i class="bi bi-chevron-double-down me-1"></i>Load More (<span class="pl-remaining-count"></span> left)';
+                        colBody.appendChild(loadMoreBtn);
+                        attachKanbanLoadMore();
+                    }
+                    loadMoreBtn.setAttribute('data-offset', String(data.count));
+                    var remEl = loadMoreBtn.querySelector('.pl-remaining-count');
+                    if (remEl) remEl.textContent = Number(data.remaining).toLocaleString();
+                    loadMoreBtn.style.display = '';
+                } else if (loadMoreBtn) {
+                    loadMoreBtn.style.display = 'none';
+                }
+            });
+        });
+
+        Promise.all(colPromises).then(function () {
+            if (seq === kanbanReloadSeq) {
+                updateKanbanVisibleCount();
+            }
+        });
+    }
+
+    function setActiveView(view) {
+        activeView = view === 'kanban' ? 'kanban' : 'sheet';
+        $('#leadSheetTableCard').toggleClass('d-none', activeView === 'kanban');
+        $('#lsKanbanContainer').toggleClass('d-none', activeView === 'sheet');
+        $('#lsViewSheetBtn')
+            .toggleClass('btn-primary active', activeView === 'sheet')
+            .toggleClass('btn-secondary', activeView !== 'sheet');
+        $('#lsViewKanbanBtn')
+            .toggleClass('btn-primary active', activeView === 'kanban')
+            .toggleClass('btn-secondary', activeView !== 'kanban');
+        syncUrlState();
+        if (activeView === 'kanban') {
+            reloadKanbanBoard();
+        } else {
+            table.ajax.reload(null, false);
+        }
+    }
+
+    $('#lsViewSheetBtn').on('click', function () {
+        setActiveView('sheet');
+    });
+
+    $('#lsViewKanbanBtn').on('click', function () {
+        setActiveView('kanban');
+    });
+
+    if (activeView === 'kanban') {
+        reloadKanbanBoard();
+    }
 
     // Quick Edit Modal
     function openQuickEdit(id) {
@@ -1936,6 +2714,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         var id = Number($(this).data('id'));
         var qeModal = bootstrap.Modal.getInstance(document.getElementById('sheetQuickEditModal'));
         if (qeModal) qeModal.hide();
+        pendingReworkCallback = null;
         $('#rwLeadId').val(id);
         $('#rwReasonInput').val('');
         bootstrap.Modal.getOrCreateInstance(document.getElementById('sheetReworkModal')).show();
@@ -1947,6 +2726,14 @@ include __DIR__ . '/../../php_scripts/header.php';
         var reason = $('#rwReasonInput').val().trim();
         if (!reason) {
             showToast('Rework reason is required.', false);
+            return;
+        }
+        if (typeof pendingReworkCallback === 'function') {
+            var fn = pendingReworkCallback;
+            pendingReworkCallback = null;
+            var m = bootstrap.Modal.getInstance(document.getElementById('sheetReworkModal'));
+            if (m) m.hide();
+            fn(reason);
             return;
         }
         postQueueAction({ action: 'back_office_rework', lead_id: id, rework_reason: reason }, function () {
@@ -2011,6 +2798,27 @@ include __DIR__ . '/../../php_scripts/header.php';
         $.post(REVEAL_URL, { record_id: recordId, source: source, table: tbl, csrf_token: CSRF_TOKEN }, function (resp) {
             if (resp.success && resp.mobile) {
                 btn.closest('td').html('<a href="tel:' + esc(resp.mobile) + '" class="text-decoration-none font-monospace">' + esc(resp.mobile) + '</a>');
+            } else {
+                btn.prop('disabled', false);
+                showToast(resp.error || 'Access denied', false);
+            }
+        }, 'json').fail(function () {
+            btn.prop('disabled', false);
+            showToast('Failed to reveal phone number', false);
+        });
+    });
+
+    $(document).on('click', '#lsKanbanContainer .phone-reveal-btn', function () {
+        var btn = $(this);
+        var recordId = btn.data('record-id');
+        var source = btn.data('source');
+        var tbl = btn.data('table');
+        if (!recordId) return;
+        btn.prop('disabled', true);
+        $.post(REVEAL_URL, { record_id: recordId, source: source, table: tbl, csrf_token: CSRF_TOKEN }, function (resp) {
+            if (resp.success && resp.mobile) {
+                btn.closest('.pl-card').find('.phone-masked').replaceWith('<a href="tel:' + esc(resp.mobile) + '" class="pl-badge-pill pl-badge-phone"><i class="bi bi-telephone me-1"></i>' + esc(resp.mobile) + '</a>');
+                btn.remove();
             } else {
                 btn.prop('disabled', false);
                 showToast(resp.error || 'Access denied', false);

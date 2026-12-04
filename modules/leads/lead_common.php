@@ -1010,6 +1010,12 @@ function saveUserPageFilterPreference(mysqli $link, int $userId, string $pageKey
              filter_json = VALUES(filter_json),
              updated_at = CURRENT_TIMESTAMP"
     );
+    if (!$stmt) {
+        return false;
+    }
+    mysqli_stmt_bind_param($stmt, 'iss', $userId, $pageKey, $json);
+    $ok = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
     return $ok;
 }
 
