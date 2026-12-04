@@ -2,15 +2,23 @@
 require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/lead_common.php';
 
-requirePermission('manage_leads');
-
 ensureLeadModuleSchema($link);
 mysqli_set_charset($link, 'utf8mb4');
 
-$defaultBoard = (function_exists('isBackOffice') && isBackOffice()) ? 'login' : 'sales';
+$canViewSalesBoard = can('view_sales_leads');
+$canViewLoginBoard = can('view_login_sheet');
+$defaultBoard = (function_exists('isBackOffice') && isBackOffice())
+    ? 'login'
+    : ((!$canViewSalesBoard && $canViewLoginBoard) ? 'login' : 'sales');
 $board = strtolower(trim((string)($_GET['board'] ?? $defaultBoard)));
 if (!in_array($board, ['sales', 'login'], true)) {
     $board = $defaultBoard;
+}
+
+if ($board === 'login') {
+    requireAnyPermission(['view_login_sheet', 'manage_leads']);
+} else {
+    requireAnyPermission(['view_sales_leads', 'manage_leads']);
 }
 
 $canMoveStage = canMoveLeadStage() || ($board === 'login' && function_exists('isBackOffice') && isBackOffice());
@@ -85,43 +93,86 @@ if (function_exists('getLeadConfiguredStages')) {
     }
 }
 
-$leadDateFilter = getLeadDateFilterConfig();
-$whereClauses = [];
-$accessCond = getLeadAccessCondition($link, 'l');
-if ($accessCond !== null && $accessCond !== '') {
-    $whereClauses[] = $accessCond;
-}
-if ($board === 'login') {
-    $whereClauses[] = 'l.login_case_status IS NOT NULL';
-}
-if (!empty($leadDateFilter['sql']) && $leadDateFilter['sql'] !== '1=1') {
-    $whereClauses[] = $leadDateFilter['sql'];
-}
-$where = !empty($whereClauses) ? ('WHERE ' . implode(' AND ', $whereClauses)) : '';
+$baseFilterQuery = buildLeadPipelineFilterQuery($link, $board, $_GET);
+$leadDateFilter = $baseFilterQuery['dateFilter'];
+$activeFilters = $baseFilterQuery['filters'];
 
 $viewParams = array_filter([
-    'range' => $leadDateFilter['range'] !== 'this_month' ? $leadDateFilter['range'] : null,
-    'from' => $leadDateFilter['from'] ?: null,
-    'to' => $leadDateFilter['to'] ?: null,
-]);
+    'range' => $activeFilters['range'] !== 'this_month' ? $activeFilters['range'] : null,
+    'from' => $activeFilters['from'] ?: null,
+    'to' => $activeFilters['to'] ?: null,
+    'bank' => $activeFilters['bank'] ?: null,
+    'status' => $activeFilters['status'] ?: null,
+    'officer_id' => $activeFilters['officer_id'] > 0 ? $activeFilters['officer_id'] : null,
+    'team_id' => $activeFilters['team_id'] > 0 ? $activeFilters['team_id'] : null,
+    'loan_type' => $activeFilters['loan_type'] ?: null,
+    'q' => $activeFilters['q'] ?: null,
+], static fn ($v) => $v !== null && $v !== '');
 $viewQs = !empty($viewParams) ? ('?' . http_build_query($viewParams)) : '';
 $salesBoardUrl = url('modules/leads/lead_pipeline.php') . '?' . http_build_query(array_merge(['board' => 'sales'], $viewParams));
 $loginBoardUrl = url('modules/leads/lead_pipeline.php') . '?' . http_build_query(array_merge(['board' => 'login'], $viewParams));
-$sheetUrl = url('modules/leads/lead_sheet.php') . $viewQs;
+$sheetTargetPath = $board === 'sales' ? 'modules/leads/sales_leads.php' : 'modules/leads/lead_sheet.php';
+$sheetLabel = $board === 'sales' ? 'Sales Sheet' : 'Login Sheet';
+$sheetUrl = url($sheetTargetPath) . $viewQs;
 $pipelineUrl = url('modules/leads/lead_pipeline.php') . '?' . http_build_query(array_merge(['board' => $board], $viewParams));
 
-$salespeople = getLeadAssignableUsers($link);
+$accessCondition = getLeadAccessCondition($link, 'l');
+$accessWhere = $accessCondition ? ('WHERE ' . $accessCondition) : '';
+
+$bankFilterOptions = indianBankOptions();
+$bankRes = mysqli_query(
+    $link,
+    "SELECT DISTINCT COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, '')) AS bname
+     FROM " . tn('TBL_LEADS') . " l
+     {$accessWhere}" . ($accessWhere ? ' AND ' : ' WHERE ') . "COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, '')) IS NOT NULL
+     ORDER BY bname"
+);
+while ($bankRes && ($r = mysqli_fetch_assoc($bankRes))) {
+    $bn = trim((string)$r['bname']);
+    if ($bn !== '' && !in_array($bn, $bankFilterOptions, true)) {
+        $bankFilterOptions[] = $bn;
+    }
+}
+sort($bankFilterOptions, SORT_NATURAL | SORT_FLAG_CASE);
+
+$officerOptions = getLeadAssignableUsers($link);
+
+$teamOptions = [];
+$teamRes = mysqli_query($link, "SELECT ID, TEAM_NAME FROM " . tn('TBL_TEAMS') . " ORDER BY TEAM_NAME");
+while ($teamRes && ($r = mysqli_fetch_assoc($teamRes))) {
+    $teamOptions[] = $r;
+}
+
+$loanTypeFilterOptions = loanTypeOptions();
+$ltRes = mysqli_query(
+    $link,
+    "SELECT DISTINCT l.loan_type FROM " . tn('TBL_LEADS') . " l {$accessWhere}" . ($accessWhere ? ' AND ' : ' WHERE ') . "l.loan_type IS NOT NULL AND l.loan_type <> '' ORDER BY l.loan_type"
+);
+while ($ltRes && ($r = mysqli_fetch_assoc($ltRes))) {
+    $lt = trim((string)$r['loan_type']);
+    if ($lt !== '' && !in_array($lt, $loanTypeFilterOptions, true)) {
+        $loanTypeFilterOptions[] = $lt;
+    }
+}
 
 $groupExpr = $board === 'login'
     ? "UPPER(l.login_case_status)"
     : "UPPER(COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW'))";
-$countSql = "SELECT {$groupExpr} AS st, COUNT(*) AS cnt FROM " . tn('TBL_LEADS') . " l {$where} GROUP BY st";
-$cntRes = mysqli_query($link, $countSql);
+$countSql = "SELECT {$groupExpr} AS st, COUNT(*) AS cnt {$baseFilterQuery['joins']} {$baseFilterQuery['where']} GROUP BY st";
+$stmtCnt = mysqli_prepare($link, $countSql);
 $rawCounts = [];
-if ($cntRes) {
-    while ($cr = mysqli_fetch_assoc($cntRes)) {
-        $rawCounts[$cr['st']] = (int)$cr['cnt'];
+if ($stmtCnt) {
+    if ($baseFilterQuery['types'] !== '' && !empty($baseFilterQuery['values'])) {
+        mysqli_stmt_bind_param($stmtCnt, $baseFilterQuery['types'], ...$baseFilterQuery['values']);
     }
+    mysqli_stmt_execute($stmtCnt);
+    $cntRes = mysqli_stmt_get_result($stmtCnt);
+    if ($cntRes) {
+        while ($cr = mysqli_fetch_assoc($cntRes)) {
+            $rawCounts[strtoupper((string)$cr['st'])] = (int)$cr['cnt'];
+        }
+    }
+    mysqli_stmt_close($stmtCnt);
 }
 
 $stageTotals = [];
@@ -142,10 +193,7 @@ $stageRemaining = [];
 $initialLoadedTotal = 0;
 
 foreach ($pipelineOrder as $st) {
-    $stageCond = $board === 'login'
-        ? "l.login_case_status = '{$st}'"
-        : "COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW') = '{$st}'";
-    $stWhere = $where ? "{$where} AND {$stageCond}" : "WHERE {$stageCond}";
+    $stFq = buildLeadPipelineFilterQuery($link, $board, $_GET, $st);
     $sql = "
         SELECT
             l.lead_id, l.lead_status_new, l.lead_stage_new, l.login_case_status, l.is_locked_final,
@@ -159,15 +207,22 @@ foreach ($pipelineOrder as $st) {
             COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), NULLIF(l.COMPANY_NAME, ''), '') AS company_name,
             COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), NULLIF(l.MOBILE, ''), 'N/A') AS mobile,
             COALESCE(u.NAME, 'Unassigned') AS assigned_name
-        FROM " . tn('TBL_LEADS') . " l
-        LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
-        LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = l.assigned_to
-        {$stWhere}
+        {$stFq['joins']}
+        {$stFq['where']}
         ORDER BY l.updated_at DESC, l.lead_id DESC
         LIMIT {$cardsPerStage}
     ";
-    $result = mysqli_query($link, $sql);
-    $rows = $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
+    $stmtCol = mysqli_prepare($link, $sql);
+    $rows = [];
+    if ($stmtCol) {
+        if ($stFq['types'] !== '' && !empty($stFq['values'])) {
+            mysqli_stmt_bind_param($stmtCol, $stFq['types'], ...$stFq['values']);
+        }
+        mysqli_stmt_execute($stmtCol);
+        $result = mysqli_stmt_get_result($stmtCol);
+        $rows = $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
+        mysqli_stmt_close($stmtCol);
+    }
     $columns[$st] = $rows;
     $stageRemaining[$st] = max(0, $stageTotals[$st] - count($rows));
     $initialLoadedTotal += count($rows);
@@ -176,6 +231,29 @@ foreach ($pipelineOrder as $st) {
 <?php $pageTitle = 'Pipeline Board'; include __DIR__ . '/../../php_scripts/header.php'; ?>
 
 <link rel="stylesheet" href="<?= (defined('APP_BASE') && APP_BASE !== '' ? APP_BASE . '/' : '') ?>assets/css/pipeline-premium.css?v=<?= file_exists(__DIR__ . '/../../assets/css/pipeline-premium.css') ? filemtime(__DIR__ . '/../../assets/css/pipeline-premium.css') : '1.0' ?>">
+<style>
+.ls-filter-bar {
+    padding: 0.4rem 0.6rem;
+}
+.ls-filter-bar .form-select-sm,
+.ls-filter-bar .form-control-sm,
+.ls-filter-bar .btn-sm,
+.ls-filter-bar .input-group-text {
+    height: 28px;
+    font-size: 0.75rem;
+    padding-top: 0.15rem;
+    padding-bottom: 0.15rem;
+}
+.ls-filter-bar .form-select-sm {
+    width: auto;
+    max-width: 150px;
+}
+.ls-filter-bar .ls-filter-search-wrap {
+    flex: 1 1 180px;
+    min-width: 160px;
+    max-width: 260px;
+}
+</style>
 
 <!-- Breadcrumb -->
 <div class="pl-breadcrumb">
@@ -200,9 +278,9 @@ foreach ($pipelineOrder as $st) {
         </div>
     </div>
     <div class="pl-header-actions">
-        <a href="<?= htmlspecialchars($sheetUrl, ENT_QUOTES, 'UTF-8') ?>" class="pl-btn-secondary">
+        <a href="<?= htmlspecialchars($sheetUrl, ENT_QUOTES, 'UTF-8') ?>" id="plSheetToggleLink" class="pl-btn-secondary">
             <i class="bi bi-file-earmark-spreadsheet"></i>
-            <span>Login Sheet</span>
+            <span><?= htmlspecialchars($sheetLabel, ENT_QUOTES, 'UTF-8') ?></span>
         </a>
         <a href="<?= htmlspecialchars($pipelineUrl, ENT_QUOTES, 'UTF-8') ?>" class="pl-btn-secondary active" aria-current="page" style="background: rgba(255,255,255,0.28); border-color: rgba(255,255,255,0.65); font-weight: 700;">
             <i class="bi bi-kanban"></i>
@@ -220,53 +298,86 @@ foreach ($pipelineOrder as $st) {
 <!-- Two-Stage Pipeline Tabs -->
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <ul class="nav nav-pills bg-white p-1 rounded-3 shadow-sm border">
+        <?php if ($canViewSalesBoard || (!$canViewSalesBoard && !$canViewLoginBoard)): ?>
         <li class="nav-item">
-            <a class="nav-link <?= $board === 'sales' ? 'active' : 'text-secondary' ?>" href="<?= htmlspecialchars($salesBoardUrl, ENT_QUOTES, 'UTF-8') ?>">
+            <a id="plSalesTabLink" class="nav-link <?= $board === 'sales' ? 'active' : 'text-secondary' ?>" href="<?= htmlspecialchars($salesBoardUrl, ENT_QUOTES, 'UTF-8') ?>">
                 <i class="bi bi-funnel me-1"></i>Sales Pipeline
             </a>
         </li>
+        <?php endif; ?>
+        <?php if ($canViewLoginBoard || (!$canViewSalesBoard && !$canViewLoginBoard)): ?>
         <li class="nav-item">
-            <a class="nav-link <?= $board === 'login' ? 'active' : 'text-secondary' ?>" href="<?= htmlspecialchars($loginBoardUrl, ENT_QUOTES, 'UTF-8') ?>">
+            <a id="plLoginTabLink" class="nav-link <?= $board === 'login' ? 'active' : 'text-secondary' ?>" href="<?= htmlspecialchars($loginBoardUrl, ENT_QUOTES, 'UTF-8') ?>">
                 <i class="bi bi-bank me-1"></i>Login &amp; Case Pipeline
             </a>
         </li>
-    </ul>
-</div>
-
-<!-- Date-wise Filter Toolbar (Defaults to Current Month) -->
-<div class="pl-date-toolbar mb-3 p-2 bg-white rounded-3 shadow-sm border d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <form method="GET" class="d-flex align-items-center flex-wrap gap-2 m-0" id="plDateFilterForm">
-        <input type="hidden" name="board" value="<?= htmlspecialchars($board, ENT_QUOTES, 'UTF-8') ?>">
-        <div class="d-flex align-items-center gap-1 text-secondary small fw-bold">
-            <i class="bi bi-calendar3 text-primary"></i>
-            <span>Time Window:</span>
-        </div>
-        <select name="range" id="plDateRangeSelect" class="form-select form-select-sm" style="width: auto; min-width: 170px;">
-            <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month (<?= date('M Y') ?>)</option>
-            <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
-            <option value="yesterday" <?= $leadDateFilter['range'] === 'yesterday' ? 'selected' : '' ?>>Yesterday</option>
-            <option value="last7" <?= $leadDateFilter['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
-            <option value="last30" <?= $leadDateFilter['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
-            <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month (<?= date('M Y', strtotime('first day of last month')) ?>)</option>
-            <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>All Time</option>
-            <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range...</option>
-        </select>
-        <div id="plCustomDateWrap" class="<?= $leadDateFilter['range'] === 'custom' ? 'd-flex' : 'd-none' ?> align-items-center gap-1">
-            <input type="date" name="from" id="plDateFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['from']) ?>" placeholder="From">
-            <span class="text-muted small">to</span>
-            <input type="date" name="to" id="plDateTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to']) ?>" placeholder="To">
-            <button type="submit" class="btn btn-primary btn-sm px-2"><i class="bi bi-funnel-fill me-1"></i>Apply</button>
-        </div>
-        <?php if ($leadDateFilter['range'] !== 'this_month'): ?>
-            <a href="<?= url('modules/leads/lead_pipeline.php?board=' . urlencode($board)) ?>" class="btn btn-outline-secondary btn-sm" title="Reset to This Month">
-                <i class="bi bi-arrow-counterclockwise me-1"></i>Reset to This Month
-            </a>
         <?php endif; ?>
-    </form>
+    </ul>
     <div class="d-flex align-items-center gap-2">
         <span class="badge bg-purple-subtle text-primary border px-2 py-1 fs-xs">
-            <i class="bi bi-clock-history me-1"></i>Activity Window: <strong><?= htmlspecialchars($dateFilter['label'] ?? $leadDateFilter['label']) ?></strong>
+            <i class="bi bi-clock-history me-1"></i>Window: <strong id="plWindowLabel"><?= htmlspecialchars($leadDateFilter['label'], ENT_QUOTES, 'UTF-8') ?></strong>
         </span>
+    </div>
+</div>
+
+<!-- Single-Row Compact Filter Bar -->
+<div class="card mb-2 shadow-sm">
+    <div class="card-body ls-filter-bar">
+        <div class="d-flex flex-wrap align-items-center gap-1">
+            <select id="plFilterRange" class="form-select form-select-sm" title="Date Window">
+                <option value="all" <?= $activeFilters['range'] === 'all' ? 'selected' : '' ?>>Date: All Time</option>
+                <option value="this_month" <?= $activeFilters['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
+                <option value="today" <?= $activeFilters['range'] === 'today' ? 'selected' : '' ?>>Today</option>
+                <option value="yesterday" <?= $activeFilters['range'] === 'yesterday' ? 'selected' : '' ?>>Yesterday</option>
+                <option value="last7" <?= $activeFilters['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
+                <option value="last30" <?= $activeFilters['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
+                <option value="last_month" <?= $activeFilters['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
+                <option value="custom" <?= $activeFilters['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
+            </select>
+            <div class="<?= $activeFilters['range'] === 'custom' ? '' : 'd-none' ?>" id="plCustomDateFromWrap">
+                <input type="date" id="plFilterFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($activeFilters['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
+            </div>
+            <div class="<?= $activeFilters['range'] === 'custom' ? '' : 'd-none' ?>" id="plCustomDateToWrap">
+                <input type="date" id="plFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($activeFilters['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
+            </div>
+            <select id="plFilterBank" class="form-select form-select-sm" title="Bank">
+                <option value="">All Banks</option>
+                <?php foreach ($bankFilterOptions as $bn): ?>
+                    <option value="<?= htmlspecialchars($bn, ENT_QUOTES, 'UTF-8') ?>" <?= $activeFilters['bank'] === $bn ? 'selected' : '' ?>><?= htmlspecialchars($bn, ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select id="plFilterStatus" class="form-select form-select-sm" title="Status">
+                <option value="">All Statuses</option>
+                <?php foreach ($pipelineOrder as $st): ?>
+                    <option value="<?= htmlspecialchars($st, ENT_QUOTES, 'UTF-8') ?>" <?= $activeFilters['status'] === $st ? 'selected' : '' ?>><?= htmlspecialchars($statusMeta[$st]['label'] ?? $st, ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select id="plFilterOfficer" class="form-select form-select-sm" title="TSA / Officer">
+                <option value="0">All Officers</option>
+                <?php foreach ($officerOptions as $u): ?>
+                    <option value="<?= (int)$u['ID'] ?>" <?= $activeFilters['officer_id'] === (int)$u['ID'] ? 'selected' : '' ?>><?= htmlspecialchars($u['NAME'], ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select id="plFilterTeam" class="form-select form-select-sm" title="Team">
+                <option value="0">All Teams</option>
+                <?php foreach ($teamOptions as $tm): ?>
+                    <option value="<?= (int)$tm['ID'] ?>" <?= $activeFilters['team_id'] === (int)$tm['ID'] ? 'selected' : '' ?>><?= htmlspecialchars($tm['TEAM_NAME'], ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select id="plFilterLoanType" class="form-select form-select-sm" title="Loan Type">
+                <option value="">All Types</option>
+                <?php foreach ($loanTypeFilterOptions as $lt): ?>
+                    <option value="<?= htmlspecialchars($lt, ENT_QUOTES, 'UTF-8') ?>" <?= $activeFilters['loan_type'] === $lt ? 'selected' : '' ?>><?= htmlspecialchars($lt, ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
+            <div class="input-group input-group-sm ls-filter-search-wrap">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" id="plFilterSearch" class="form-control form-control-sm" value="<?= htmlspecialchars($activeFilters['q'], ENT_QUOTES, 'UTF-8') ?>" placeholder="Search customer, mobile, bank, app...">
+            </div>
+            <button type="button" id="plResetFiltersBtn" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-counterclockwise"></i> Reset
+            </button>
+        </div>
     </div>
 </div>
 
@@ -294,13 +405,9 @@ foreach ($pipelineOrder as $st) {
     <?php endforeach; ?>
 </div>
 
-<!-- Search & Controls Toolbar -->
+<!-- Info & Controls Toolbar -->
 <div class="pl-toolbar">
     <div class="pl-toolbar-left">
-        <div class="pl-search-wrap">
-            <i class="bi bi-search"></i>
-            <input type="text" id="plSearchInput" class="pl-search-input" placeholder="Search by name, company, mobile...">
-        </div>
         <span class="pl-showing-text">
             Showing <span id="plVisibleCount" class="pl-showing-count"><?= number_format($initialLoadedTotal) ?></span> of <span id="plTotalAllCount" class="pl-showing-count"><?= number_format($dbTotalAll) ?></span> leads
         </span>
@@ -316,63 +423,6 @@ foreach ($pipelineOrder as $st) {
                 <i class="bi bi-lock me-1"></i>Stage movement view only
             </span>
         <?php endif; ?>
-
-        <button type="button" class="pl-tool-btn" id="plFilterToggleBtn" title="Toggle Filters">
-            <i class="bi bi-funnel"></i>
-            <span>Filter</span>
-        </button>
-
-        <div class="dropdown d-inline-block">
-            <button class="pl-tool-btn dropdown-toggle" type="button" id="plViewSelectorBtn" data-bs-toggle="dropdown" aria-expanded="false">
-                <i class="bi bi-kanban"></i>
-                <span>View</span>
-            </button>
-            <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="plViewSelectorBtn">
-                <li><a class="dropdown-item active" href="<?= htmlspecialchars($pipelineUrl) ?>"><i class="bi bi-kanban me-2 text-primary"></i>Kanban Board</a></li>
-                <li><a class="dropdown-item" href="<?= htmlspecialchars($listUrl) ?>"><i class="bi bi-table me-2 text-muted"></i>List View</a></li>
-            </ul>
-        </div>
-    </div>
-</div>
-
-<!-- Collapsible Filter Panel -->
-<div class="pl-filter-drawer" id="plFilterDrawer">
-    <div class="row g-3 align-items-end">
-        <div class="col-md-3 col-sm-6">
-            <label class="form-label small fw-semibold text-secondary mb-1">Pipeline Stage</label>
-            <select id="plStageFilter" class="form-select form-select-sm rounded-3">
-                <option value="ALL">All Stages</option>
-                <?php foreach ($pipelineOrder as $st): ?>
-                    <option value="<?= htmlspecialchars($st, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($statusMeta[$st]['label'] ?? $st, ENT_QUOTES, 'UTF-8') ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div class="col-md-3 col-sm-6">
-            <label class="form-label small fw-semibold text-secondary mb-1">Assigned Salesperson</label>
-            <select id="plUserFilter" class="form-select form-select-sm rounded-3">
-                <option value="ALL">All Salespersons</option>
-                <?php foreach ($salespeople as $sp): ?>
-                    <option value="<?= htmlspecialchars(strtolower($sp['NAME']), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($sp['NAME'], ENT_QUOTES, 'UTF-8') ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div class="col-md-3 col-sm-6">
-            <label class="form-label small fw-semibold text-secondary mb-1">Aging / Days in Stage</label>
-            <select id="plAgingFilter" class="form-select form-select-sm rounded-3">
-                <option value="ALL">All Durations</option>
-                <option value="CRITICAL">Critical (&gt; 7 days)</option>
-                <option value="WARNING">Attention (4 - 7 days)</option>
-                <option value="FRESH">Fresh (&le; 3 days)</option>
-            </select>
-        </div>
-        <div class="col-md-3 col-sm-6 d-flex gap-2">
-            <button type="button" class="btn btn-sm btn-primary flex-grow-1 rounded-3" id="plApplyFilterBtn">
-                <i class="bi bi-check-lg me-1"></i>Apply Filter
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary rounded-3" id="plResetFilterBtn" title="Reset Filters">
-                <i class="bi bi-arrow-counterclockwise"></i>
-            </button>
-        </div>
     </div>
 </div>
 
@@ -387,8 +437,9 @@ foreach ($pipelineOrder as $st) {
             $totalInStage = $stageTotals[$status] ?? 0;
             $remaining = $stageRemaining[$status] ?? 0;
             $emptyIcon = $emptyIcons[$status] ?? 'bi-inbox';
+            $colHidden = ($activeFilters['status'] !== '' && $activeFilters['status'] !== $status) ? ' style="display:none;"' : '';
             ?>
-            <section class="pl-col" data-status="<?= htmlspecialchars($status, ENT_QUOTES, 'UTF-8') ?>">
+            <section class="pl-col" data-status="<?= htmlspecialchars($status, ENT_QUOTES, 'UTF-8') ?>"<?= $colHidden ?>>
                 <div class="pl-col-head" style="border-top-color: <?= $c['bg'] ?>;">
                     <div class="pl-col-head-top">
                         <div class="pl-col-title-wrap">
@@ -453,8 +504,117 @@ foreach ($pipelineOrder as $st) {
 document.addEventListener('DOMContentLoaded', function() {
     var csrfToken = '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>';
     var ajaxUrl = '<?= url("modules/leads/php_scripts/lead_pipeline_ajax.php") ?>';
+    var pipelineBaseUrl = '<?= url("modules/leads/lead_pipeline.php") ?>';
+    var sheetBaseUrl = '<?= url($sheetTargetPath) ?>';
     var activeBoard = '<?= htmlspecialchars($board, ENT_QUOTES, 'UTF-8') ?>';
+    var pipelineStages = <?= json_encode(array_values($pipelineOrder)) ?>;
+    var cardsPerStage = <?= (int)$cardsPerStage ?>;
     var canMoveStage = <?= $canMoveStage ? 'true' : 'false' ?>;
+
+    function getActiveFilters() {
+        var rangeEl = document.getElementById('plFilterRange');
+        var fromEl = document.getElementById('plFilterFrom');
+        var toEl = document.getElementById('plFilterTo');
+        var bankEl = document.getElementById('plFilterBank');
+        var statusEl = document.getElementById('plFilterStatus');
+        var officerEl = document.getElementById('plFilterOfficer');
+        var teamEl = document.getElementById('plFilterTeam');
+        var loanTypeEl = document.getElementById('plFilterLoanType');
+        var searchEl = document.getElementById('plFilterSearch');
+        return {
+            range: rangeEl ? rangeEl.value : 'this_month',
+            from: fromEl ? fromEl.value : '',
+            to: toEl ? toEl.value : '',
+            bank: bankEl ? bankEl.value : '',
+            status: statusEl ? statusEl.value : '',
+            officer_id: officerEl ? (parseInt(officerEl.value, 10) || 0) : 0,
+            team_id: teamEl ? (parseInt(teamEl.value, 10) || 0) : 0,
+            loan_type: loanTypeEl ? loanTypeEl.value : '',
+            q: searchEl ? searchEl.value.trim() : ''
+        };
+    }
+
+    function appendFiltersToFormData(formData, filters) {
+        formData.append('range', filters.range || 'this_month');
+        if (filters.from) formData.append('from', filters.from);
+        if (filters.to) formData.append('to', filters.to);
+        if (filters.bank) formData.append('bank', filters.bank);
+        if (filters.status) formData.append('status', filters.status);
+        if (filters.officer_id > 0) formData.append('officer_id', String(filters.officer_id));
+        if (filters.team_id > 0) formData.append('team_id', String(filters.team_id));
+        if (filters.loan_type) formData.append('loan_type', filters.loan_type);
+        if (filters.q) formData.append('q', filters.q);
+    }
+
+    function buildFilterQueryParams(filters) {
+        var params = new URLSearchParams();
+        if (filters.range && filters.range !== 'this_month') params.set('range', filters.range);
+        if (filters.from) params.set('from', filters.from);
+        if (filters.to) params.set('to', filters.to);
+        if (filters.bank) params.set('bank', filters.bank);
+        if (filters.status) params.set('status', filters.status);
+        if (filters.officer_id > 0) params.set('officer_id', String(filters.officer_id));
+        if (filters.team_id > 0) params.set('team_id', String(filters.team_id));
+        if (filters.loan_type) params.set('loan_type', filters.loan_type);
+        if (filters.q) params.set('q', filters.q);
+        return params;
+    }
+
+    function syncFilterLinks(filters) {
+        var sharedParams = buildFilterQueryParams(filters);
+        var sharedQs = sharedParams.toString();
+
+        var sheetLink = document.getElementById('plSheetToggleLink');
+        if (sheetLink) {
+            sheetLink.href = sheetBaseUrl + (sharedQs ? ('?' + sharedQs) : '');
+        }
+
+        var salesTab = document.getElementById('plSalesTabLink');
+        if (salesTab) {
+            var sp = new URLSearchParams(sharedParams.toString());
+            sp.set('board', 'sales');
+            salesTab.href = pipelineBaseUrl + '?' + sp.toString();
+        }
+
+        var loginTab = document.getElementById('plLoginTabLink');
+        if (loginTab) {
+            var lp = new URLSearchParams(sharedParams.toString());
+            lp.set('board', 'login');
+            loginTab.href = pipelineBaseUrl + '?' + lp.toString();
+        }
+
+        if (window.history && window.history.replaceState) {
+            var cur = new URLSearchParams(sharedParams.toString());
+            cur.set('board', activeBoard);
+            window.history.replaceState({}, '', pipelineBaseUrl + '?' + cur.toString());
+        }
+    }
+
+    function updateBoardCountsUI(data) {
+        if (!data || !data.counts) return;
+        pipelineStages.forEach(function(st) {
+            var cnt = Number(data.counts[st] || 0);
+            var badge = document.querySelector('.pl-stage-count[data-stage="' + st + '"]');
+            if (badge) badge.textContent = cnt.toLocaleString();
+
+            var summaryTotal = document.querySelector('.stage-summary-total[data-stage="' + st + '"]');
+            if (summaryTotal) summaryTotal.textContent = cnt.toLocaleString();
+
+            var summaryPct = document.querySelector('.stage-summary-pct[data-stage="' + st + '"]');
+            if (summaryPct) {
+                var pct = data.total_all > 0 ? Math.round((cnt / data.total_all) * 100) : 0;
+                summaryPct.textContent = '(' + pct + '%)';
+            }
+        });
+        var activeHeader = document.getElementById('plActivePipelineCount');
+        if (activeHeader && data.total_active !== undefined) {
+            activeHeader.textContent = Number(data.total_active).toLocaleString();
+        }
+        var totalAllEl = document.getElementById('plTotalAllCount');
+        if (totalAllEl && data.total_all !== undefined) {
+            totalAllEl.textContent = Number(data.total_all).toLocaleString();
+        }
+    }
 
     function showToast(msg, isSuccess) {
         var toastEl = document.getElementById('plToast');
@@ -578,10 +738,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 origEmpty.style.display = '';
             }
 
-            var activeRange = '<?= htmlspecialchars($leadDateFilter['range'], ENT_QUOTES, 'UTF-8') ?>';
-            var activeFrom = '<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>';
-            var activeTo = '<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>';
-
             var formData = new FormData();
             formData.append('action', 'move_stage');
             formData.append('board', activeBoard);
@@ -590,9 +746,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (reworkReason !== '') {
                 formData.append('rework_reason', reworkReason);
             }
-            formData.append('range', activeRange);
-            formData.append('from', activeFrom);
-            formData.append('to', activeTo);
+            appendFiltersToFormData(formData, getActiveFilters());
             formData.append('csrf_token', csrfToken);
 
             fetch(ajaxUrl, {
@@ -613,25 +767,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (handle) handle.remove();
                 }
 
-                if (data.counts) {
-                    for (var st in data.counts) {
-                        var badge = document.querySelector('.pl-stage-count[data-stage="' + st + '"]');
-                        if (badge) badge.textContent = Number(data.counts[st]).toLocaleString();
-
-                        var summaryTotal = document.querySelector('.stage-summary-total[data-stage="' + st + '"]');
-                        if (summaryTotal) summaryTotal.textContent = Number(data.counts[st]).toLocaleString();
-
-                        var summaryPct = document.querySelector('.stage-summary-pct[data-stage="' + st + '"]');
-                        if (summaryPct && data.total_all > 0) {
-                            var pct = Math.round((data.counts[st] / data.total_all) * 100);
-                            summaryPct.textContent = '(' + pct + '%)';
-                        }
-                    }
-                    var activeHeader = document.getElementById('plActivePipelineCount');
-                    if (activeHeader && data.total_active !== undefined) {
-                        activeHeader.textContent = Number(data.total_active).toLocaleString();
-                    }
-                }
+                updateBoardCountsUI(data);
             })
             .catch(function(err) {
                 if (origContainer && movingCard) {
@@ -658,16 +794,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 var btnEl = this;
                 var stage = btnEl.getAttribute('data-stage');
                 var offset = parseInt(btnEl.getAttribute('data-offset'), 10) || 0;
-                var limit = parseInt(btnEl.getAttribute('data-limit'), 10) || 20;
-                var search = document.getElementById('plSearchInput') ? document.getElementById('plSearchInput').value.trim() : '';
+                var limit = parseInt(btnEl.getAttribute('data-limit'), 10) || cardsPerStage;
 
                 var origHtml = btnEl.innerHTML;
                 btnEl.disabled = true;
                 btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Loading...';
-
-                var activeRange = '<?= htmlspecialchars($leadDateFilter['range'], ENT_QUOTES, 'UTF-8') ?>';
-                var activeFrom = '<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>';
-                var activeTo = '<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>';
 
                 var formData = new FormData();
                 formData.append('action', 'load_more');
@@ -675,10 +806,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 formData.append('stage', stage);
                 formData.append('offset', offset);
                 formData.append('limit', limit);
-                formData.append('search', search);
-                formData.append('range', activeRange);
-                formData.append('from', activeFrom);
-                formData.append('to', activeTo);
+                appendFiltersToFormData(formData, getActiveFilters());
                 formData.append('csrf_token', csrfToken);
 
                 fetch(ajaxUrl, {
@@ -718,9 +846,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         btnEl.style.display = 'none';
                     }
 
-                    applyCombinedFilters();
+                    updateVisibleCount();
                 })
-                .catch(function(err) {
+                .catch(function() {
                     btnEl.disabled = false;
                     btnEl.innerHTML = origHtml;
                     showToast('Network error loading cards', false);
@@ -730,97 +858,155 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     attachLoadMore();
 
-    var filterToggleBtn = document.getElementById('plFilterToggleBtn');
-    var filterDrawer = document.getElementById('plFilterDrawer');
-    if (filterToggleBtn && filterDrawer) {
-        filterToggleBtn.addEventListener('click', function() {
-            filterDrawer.classList.toggle('is-open');
-        });
-    }
-
-    var dateRangeSelect = document.getElementById('plDateRangeSelect');
-    var customDateWrap = document.getElementById('plCustomDateWrap');
-    if (dateRangeSelect) {
-        dateRangeSelect.addEventListener('change', function() {
-            if (this.value === 'custom') {
-                if (customDateWrap) {
-                    customDateWrap.classList.remove('d-none');
-                    customDateWrap.classList.add('d-flex');
-                }
-            } else {
-                if (customDateWrap) {
-                    customDateWrap.classList.add('d-none');
-                    customDateWrap.classList.remove('d-flex');
-                }
-                this.form.submit();
-            }
-        });
-    }
-
-    function applyCombinedFilters() {
-        var q = document.getElementById('plSearchInput') ? document.getElementById('plSearchInput').value.toLowerCase().trim() : '';
-        var stageFilter = document.getElementById('plStageFilter') ? document.getElementById('plStageFilter').value : 'ALL';
-        var userFilter = document.getElementById('plUserFilter') ? document.getElementById('plUserFilter').value : 'ALL';
-        var agingFilter = document.getElementById('plAgingFilter') ? document.getElementById('plAgingFilter').value : 'ALL';
-
+    function updateVisibleCount() {
         var visible = 0;
-        document.querySelectorAll('.pl-card').forEach(function(card) {
-            var text = card.textContent.toLowerCase();
-            var cardStage = (card.getAttribute('data-stage') || '').toUpperCase();
-            var searchMatch = !q || text.indexOf(q) !== -1;
-            var stageMatch = (stageFilter === 'ALL') || (cardStage === stageFilter);
-            var userMatch = (userFilter === 'ALL') || (text.indexOf(userFilter) !== -1);
-
-            var agingMatch = true;
-            if (agingFilter === 'CRITICAL') {
-                agingMatch = card.querySelector('.pl-aging-danger') !== null;
-            } else if (agingFilter === 'WARNING') {
-                agingMatch = card.querySelector('.pl-aging-warning') !== null;
-            } else if (agingFilter === 'FRESH') {
-                agingMatch = (card.querySelector('.pl-aging-danger') === null && card.querySelector('.pl-aging-warning') === null);
-            }
-
-            var match = searchMatch && stageMatch && userMatch && agingMatch;
-            card.classList.toggle('hidden', !match);
-            if (match) visible++;
-        });
-
         document.querySelectorAll('.pl-col').forEach(function(col) {
-            var colStatus = (col.getAttribute('data-status') || '').toUpperCase();
-            if (stageFilter !== 'ALL' && colStatus !== stageFilter) {
-                col.style.display = 'none';
-            } else {
-                col.style.display = '';
-                var cards = col.querySelectorAll('.pl-card:not(.hidden)');
-                var empty = col.querySelector('.pl-empty');
-                if (empty) {
-                    empty.style.display = cards.length ? 'none' : '';
-                }
+            if (col.style.display !== 'none') {
+                visible += col.querySelectorAll('.pl-card').length;
             }
         });
-
         var visEl = document.getElementById('plVisibleCount');
         if (visEl) visEl.textContent = visible.toLocaleString();
     }
 
-    var searchInput = document.getElementById('plSearchInput');
+    var reloadSeq = 0;
+    function reloadPipelineBoard() {
+        var seq = ++reloadSeq;
+        var filters = getActiveFilters();
+        syncFilterLinks(filters);
+
+        var countFd = new FormData();
+        countFd.append('action', 'counts');
+        countFd.append('board', activeBoard);
+        appendFiltersToFormData(countFd, filters);
+        countFd.append('csrf_token', csrfToken);
+
+        fetch(ajaxUrl, {
+            method: 'POST',
+            body: countFd,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            if (seq !== reloadSeq || !data.success) return;
+            updateBoardCountsUI(data);
+        });
+
+        var stagesToLoad = [];
+        document.querySelectorAll('.pl-col').forEach(function(col) {
+            var st = (col.getAttribute('data-status') || '').toUpperCase();
+            if (filters.status && st !== filters.status) {
+                col.style.display = 'none';
+            } else {
+                col.style.display = '';
+                stagesToLoad.push({ col: col, stage: st });
+            }
+        });
+
+        var colPromises = stagesToLoad.map(function(item) {
+            var fd = new FormData();
+            fd.append('action', 'load_column');
+            fd.append('board', activeBoard);
+            fd.append('stage', item.stage);
+            fd.append('offset', '0');
+            fd.append('limit', String(cardsPerStage));
+            appendFiltersToFormData(fd, filters);
+            fd.append('csrf_token', csrfToken);
+
+            return fetch(ajaxUrl, {
+                method: 'POST',
+                body: fd,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(function(res) { return res.json(); })
+            .then(function(data) {
+                if (seq !== reloadSeq || !data.success) return;
+                var colBody = item.col.querySelector('.pl-col-body');
+                if (!colBody) return;
+                var container = colBody.querySelector('.pl-cards-container');
+                var empty = colBody.querySelector('.pl-empty');
+                if (container) {
+                    container.innerHTML = data.html || '';
+                    initExpandButtons(container);
+                    initDraggables(container);
+                }
+                if (empty) {
+                    empty.style.display = (data.count > 0) ? 'none' : '';
+                }
+                var loadMoreBtn = colBody.querySelector('.pl-load-more-btn');
+                if (data.remaining > 0) {
+                    if (!loadMoreBtn) {
+                        loadMoreBtn = document.createElement('button');
+                        loadMoreBtn.type = 'button';
+                        loadMoreBtn.className = 'btn btn-sm btn-outline-secondary w-100 pl-load-more-btn mt-2';
+                        loadMoreBtn.setAttribute('data-stage', item.stage);
+                        loadMoreBtn.setAttribute('data-limit', String(cardsPerStage));
+                        loadMoreBtn.innerHTML = '<i class="bi bi-chevron-double-down me-1"></i>Load More (<span class="pl-remaining-count"></span> left)';
+                        colBody.appendChild(loadMoreBtn);
+                        attachLoadMore();
+                    }
+                    loadMoreBtn.setAttribute('data-offset', String(data.count));
+                    var remEl = loadMoreBtn.querySelector('.pl-remaining-count');
+                    if (remEl) remEl.textContent = Number(data.remaining).toLocaleString();
+                    loadMoreBtn.style.display = '';
+                } else if (loadMoreBtn) {
+                    loadMoreBtn.style.display = 'none';
+                }
+            });
+        });
+
+        Promise.all(colPromises).then(function() {
+            if (seq === reloadSeq) {
+                updateVisibleCount();
+            }
+        });
+    }
+
+    var rangeSelect = document.getElementById('plFilterRange');
+    var customFromWrap = document.getElementById('plCustomDateFromWrap');
+    var customToWrap = document.getElementById('plCustomDateToWrap');
+    if (rangeSelect) {
+        rangeSelect.addEventListener('change', function() {
+            var isCustom = this.value === 'custom';
+            if (customFromWrap) customFromWrap.classList.toggle('d-none', !isCustom);
+            if (customToWrap) customToWrap.classList.toggle('d-none', !isCustom);
+            if (!isCustom) {
+                reloadPipelineBoard();
+            }
+        });
+    }
+
+    ['plFilterFrom', 'plFilterTo', 'plFilterBank', 'plFilterStatus', 'plFilterOfficer', 'plFilterTeam', 'plFilterLoanType'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('change', reloadPipelineBoard);
+        }
+    });
+
+    var searchTimer = null;
+    var searchInput = document.getElementById('plFilterSearch');
     if (searchInput) {
-        searchInput.addEventListener('input', applyCombinedFilters);
+        searchInput.addEventListener('input', function() {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(reloadPipelineBoard, 280);
+        });
     }
 
-    var applyFilterBtn = document.getElementById('plApplyFilterBtn');
-    if (applyFilterBtn) {
-        applyFilterBtn.addEventListener('click', applyCombinedFilters);
-    }
-
-    var resetFilterBtn = document.getElementById('plResetFilterBtn');
-    if (resetFilterBtn) {
-        resetFilterBtn.addEventListener('click', function() {
-            if (document.getElementById('plStageFilter')) document.getElementById('plStageFilter').value = 'ALL';
-            if (document.getElementById('plUserFilter')) document.getElementById('plUserFilter').value = 'ALL';
-            if (document.getElementById('plAgingFilter')) document.getElementById('plAgingFilter').value = 'ALL';
-            if (document.getElementById('plSearchInput')) document.getElementById('plSearchInput').value = '';
-            applyCombinedFilters();
+    var resetBtn = document.getElementById('plResetFiltersBtn');
+    if (resetBtn) {
+        resetBtn.addEventListener('click', function() {
+            if (rangeSelect) rangeSelect.value = 'this_month';
+            if (customFromWrap) customFromWrap.classList.add('d-none');
+            if (customToWrap) customToWrap.classList.add('d-none');
+            if (document.getElementById('plFilterFrom')) document.getElementById('plFilterFrom').value = '';
+            if (document.getElementById('plFilterTo')) document.getElementById('plFilterTo').value = '';
+            if (document.getElementById('plFilterBank')) document.getElementById('plFilterBank').value = '';
+            if (document.getElementById('plFilterStatus')) document.getElementById('plFilterStatus').value = '';
+            if (document.getElementById('plFilterOfficer')) document.getElementById('plFilterOfficer').value = '0';
+            if (document.getElementById('plFilterTeam')) document.getElementById('plFilterTeam').value = '0';
+            if (document.getElementById('plFilterLoanType')) document.getElementById('plFilterLoanType').value = '';
+            if (searchInput) searchInput.value = '';
+            reloadPipelineBoard();
         });
     }
 });

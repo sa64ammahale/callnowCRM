@@ -1782,5 +1782,144 @@ try {
     }
 }
 
+echo "\n=== Section 11B: Unified Kanban Filters (lead_pipeline_ajax.php) ===\n";
+
+$s11bLeadIds = [];
+$s11bCustIds = [];
+$s11bTag = 'S11B_' . substr(md5((string)microtime(true)), 0, 8);
+
+try {
+    $createS11bLead = function (string $suffix, string $stage, ?string $caseStatus, string $legacyStatus, string $bank, int $officerId, int $teamId, string $loanType) use ($link, $s11bTag, &$s11bLeadIds, &$s11bCustIds): int {
+        $mobile = '96' . str_pad((string)random_int(10000000, 99999999), 8, '0', STR_PAD_LEFT);
+        $name = $s11bTag . '_' . $suffix;
+        $stmtM = mysqli_prepare($link, "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY) VALUES (?, ?, 'S11B Corp')");
+        mysqli_stmt_bind_param($stmtM, 'ss', $name, $mobile);
+        mysqli_stmt_execute($stmtM);
+        $custId = (int)mysqli_insert_id($link);
+        mysqli_stmt_close($stmtM);
+        $s11bCustIds[] = $custId;
+
+        $loginBank = $caseStatus !== null ? $bank : null;
+        $salesBank = $caseStatus === null ? $bank : null;
+        $stmtL = mysqli_prepare(
+            $link,
+            "INSERT INTO " . tn('TBL_LEADS') . " (cust_id, NAME, MOBILE, COMPANY_NAME, assigned_to, team_id, lead_stage_new, login_case_status, lead_status_new, bank_name, login_bank_name, loan_type) VALUES (?, ?, ?, 'S11B Corp', ?, ?, ?, ?, ?, ?, ?, ?)"
+        );
+        mysqli_stmt_bind_param($stmtL, 'issiissssss', $custId, $name, $mobile, $officerId, $teamId, $stage, $caseStatus, $legacyStatus, $salesBank, $loginBank, $loanType);
+        mysqli_stmt_execute($stmtL);
+        $leadId = (int)mysqli_insert_id($link);
+        mysqli_stmt_close($stmtL);
+        $s11bLeadIds[] = $leadId;
+        return $leadId;
+    };
+
+    $uRows11b = [];
+    $uRes11b = mysqli_query($link, "SELECT ID FROM " . tn('TBL_USERS') . " ORDER BY ID ASC LIMIT 2");
+    while ($uRes11b && ($ur = mysqli_fetch_assoc($uRes11b))) {
+        $uRows11b[] = (int)$ur['ID'];
+    }
+    $s11bOfficer1 = $uRows11b[0] ?? 1;
+    $s11bOfficer2 = $uRows11b[1] ?? $s11bOfficer1;
+
+    $createS11bLead('Alpha', 'NEW', null, 'LEAD', 'HDFC Bank', $s11bOfficer1, 99201, 'Personal Loan');
+    $createS11bLead('Beta', 'FOLLOWUP', null, 'FOLLOWUP', 'ICICI Bank', $s11bOfficer2, 99202, 'Business Loan');
+    $createS11bLead('Gamma', 'DOC_PICKUP', 'LOGIN_QUEUE', 'INTERNAL_UNDERWRITING', 'HDFC Bank', $s11bOfficer1, 99201, 'Personal Loan');
+    $createS11bLead('Delta', 'DOC_PICKUP', 'LOGIN', 'LOGIN', 'Axis Bank', $s11bOfficer2, 99202, 'Home Loan');
+
+    $salesAllCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'sales', 'range' => 'all', 'q' => $s11bTag,
+    ]);
+    assertSameValue(2, $salesAllCnt['total_all'] ?? null, 'Section 11B: board=sales counts with q filter returns total_all=2');
+    assertSameValue(1, $salesAllCnt['counts']['NEW'] ?? null, 'Section 11B: board=sales counts with q filter returns NEW=1');
+    assertSameValue(1, $salesAllCnt['counts']['FOLLOWUP'] ?? null, 'Section 11B: board=sales counts with q filter returns FOLLOWUP=1');
+
+    $salesBankCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'sales', 'range' => 'all', 'q' => $s11bTag, 'bank' => 'HDFC Bank',
+    ]);
+    assertSameValue(1, $salesBankCnt['total_all'] ?? null, 'Section 11B: board=sales counts filters by bank');
+    assertSameValue(1, $salesBankCnt['counts']['NEW'] ?? null, 'Section 11B: board=sales counts bank=HDFC Bank has NEW=1');
+
+    $salesStatusCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'sales', 'range' => 'all', 'q' => $s11bTag, 'status' => 'FOLLOWUP',
+    ]);
+    assertSameValue(1, $salesStatusCnt['total_all'] ?? null, 'Section 11B: board=sales counts filters by status');
+
+    $salesOfficerCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'sales', 'range' => 'all', 'q' => $s11bTag, 'officer_id' => $s11bOfficer2,
+    ]);
+    assertSameValue(1, $salesOfficerCnt['total_all'] ?? null, 'Section 11B: board=sales counts filters by officer_id');
+
+    $salesTeamCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'sales', 'range' => 'all', 'q' => $s11bTag, 'team_id' => 99201,
+    ]);
+    assertSameValue(1, $salesTeamCnt['total_all'] ?? null, 'Section 11B: board=sales counts filters by team_id');
+
+    $salesLoanCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'sales', 'range' => 'all', 'q' => $s11bTag, 'loan_type' => 'Business Loan',
+    ]);
+    assertSameValue(1, $salesLoanCnt['total_all'] ?? null, 'Section 11B: board=sales counts filters by loan_type');
+
+    $salesColMatch = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'load_column', 'board' => 'sales', 'stage' => 'NEW', 'range' => 'all', 'q' => $s11bTag, 'bank' => 'HDFC Bank',
+    ]);
+    assertSameValue(1, $salesColMatch['total'] ?? null, 'Section 11B: board=sales load_column filters by q and bank (match)');
+    assertTrue(strpos((string)($salesColMatch['html'] ?? ''), $s11bTag . '_Alpha') !== false, 'Section 11B: board=sales load_column HTML contains Alpha');
+
+    $salesColMiss = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'load_column', 'board' => 'sales', 'stage' => 'NEW', 'range' => 'all', 'q' => $s11bTag, 'bank' => 'ICICI Bank',
+    ]);
+    assertSameValue(0, $salesColMiss['total'] ?? null, 'Section 11B: board=sales load_column filters by bank (non-matching returns 0)');
+
+    $loginAllCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'login', 'range' => 'all', 'q' => $s11bTag,
+    ]);
+    assertSameValue(2, $loginAllCnt['total_all'] ?? null, 'Section 11B: board=login counts with q filter returns total_all=2');
+    assertSameValue(1, $loginAllCnt['counts']['LOGIN_QUEUE'] ?? null, 'Section 11B: board=login counts with q filter returns LOGIN_QUEUE=1');
+    assertSameValue(1, $loginAllCnt['counts']['LOGIN'] ?? null, 'Section 11B: board=login counts with q filter returns LOGIN=1');
+
+    $loginBankCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'login', 'range' => 'all', 'q' => $s11bTag, 'bank' => 'Axis Bank',
+    ]);
+    assertSameValue(1, $loginBankCnt['total_all'] ?? null, 'Section 11B: board=login counts filters by bank');
+
+    $loginStatusCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'login', 'range' => 'all', 'q' => $s11bTag, 'status' => 'LOGIN_QUEUE',
+    ]);
+    assertSameValue(1, $loginStatusCnt['total_all'] ?? null, 'Section 11B: board=login counts filters by status');
+
+    $loginOfficerCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'login', 'range' => 'all', 'q' => $s11bTag, 'officer_id' => $s11bOfficer1,
+    ]);
+    assertSameValue(1, $loginOfficerCnt['total_all'] ?? null, 'Section 11B: board=login counts filters by officer_id');
+
+    $loginTeamCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'login', 'range' => 'all', 'q' => $s11bTag, 'team_id' => 99202,
+    ]);
+    assertSameValue(1, $loginTeamCnt['total_all'] ?? null, 'Section 11B: board=login counts filters by team_id');
+
+    $loginLoanCnt = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'counts', 'board' => 'login', 'range' => 'all', 'q' => $s11bTag, 'loan_type' => 'Home Loan',
+    ]);
+    assertSameValue(1, $loginLoanCnt['total_all'] ?? null, 'Section 11B: board=login counts filters by loan_type');
+
+    $loginColMatch = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'load_column', 'board' => 'login', 'stage' => 'LOGIN', 'range' => 'all', 'q' => $s11bTag, 'loan_type' => 'Home Loan',
+    ]);
+    assertSameValue(1, $loginColMatch['total'] ?? null, 'Section 11B: board=login load_column filters by q and loan_type (match)');
+    assertTrue(strpos((string)($loginColMatch['html'] ?? ''), $s11bTag . '_Delta') !== false, 'Section 11B: board=login load_column HTML contains Delta');
+
+    $loginColMiss = $runEndpoint('modules/leads/php_scripts/lead_pipeline_ajax.php', 1, 'POST', [
+        'action' => 'load_column', 'board' => 'login', 'stage' => 'LOGIN', 'range' => 'all', 'q' => $s11bTag, 'officer_id' => $s11bOfficer1,
+    ]);
+    assertSameValue(0, $loginColMiss['total'] ?? null, 'Section 11B: board=login load_column filters by officer_id (non-matching returns 0)');
+} finally {
+    if (!empty($s11bLeadIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id IN (" . implode(',', array_map('intval', $s11bLeadIds)) . ")");
+    }
+    if (!empty($s11bCustIds)) {
+        mysqli_query($link, "DELETE FROM " . tn('TBL_MAIN') . " WHERE ID IN (" . implode(',', array_map('intval', $s11bCustIds)) . ")");
+    }
+}
+
 echo "\nSummary: $passes passed, $failures failed\n";
 exit($failures > 0 ? 1 : 0);

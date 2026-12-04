@@ -3,7 +3,7 @@ require_once __DIR__ . '/../../../php_scripts/auth.php';
 require_once __DIR__ . '/../lead_common.php';
 
 api_init();
-requirePermission('manage_leads');
+requireAnyPermission(['view_sales_leads', 'view_login_sheet', 'manage_leads']);
 ensureLeadModuleSchema($link);
 
 $action = trim((string)($_POST['action'] ?? $_GET['action'] ?? ''));
@@ -24,41 +24,36 @@ $statusMeta = $board === 'login' ? loginCaseStatusMeta() : leadSalesStageMeta();
 $canMoveStage = canMoveLeadStage() || ($board === 'login' && function_exists('isBackOffice') && isBackOffice());
 $canOverrideFinal = canChangeFinalLeadStatus();
 
-function getPipelineBoardCounts(mysqli $link, string $board, string $range, string $from, string $to): array
+function getPipelineBoardCounts(mysqli $link, string $board, array $input): array
 {
-    $scopeWhereClauses = [];
-    $accessCond = getLeadAccessCondition($link, 'l');
-    if ($accessCond !== null && $accessCond !== '') {
-        $scopeWhereClauses[] = $accessCond;
-    }
-    if ($board === 'login') {
-        $scopeWhereClauses[] = 'l.login_case_status IS NOT NULL';
-    }
-
-    $dateCfg = getLeadDateFilterConfig($range, $from, $to, 'l');
-    if (!empty($dateCfg['sql']) && $dateCfg['sql'] !== '1=1') {
-        $scopeWhereClauses[] = $dateCfg['sql'];
-    }
-
-    $scopeWhere = !empty($scopeWhereClauses) ? ('WHERE ' . implode(' AND ', $scopeWhereClauses)) : '';
+    $fq = buildLeadPipelineFilterQuery($link, $board, $input);
     $groupExpr = $board === 'login'
         ? "UPPER(l.login_case_status)"
         : "UPPER(COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW'))";
 
-    $cntRes = mysqli_query($link, "SELECT {$groupExpr} AS st, COUNT(*) AS cnt FROM " . tn('TBL_LEADS') . " l {$scopeWhere} GROUP BY st");
+    $sql = "SELECT {$groupExpr} AS st, COUNT(*) AS cnt {$fq['joins']} {$fq['where']} GROUP BY st";
+    $stmt = mysqli_prepare($link, $sql);
     $stageCounts = [];
     $totalActive = 0;
     $totalAll = 0;
-    if ($cntRes) {
-        while ($r = mysqli_fetch_assoc($cntRes)) {
-            $st = strtoupper((string)$r['st']);
-            $c = (int)$r['cnt'];
-            $stageCounts[$st] = $c;
-            $totalAll += $c;
-            if ($st !== 'REJECT') {
-                $totalActive += $c;
+    if ($stmt) {
+        if ($fq['types'] !== '' && !empty($fq['values'])) {
+            mysqli_stmt_bind_param($stmt, $fq['types'], ...$fq['values']);
+        }
+        mysqli_stmt_execute($stmt);
+        $cntRes = mysqli_stmt_get_result($stmt);
+        if ($cntRes) {
+            while ($r = mysqli_fetch_assoc($cntRes)) {
+                $st = strtoupper((string)$r['st']);
+                $c = (int)$r['cnt'];
+                $stageCounts[$st] = $c;
+                $totalAll += $c;
+                if ($st !== 'REJECT') {
+                    $totalActive += $c;
+                }
             }
         }
+        mysqli_stmt_close($stmt);
     }
 
     return [
@@ -68,11 +63,10 @@ function getPipelineBoardCounts(mysqli $link, string $board, string $range, stri
     ];
 }
 
+$filterInput = array_merge($_GET, $_POST);
+
 if ($action === 'counts') {
-    $range = trim((string)($_POST['range'] ?? $_GET['range'] ?? 'this_month'));
-    $from = trim((string)($_POST['from'] ?? $_GET['from'] ?? ''));
-    $to = trim((string)($_POST['to'] ?? $_GET['to'] ?? ''));
-    $countData = getPipelineBoardCounts($link, $board, $range, $from, $to);
+    $countData = getPipelineBoardCounts($link, $board, $filterInput);
 
     api_send_json(array_merge([
         'success' => true,
@@ -229,10 +223,7 @@ if ($action === 'move_stage') {
         }
     }
 
-    $range = trim((string)($_POST['range'] ?? $_GET['range'] ?? 'this_month'));
-    $from = trim((string)($_POST['from'] ?? $_GET['from'] ?? ''));
-    $to = trim((string)($_POST['to'] ?? $_GET['to'] ?? ''));
-    $countData = getPipelineBoardCounts($link, $board, $range, $from, $to);
+    $countData = getPipelineBoardCounts($link, $board, $filterInput);
 
     api_send_json(array_merge([
         'success' => true,
@@ -254,50 +245,17 @@ if ($action === 'load_more' || $action === 'load_column') {
 
     $offset = max(0, (int)($_POST['offset'] ?? $_GET['offset'] ?? 0));
     $limit = min(50, max(1, (int)($_POST['limit'] ?? $_GET['limit'] ?? 20)));
-    $search = trim((string)($_POST['search'] ?? $_GET['search'] ?? ''));
 
-    $whereClauses = [];
-    $types = 's';
-    $params = [$stage];
+    $fq = buildLeadPipelineFilterQuery($link, $board, $filterInput, $stage);
+    $whereSql = $fq['where'];
+    $types = $fq['types'];
+    $params = $fq['values'];
 
-    if ($board === 'login') {
-        $whereClauses[] = "l.login_case_status = ?";
-    } else {
-        $whereClauses[] = "COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW') = ?";
-    }
-
-    $accessCond = getLeadAccessCondition($link, 'l');
-    if ($accessCond !== null && $accessCond !== '') {
-        $whereClauses[] = $accessCond;
-    }
-
-    $range = trim((string)($_POST['range'] ?? $_GET['range'] ?? 'this_month'));
-    $from = trim((string)($_POST['from'] ?? $_GET['from'] ?? ''));
-    $to = trim((string)($_POST['to'] ?? $_GET['to'] ?? ''));
-    $dateCfg = getLeadDateFilterConfig($range, $from, $to, 'l');
-    if (!empty($dateCfg['sql']) && $dateCfg['sql'] !== '1=1') {
-        $whereClauses[] = $dateCfg['sql'];
-    }
-
-    if ($search !== '') {
-        $like = '%' . $search . '%';
-        $whereClauses[] = "(m.MAINDATABASE_NAME LIKE ? OR l.NAME LIKE ? OR m.MAINDATABASE_MOBILE LIKE ? OR l.MOBILE LIKE ? OR m.MAINDATABASE_COMPANY LIKE ? OR l.COMPANY_NAME LIKE ? OR l.remarks LIKE ? OR CAST(l.lead_id AS CHAR) = ?)";
-        $types .= 'ssssssss';
-        $params[] = $like;
-        $params[] = $like;
-        $params[] = $like;
-        $params[] = $like;
-        $params[] = $like;
-        $params[] = $like;
-        $params[] = $like;
-        $params[] = $search;
-    }
-
-    $whereSql = 'WHERE ' . implode(' AND ', $whereClauses);
-
-    $countSql = "SELECT COUNT(*) FROM " . tn('TBL_LEADS') . " l LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id {$whereSql}";
+    $countSql = "SELECT COUNT(*) {$fq['joins']} {$whereSql}";
     $stmtCnt = mysqli_prepare($link, $countSql);
-    mysqli_stmt_bind_param($stmtCnt, $types, ...$params);
+    if ($types !== '' && !empty($params)) {
+        mysqli_stmt_bind_param($stmtCnt, $types, ...$params);
+    }
     mysqli_stmt_execute($stmtCnt);
     $totalCount = (int)(mysqli_stmt_get_result($stmtCnt)->fetch_row()[0] ?? 0);
     mysqli_stmt_close($stmtCnt);
@@ -315,9 +273,7 @@ if ($action === 'load_more' || $action === 'load_column') {
             COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), NULLIF(l.COMPANY_NAME, ''), '') AS company_name,
             COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), NULLIF(l.MOBILE, ''), 'N/A') AS mobile,
             COALESCE(u.NAME, 'Unassigned') AS assigned_name
-        FROM " . tn('TBL_LEADS') . " l
-        LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
-        LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = l.assigned_to
+        {$fq['joins']}
         {$whereSql}
         ORDER BY l.updated_at DESC, l.lead_id DESC
         LIMIT ? OFFSET ?

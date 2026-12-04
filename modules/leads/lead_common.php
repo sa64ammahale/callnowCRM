@@ -1256,4 +1256,130 @@ function getLeadDateFilterConfig(?string $range = null, ?string $from = null, ?s
     ];
 }
 
+function buildLeadPipelineFilterQuery(mysqli $link, string $board, array $input, ?string $stage = null): array
+{
+    $joins = "
+        FROM " . tn('TBL_LEADS') . " l
+        LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
+        LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = l.assigned_to
+        LEFT JOIN " . tn('TBL_TEAMS') . " t ON t.ID = COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID)
+        LEFT JOIN " . tn('TBL_USERS') . " sup ON sup.ID = t.SUPERVISOR_ID
+    ";
+
+    $whereClauses = [];
+    $types = '';
+    $values = [];
+
+    $accessCond = getLeadAccessCondition($link, 'l');
+    if ($accessCond !== null && $accessCond !== '') {
+        $whereClauses[] = $accessCond;
+    }
+
+    if ($board === 'login') {
+        $whereClauses[] = "(l.login_case_status IS NOT NULL AND l.login_case_status <> '')";
+    } else {
+        $whereClauses[] = "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')";
+    }
+
+    if ($stage !== null && $stage !== '') {
+        if ($board === 'login') {
+            $whereClauses[] = "l.login_case_status = ?";
+        } else {
+            $whereClauses[] = "COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW') = ?";
+        }
+        $types .= 's';
+        $values[] = $stage;
+    }
+
+    $range = trim((string)($input['range'] ?? 'this_month'));
+    $from = trim((string)($input['from'] ?? ''));
+    $to = trim((string)($input['to'] ?? ''));
+    $dateCfg = getLeadDateFilterConfig($range, $from, $to, 'l');
+    if (!empty($dateCfg['sql']) && $dateCfg['sql'] !== '1=1') {
+        $whereClauses[] = $dateCfg['sql'];
+    }
+
+    $bank = trim((string)($input['bank'] ?? ''));
+    if ($bank !== '') {
+        $whereClauses[] = "(l.login_bank_name = ? OR l.bank_name = ?)";
+        $types .= 'ss';
+        $values[] = $bank;
+        $values[] = $bank;
+    }
+
+    $status = strtoupper(trim((string)($input['status'] ?? '')));
+    if ($status !== '') {
+        $whereClauses[] = "(l.login_case_status = ? OR l.lead_stage_new = ? OR l.lead_status_new = ?)";
+        $types .= 'sss';
+        $values[] = $status;
+        $values[] = $status;
+        $values[] = $status;
+    }
+
+    $officerId = (int)($input['officer_id'] ?? $input['assigned_to'] ?? 0);
+    if ($officerId > 0) {
+        $whereClauses[] = "l.assigned_to = ?";
+        $types .= 'i';
+        $values[] = $officerId;
+    }
+
+    $teamId = (int)($input['team_id'] ?? 0);
+    if ($teamId > 0) {
+        $whereClauses[] = "COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID) = ?";
+        $types .= 'i';
+        $values[] = $teamId;
+    }
+
+    $loanType = trim((string)($input['loan_type'] ?? ''));
+    if ($loanType !== '') {
+        $whereClauses[] = "l.loan_type = ?";
+        $types .= 's';
+        $values[] = $loanType;
+    }
+
+    $q = trim((string)($input['q'] ?? $input['search'] ?? ''));
+    if ($q !== '') {
+        $like = '%' . $q . '%';
+        $whereClauses[] = "(
+            COALESCE(NULLIF(m.MAINDATABASE_NAME, ''), l.NAME, '') LIKE ?
+            OR COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE, '') LIKE ?
+            OR COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), l.COMPANY_NAME, '') LIKE ?
+            OR COALESCE(l.login_bank_name, '') LIKE ?
+            OR COALESCE(l.bank_name, '') LIKE ?
+            OR COALESCE(l.loan_app_no, '') LIKE ?
+            OR COALESCE(l.promo_code, '') LIKE ?
+            OR COALESCE(l.remarks, '') LIKE ?
+            OR COALESCE(l.dsa_name, '') LIKE ?
+            OR COALESCE(l.bank_rm_name, '') LIKE ?
+            OR COALESCE(u.NAME, '') LIKE ?
+            OR COALESCE(sup.NAME, '') LIKE ?
+            OR CAST(l.lead_id AS CHAR) = ?
+        )";
+        $types .= str_repeat('s', 13);
+        for ($i = 0; $i < 12; $i++) {
+            $values[] = $like;
+        }
+        $values[] = $q;
+    }
+
+    return [
+        'joins' => $joins,
+        'where' => !empty($whereClauses) ? ('WHERE ' . implode(' AND ', $whereClauses)) : '',
+        'types' => $types,
+        'values' => $values,
+        'dateFilter' => $dateCfg,
+        'filters' => [
+            'range' => $dateCfg['range'],
+            'from' => $dateCfg['from'],
+            'to' => $dateCfg['to'],
+            'bank' => $bank,
+            'status' => $status,
+            'officer_id' => $officerId,
+            'team_id' => $teamId,
+            'loan_type' => $loanType,
+            'q' => $q,
+        ],
+    ];
+}
+
 require_once __DIR__ . '/lead_queue_service.php';
