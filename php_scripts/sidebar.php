@@ -14,11 +14,11 @@ function navActive($patterns) {
 }
 
 $isWorkspaceActive = navActive(['dashboard.php', 'profile.php']);
-$isLeadsActive     = navActive(['lead_pipeline.php', 'lead_list.php', 'lead_view.php', 'leads_dashboard.php', 'lead_insert.php']);
+$isLeadsActive     = navActive(['sales_leads.php', 'lead_sheet.php', 'lead_pipeline.php', 'lead_view.php', 'leads_dashboard.php', 'lead_insert.php', 'lead_list.php', 'leads_reports.php']);
 $isDataActive      = navActive(['data_management_main.php', 'data_management_temporary.php', 'upload_data.php', 'add_single_number.php', 'add_update_status.php', 'ViewDND.php', 'download_bach.php']);
 $isReportsActive   = navActive(['call_history.php', 'Reports.php', 'manage_activity.php']);
 $isUsersActive     = navActive(['users_view.php', 'users_add.php', 'teams_dashboard.php', 'team_members.php']);
-$isSettingsActive  = navActive(['permissions_manager.php', 'settings.php', 'api_settings.php', 'super_admin_panel.php']);
+$isSettingsActive  = navActive(['permissions_manager.php', 'settings.php', 'leads_customizer.php', 'api_settings.php', 'super_admin_panel.php']);
 
 if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActive && !$isUsersActive && !$isSettingsActive) {
     $isWorkspaceActive = true;
@@ -62,6 +62,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         </div>
 
         <!-- 2. Leads & Pipeline Section -->
+        <?php if (can('view_sales_leads') || can('view_login_sheet') || can('manage_leads') || can('view_leads_reports') || can('view_reports')): ?>
         <div class="app-sidebar-section <?= $isLeadsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="leads">
             <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Leads &amp; Pipeline" aria-expanded="<?= $isLeadsActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
@@ -72,27 +73,34 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             </button>
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
-                    <a class="app-sidebar-link <?= navActive(['lead_pipeline.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_pipeline.php') ?>" title="Pipeline Kanban Board">
-                        <i class="bi bi-kanban"></i>
-                        <span class="link-text">Pipeline Board</span>
-                    </a>
-                    <a class="app-sidebar-link <?= navActive(['lead_list.php', 'lead_view.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_list.php') ?>" title="View Leads Register">
+                    <?php if (can('view_sales_leads')): ?>
+                    <a class="app-sidebar-link <?= navActive(['sales_leads.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/sales_leads.php') ?>" title="Sales Leads">
                         <i class="bi bi-person-lines-fill"></i>
-                        <span class="link-text">View Leads</span>
+                        <span class="link-text">Sales Leads</span>
                     </a>
-                    <a class="app-sidebar-link <?= navActive(['leads_dashboard.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/leads_dashboard.php') ?>" title="Leads Analytics">
+                    <?php endif; ?>
+                    <?php if (can('view_login_sheet')): ?>
+                    <a class="app-sidebar-link <?= navActive(['lead_sheet.php', 'lead_list.php', 'leads_dashboard.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_sheet.php') ?>" title="Login Entry Sheet">
+                        <i class="bi bi-file-earmark-spreadsheet"></i>
+                        <span class="link-text">Login Entry Sheet</span>
+                    </a>
+                    <?php endif; ?>
+                    <?php if (can('view_leads_reports') || can('view_reports')): ?>
+                    <a class="app-sidebar-link <?= navActive(['leads_reports.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/leads_reports.php') ?>" title="Leads Reports">
                         <i class="bi bi-bar-chart-line"></i>
-                        <span class="link-text">Leads Analytics</span>
+                        <span class="link-text">Leads Reports</span>
                     </a>
+                    <?php endif; ?>
                     <?php if (can('manage_leads')): ?>
-                    <a class="app-sidebar-link <?= navActive(['lead_insert.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_insert.php') ?>" title="Add New Lead">
+                    <a class="app-sidebar-link <?= navActive(['lead_view.php', 'lead_insert.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_view.php') ?>" title="Add New Lead">
                         <i class="bi bi-plus-circle"></i>
-                        <span class="link-text">Add New Lead</span>
+                        <span class="link-text">+ Add New Lead</span>
                     </a>
                     <?php endif; ?>
                 </div>
             </div>
         </div>
+        <?php endif; ?>
 
         <!-- 3. Database Management Section -->
         <?php if (can('manage_database')): ?>
@@ -236,6 +244,12 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                         <span class="link-text">API Access</span>
                     </a>
                     <?php endif; ?>
+                    <?php endif; ?>
+                    <?php if (can('manage_settings') || isSuperAdmin()): ?>
+                    <a class="app-sidebar-link <?= navActive(['leads_customizer.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/leads_customizer.php') ?>" title="Leads Customizer">
+                        <i class="bi bi-sliders"></i>
+                        <span class="link-text">Leads Customizer</span>
+                    </a>
                     <?php endif; ?>
                     <?php if (isSuperAdmin()): ?>
                     <a class="app-sidebar-link <?= navActive(['super_admin_panel.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/super_admin_panel.php') ?>" title="Super Admin Panel">

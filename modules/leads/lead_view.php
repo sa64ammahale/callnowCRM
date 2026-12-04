@@ -3,102 +3,209 @@ require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/lead_common.php';
 requirePermission('manage_leads');
 
-if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
-    header("Location: " . url('modules/leads/lead_list.php'));
-    exit;
-}
-
 ensureLeadModuleSchema($link);
 mysqli_set_charset($link, 'utf8mb4');
 
-$leadId = (int)$_GET['id'];
+$leadId = isset($_GET['id']) && is_numeric($_GET['id']) ? (int)$_GET['id'] : 0;
+$isCreateMode = ($leadId <= 0);
+
 $statusOptions = leadStatusOptions();
+$salesStageOptions = leadSalesStageOptions();
+$salesStageMeta = leadSalesStageMeta();
+$caseStatusOptions = loginCaseStatusOptions();
+$caseStatusMeta = loginCaseStatusMeta();
 $loginModeOptions = loginModeOptions();
 $loanTypeOptions = loanTypeOptions();
 $bankOptions = indianBankOptions();
-
-$accessibleUserIds = getAccessibleUserIds($link);
-$accessWhere = '';
-if (!isSuperAdmin() && !empty($accessibleUserIds)) {
-    $accessWhere = ' AND l.assigned_to IN (' . implode(',', array_map('intval', $accessibleUserIds)) . ')';
+$colLabels = [];
+$formCustomColumns = [];
+if (function_exists('getLeadConfiguredColumns')) {
+    foreach (getLeadConfiguredColumns($link) as $cfgCol) {
+        $ck = (string)($cfgCol['column_key'] ?? '');
+        if ($ck !== '') {
+            $colLabels[$ck] = (string)($cfgCol['display_label'] ?? $ck);
+        }
+    }
+    $formCustomColumns = getLeadConfiguredColumns($link, ['is_active' => 1, 'is_system' => 0, 'show_in_form' => 1]);
 }
-
-$leadSql = "
-    SELECT
-        l.*,
-        COALESCE(NULLIF(m.MAINDATABASE_NAME, ''), NULLIF(l.NAME, ''), CONCAT('Lead #', l.lead_id)) AS customer_name,
-        COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), NULLIF(l.MOBILE, ''), 'N/A') AS mobile,
-        COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), NULLIF(l.COMPANY_NAME, ''), '') AS company_name,
-        m.MAINDATABASE_OTHER_INFO AS other_info,
-        u.NAME AS assigned_name,
-        t.TEAM_NAME AS team_name
-    FROM " . tn('TBL_LEADS') . " l
-    LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
-    LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = l.assigned_to
-    LEFT JOIN " . tn('TBL_TEAMS') . " t ON t.ID = l.team_id
-    WHERE l.lead_id = ?{$accessWhere}
-    LIMIT 1
-";
-$stmt = mysqli_prepare($link, $leadSql);
-mysqli_stmt_bind_param($stmt, 'i', $leadId);
-mysqli_stmt_execute($stmt);
-$lead = mysqli_stmt_get_result($stmt)->fetch_assoc();
-mysqli_stmt_close($stmt);
-
-if (!$lead || !canViewLead($link, $lead)) {
-    $_SESSION['success_message'] = 'Lead not found or access denied.';
-    $_SESSION['flash_class'] = 'danger';
-    header('Location: ' . url('modules/leads/lead_list.php'));
-    exit;
-}
-
-$canEdit = canEditLead($lead);
-$canPull = canPullToTray($lead);
-
+$lbl = static fn (string $key, string $default): string => htmlspecialchars($colLabels[$key] ?? $default, ENT_QUOTES, 'UTF-8');
 $TBL_USERS = getLeadAssignableTBL_USERS($link);
 $canEditAssignment = canEditLeadAssignment();
 $canMoveStage = canMoveLeadStage();
+$canOverrideFinal = canChangeFinalLeadStatus();
+$canEditBankFields = canEditBankLoginFields();
+$canBackOfficeQueue = isSuperAdmin() || isAdmin() || isManager() || can('back_office_queue');
 
-// Threaded notes
-$notes = [];
-$ns = mysqli_prepare($link, "SELECT n.*, u.NAME AS author FROM " . tn('TBL_LEAD_NOTES') . " n LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = n.user_id WHERE n.lead_id = ? ORDER BY n.created_at ASC");
-if ($ns) {
-    mysqli_stmt_bind_param($ns, 'i', $leadId);
-    mysqli_stmt_execute($ns);
-    $nr = mysqli_stmt_get_result($ns);
-    while ($nr && $row = mysqli_fetch_assoc($nr)) $notes[] = $row;
-    mysqli_stmt_close($ns);
-}
+$createError = '';
+$createErrorHtml = '';
 
-// Follow-ups
-$followups = [];
-$fs = mysqli_prepare($link, "SELECT * FROM " . tn('TBL_LEAD_FOLLOWUPS') . " WHERE lead_id = ? ORDER BY followup_at ASC");
-if ($fs) {
-    mysqli_stmt_bind_param($fs, 'i', $leadId);
-    mysqli_stmt_execute($fs);
-    $fr = mysqli_stmt_get_result($fs);
-    while ($fr && $row = mysqli_fetch_assoc($fr)) $followups[] = $row;
-    mysqli_stmt_close($fs);
-}
+if ($isCreateMode) {
+    $lead = [
+        'lead_id' => 0,
+        'cust_id' => 0,
+        'assigned_to' => (int)USER_ID,
+        'team_id' => 0,
+        'customer_name' => '',
+        'mobile' => '',
+        'company_name' => '',
+        'other_info' => '',
+        'other_info_2' => '',
+        'login_date' => '',
+        'net_salary' => '',
+        'salary_account' => '',
+        'bank_name' => '',
+        'loan_amount' => '',
+        'loan_tenure' => '',
+        'promo_code' => '',
+        'login_bank_name' => '',
+        'lead_stage_new' => 'NEW',
+        'login_case_status' => '',
+        'lead_status_new' => 'LEAD',
+        'login_mode' => '',
+        'loan_type' => '',
+        'loan_app_no' => '',
+        'login_location' => '',
+        'bank_rm_name' => '',
+        'bt_details' => '',
+        'remarks' => '',
+        'dsa_name' => '',
+        'next_followup_at' => '',
+        'login_status' => '',
+        'is_locked_final' => 0,
+        'rework_flag' => 0,
+        'rework_count' => 0,
+        'rework_reason' => '',
+        'assigned_name' => '',
+        'team_name' => '',
+        'updated_at' => null,
+    ];
 
-// Complete Calling History (from Client Contact & Lead)
-$callLogs = [];
-$leadCustId = (int)($lead['cust_id'] ?? 0);
-$cls = mysqli_prepare($link, "
-    SELECT cl.*, u.NAME as officer_name 
-    FROM " . tn('TBL_CALL_LOGS') . " cl
-    LEFT JOIN " . tn('TBL_USERS') . " u ON cl.user_id = u.ID
-    WHERE cl.lead_id = ? 
-       OR (cl.client_contact_id = ? AND cl.source IN ('MAIN', 'TEMP'))
-       OR (cl.record_id = ? AND cl.source IN ('MAIN', 'TEMP'))
-    ORDER BY COALESCE(cl.call_time, cl.created_at) DESC
-");
-if ($cls) {
-    mysqli_stmt_bind_param($cls, 'iii', $leadId, $leadCustId, $leadCustId);
-    mysqli_stmt_execute($cls);
-    $clr = mysqli_stmt_get_result($cls);
-    while ($clr && $row = mysqli_fetch_assoc($clr)) $callLogs[] = $row;
-    mysqli_stmt_close($cls);
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'create_lead') {
+        foreach ($lead as $k => $v) {
+            if (isset($_POST[$k]) && is_scalar($_POST[$k])) {
+                $lead[$k] = trim((string)$_POST[$k]);
+            }
+        }
+        $lead['assigned_to'] = (int)($lead['assigned_to'] ?? USER_ID);
+
+        if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+            $createError = 'Invalid session token.';
+        } else {
+            $postPayload = $_POST;
+            if (!$canEditAssignment) {
+                $postPayload['assigned_to'] = (int)USER_ID;
+            } elseif (!canAssignLeadToUserId($link, (int)($postPayload['assigned_to'] ?? 0))) {
+                $createError = 'You do not have permission to assign this lead to the selected employee.';
+            }
+
+            if ($createError === '') {
+                $actorRole = defined('USER_ROLE') ? (string)USER_ROLE : 'Officer';
+                $createRes = createLeadFromPayload($link, $postPayload, (int)USER_ID, $actorRole);
+                if (!empty($createRes['ok']) && !empty($createRes['lead_id'])) {
+                    $_SESSION['success_message'] = 'Lead created successfully.';
+                    $_SESSION['flash_class'] = 'success';
+                    header('Location: ' . url('modules/leads/lead_view.php?id=' . (int)$createRes['lead_id']));
+                    exit;
+                }
+                if (!empty($createRes['existing_lead_id'])) {
+                    $existingId = (int)$createRes['existing_lead_id'];
+                    $createErrorHtml = htmlspecialchars((string)($createRes['message'] ?? 'Lead already exists.'), ENT_QUOTES, 'UTF-8')
+                        . ' <a href="' . htmlspecialchars(url('modules/leads/lead_view.php?id=' . $existingId), ENT_QUOTES, 'UTF-8') . '" class="alert-link">Open existing lead #' . $existingId . '</a>';
+                } else {
+                    $createError = (string)($createRes['message'] ?? 'Failed to create lead.');
+                }
+            }
+        }
+    }
+
+    $canEdit = true;
+    $canPull = false;
+    $isLockedFinal = false;
+    $canEditFields = true;
+    $currentSalesStage = strtoupper(trim((string)($lead['lead_stage_new'] ?? 'NEW')));
+    $currentCaseStatus = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
+    $notes = [];
+    $followups = [];
+    $callLogs = [];
+    $leadCustomFields = is_array($_POST['custom_fields'] ?? null) ? $_POST['custom_fields'] : [];
+} else {
+    $accessCondition = getLeadAccessCondition($link, 'l');
+    $accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
+
+    $leadSql = "
+        SELECT
+            l.*,
+            COALESCE(NULLIF(m.MAINDATABASE_NAME, ''), NULLIF(l.NAME, ''), CONCAT('Lead #', l.lead_id)) AS customer_name,
+            COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), NULLIF(l.MOBILE, ''), 'N/A') AS mobile,
+            COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), NULLIF(l.COMPANY_NAME, ''), '') AS company_name,
+            m.MAINDATABASE_OTHER_INFO AS other_info,
+            u.NAME AS assigned_name,
+            t.TEAM_NAME AS team_name
+        FROM " . tn('TBL_LEADS') . " l
+        LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
+        LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = l.assigned_to
+        LEFT JOIN " . tn('TBL_TEAMS') . " t ON t.ID = l.team_id
+        WHERE l.lead_id = ?{$accessWhere}
+        LIMIT 1
+    ";
+    $stmt = mysqli_prepare($link, $leadSql);
+    mysqli_stmt_bind_param($stmt, 'i', $leadId);
+    mysqli_stmt_execute($stmt);
+    $lead = mysqli_stmt_get_result($stmt)->fetch_assoc();
+    mysqli_stmt_close($stmt);
+
+    if (!$lead || !canViewLead($link, $lead)) {
+        $_SESSION['success_message'] = 'Lead not found or access denied.';
+        $_SESSION['flash_class'] = 'danger';
+        header('Location: ' . url('modules/leads/lead_list.php'));
+        exit;
+    }
+
+    $canEdit = canEditLead($lead);
+    $canPull = canPullToTray($lead);
+    $isLockedFinal = isLeadLockedFinal($lead);
+    $canEditFields = $canEdit && canEditLeadFields($lead);
+    $currentSalesStage = strtoupper(trim((string)($lead['lead_stage_new'] ?? 'NEW')));
+    $currentCaseStatus = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
+
+    $notes = [];
+    $ns = mysqli_prepare($link, "SELECT n.*, u.NAME AS author FROM " . tn('TBL_LEAD_NOTES') . " n LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = n.user_id WHERE n.lead_id = ? ORDER BY n.created_at ASC");
+    if ($ns) {
+        mysqli_stmt_bind_param($ns, 'i', $leadId);
+        mysqli_stmt_execute($ns);
+        $nr = mysqli_stmt_get_result($ns);
+        while ($nr && $row = mysqli_fetch_assoc($nr)) $notes[] = $row;
+        mysqli_stmt_close($ns);
+    }
+
+    $followups = [];
+    $fs = mysqli_prepare($link, "SELECT * FROM " . tn('TBL_LEAD_FOLLOWUPS') . " WHERE lead_id = ? ORDER BY followup_at ASC");
+    if ($fs) {
+        mysqli_stmt_bind_param($fs, 'i', $leadId);
+        mysqli_stmt_execute($fs);
+        $fr = mysqli_stmt_get_result($fs);
+        while ($fr && $row = mysqli_fetch_assoc($fr)) $followups[] = $row;
+        mysqli_stmt_close($fs);
+    }
+
+    $callLogs = [];
+    $leadCustId = (int)($lead['cust_id'] ?? 0);
+    $cls = mysqli_prepare($link, "
+        SELECT cl.*, u.NAME as officer_name 
+        FROM " . tn('TBL_CALL_LOGS') . " cl
+        LEFT JOIN " . tn('TBL_USERS') . " u ON cl.user_id = u.ID
+        WHERE cl.lead_id = ? 
+           OR (cl.client_contact_id = ? AND cl.source IN ('MAIN', 'TEMP'))
+           OR (cl.record_id = ? AND cl.source IN ('MAIN', 'TEMP'))
+        ORDER BY COALESCE(cl.call_time, cl.created_at) DESC
+    ");
+    if ($cls) {
+        mysqli_stmt_bind_param($cls, 'iii', $leadId, $leadCustId, $leadCustId);
+        mysqli_stmt_execute($cls);
+        $clr = mysqli_stmt_get_result($cls);
+        while ($clr && $row = mysqli_fetch_assoc($clr)) $callLogs[] = $row;
+        mysqli_stmt_close($cls);
+    }
 }
 
 $flashMessage = $_SESSION['success_message'] ?? '';
@@ -113,9 +220,14 @@ $currentStepIndex = array_search($currentStatus, $stepKeys, true);
 if ($currentStepIndex === false) {
     $currentStepIndex = 0;
 }
-$daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['updated_at'])) / 86400)) : 0;
+$daysInStage = !empty($lead['updated_at']) ? max(0, (int)((time() - strtotime($lead['updated_at'])) / 86400)) : 0;
 ?>
-<?php $pageTitle = 'Lead #' . $leadId . ' - ' . htmlspecialchars($lead['customer_name'] ?? 'Lead #' . $leadId, ENT_QUOTES, 'UTF-8'); include __DIR__ . '/../../php_scripts/header.php'; ?>
+<?php
+$pageTitle = $isCreateMode
+    ? 'Add New Lead - CallNow CRM'
+    : ('Lead #' . $leadId . ' - ' . htmlspecialchars($lead['customer_name'] ?? 'Lead #' . $leadId, ENT_QUOTES, 'UTF-8'));
+include __DIR__ . '/../../php_scripts/header.php';
+?>
 
 <datalist id="loanTypeOptions">
     <?php foreach ($loanTypeOptions as $loanType): ?>
@@ -132,29 +244,78 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
     <ol class="breadcrumb mb-2">
         <li class="breadcrumb-item"><a href="<?= url('dashboard.php') ?>">Home</a></li>
         <li class="breadcrumb-item"><a href="<?= url('modules/leads/lead_list.php') ?>">Leads</a></li>
-        <li class="breadcrumb-item active" aria-current="page"><?= htmlspecialchars($lead['customer_name'] ?? ('Lead #' . $leadId)) ?></li>
+        <li class="breadcrumb-item active" aria-current="page"><?= $isCreateMode ? 'Add New Lead' : htmlspecialchars($lead['customer_name'] ?? ('Lead #' . $leadId)) ?></li>
     </ol>
 </nav>
 
 <div class="crm-module-header">
     <div>
         <div class="crm-module-header-title">
-            <i class="bi bi-person-badge text-primary"></i>
-            <h1><?= htmlspecialchars($lead['customer_name'] ?? 'Lead #' . $leadId) ?> <span class="text-muted fw-normal fs-6">#<?= $leadId ?></span></h1>
-            <span class="badge <?= leadStatusBadgeClass($currentStatus) ?> ms-2"><?= htmlspecialchars($currentStatus) ?></span>
+            <i class="bi <?= $isCreateMode ? 'bi-person-plus' : 'bi-person-badge' ?> text-primary"></i>
+            <?php if ($isCreateMode): ?>
+                <h1>Add New Lead</h1>
+                <span class="badge bg-primary ms-2">NEW</span>
+            <?php else: ?>
+                <h1><?= htmlspecialchars($lead['customer_name'] ?? 'Lead #' . $leadId) ?> <span class="text-muted fw-normal fs-6">#<?= $leadId ?></span></h1>
+                <span class="badge <?= leadStatusBadgeClass($currentStatus) ?> ms-2"><?= htmlspecialchars($currentStatus) ?></span>
+                <?php if ($isLockedFinal): ?>
+                    <span class="badge bg-dark ms-1" title="Status is finalized and locked"><i class="bi bi-lock-fill me-1"></i>Finalized &amp; Locked</span>
+                <?php endif; ?>
+            <?php endif; ?>
         </div>
         <p class="crm-module-header-desc">
-            Assigned to <strong><?= htmlspecialchars($lead['assigned_name'] ?? 'Unassigned') ?></strong>
-            <?php if ($daysInStage > 0): ?> &bull; <?= $daysInStage ?> days in stage<?php endif; ?>
-            <?php if (!empty($lead['team_name'])): ?> &bull; Team: <?= htmlspecialchars($lead['team_name']) ?><?php endif; ?>
+            <?php if ($isCreateMode): ?>
+                Create a new lead with complete Login Sheet details.
+            <?php else: ?>
+                Assigned to <strong><?= htmlspecialchars($lead['assigned_name'] ?? 'Unassigned') ?></strong>
+                <?php if ($daysInStage > 0): ?> &bull; <?= $daysInStage ?> days in stage<?php endif; ?>
+                <?php if (!empty($lead['team_name'])): ?> &bull; Team: <?= htmlspecialchars($lead['team_name']) ?><?php endif; ?>
+            <?php endif; ?>
         </p>
     </div>
     <div class="crm-module-header-actions">
         <a href="<?= url('modules/leads/lead_list.php') ?>" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Register</a>
         <a href="<?= url('modules/leads/lead_pipeline.php') ?>" class="btn btn-secondary btn-sm"><i class="bi bi-kanban me-1"></i> Pipeline</a>
+        <a href="<?= url('modules/leads/lead_sheet.php') ?>" class="btn btn-secondary btn-sm"><i class="bi bi-file-earmark-spreadsheet me-1"></i> Login Sheet</a>
         <a href="<?= url('modules/leads/leads_dashboard.php') ?>" class="btn btn-secondary btn-sm"><i class="bi bi-bar-chart me-1"></i> Analytics</a>
     </div>
 </div>
+
+<?php if ($createError !== ''): ?>
+    <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
+        <?= htmlspecialchars($createError, ENT_QUOTES, 'UTF-8') ?>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+<?php elseif ($createErrorHtml !== ''): ?>
+    <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
+        <?= $createErrorHtml ?>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+<?php endif; ?>
+
+<?php if (!$isCreateMode && ($isLockedFinal && !$canOverrideFinal)): ?>
+    <div class="alert alert-dark d-flex align-items-center gap-2 mb-3" role="alert">
+        <i class="bi bi-lock-fill fs-5"></i>
+        <div>
+            <strong>Locked (Admin+ Only):</strong> This lead is finalized and locked. Only an Admin or Super Admin can edit fields or change its status.
+        </div>
+    </div>
+<?php endif; ?>
+
+<?php if (!$isCreateMode && ((int)($lead['rework_flag'] ?? 0) === 1 || $currentCaseStatus === 'REWORK')): ?>
+    <div class="alert alert-warning d-flex align-items-start gap-2 mb-3" role="alert">
+        <i class="bi bi-exclamation-triangle-fill fs-5 mt-1"></i>
+        <div>
+            <div class="fw-bold">
+                Rework Required
+                <?php if ((int)($lead['rework_count'] ?? 0) > 0): ?>
+                    <span class="badge bg-dark ms-1">Count: <?= (int)$lead['rework_count'] ?></span>
+                <?php endif; ?>
+            </div>
+            <div class="small"><?= htmlspecialchars($lead['rework_reason'] ?: 'Back Office requested rework on this case.') ?></div>
+        </div>
+    </div>
+<?php endif; ?>
 
 <?php if ($flashMessage): ?>
     <div class="alert alert-<?= htmlspecialchars($flashClass) ?> alert-dismissible fade show mb-3" role="alert">
@@ -163,17 +324,23 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
     </div>
 <?php endif; ?>
 
+<?php if (!$isCreateMode): ?>
 <!-- Quick Actions & Handover Toolbar -->
 <div class="crm-toolbar mb-3">
-    <div class="crm-toolbar-left">
-        <button type="button" class="btn btn-sm <?= ((int)($lead['forwarded_flag'] ?? 0) === 1) ? 'btn-success' : 'btn-secondary' ?>" id="forwardBtn">
-            <i class="bi bi-send me-1"></i> Forward to Back Office: <strong><?= ((int)($lead['forwarded_flag'] ?? 0) === 1) ? 'Sent' : 'Not sent' ?></strong>
-        </button>
-        <button type="button" class="btn btn-sm <?= ((int)($lead['sent_backward_flag'] ?? 0) === 1) ? 'btn-warning' : 'btn-secondary' ?>" id="backwardBtn">
-            <i class="bi bi-arrow-return-left me-1"></i> Send Backward: <strong><?= ((int)($lead['sent_backward_flag'] ?? 0) === 1) ? 'Sent' : 'N/A' ?></strong>
-        </button>
+    <div class="crm-toolbar-left d-flex flex-wrap gap-2">
+        <?php if ($canEdit && (!$isLockedFinal || $canOverrideFinal)): ?>
+            <?php if ($currentCaseStatus === '' || $currentCaseStatus === 'REWORK'): ?>
+                <button type="button" class="btn btn-sm btn-info text-white" id="lvPushLoginQueueBtn"><i class="bi bi-send-check me-1"></i> Push to Login Queue</button>
+            <?php endif; ?>
+            <?php if ($canBackOfficeQueue && $currentCaseStatus === 'LOGIN_QUEUE'): ?>
+                <button type="button" class="btn btn-sm btn-success" id="lvPushForLoginBtn"><i class="bi bi-box-arrow-in-right me-1"></i> Push for Login</button>
+            <?php endif; ?>
+            <?php if ($canBackOfficeQueue && in_array($currentCaseStatus, ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'], true)): ?>
+                <button type="button" class="btn btn-sm btn-warning" id="lvSendReworkBtn"><i class="bi bi-arrow-counterclockwise me-1"></i> Send to Rework</button>
+            <?php endif; ?>
+        <?php endif; ?>
         <?php if ($canEdit): ?>
-        <button type="button" class="btn btn-sm btn-outline-primary" id="cloneBankBtn"><i class="bi bi-bank2 me-1"></i> Log in another bank</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="cloneBankBtn"><i class="bi bi-bank2 me-1"></i> Copy to Other Bank</button>
         <?php endif; ?>
     </div>
     <div class="crm-toolbar-right">
@@ -259,12 +426,17 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
         </div>
     </div>
 </div>
+<?php endif; ?>
 
-<!-- Main Edit Form -->
-<form method="POST" action="<?= url('modules/leads/lead_update.php') ?>" class="lv-form">
+<!-- Main Add/Edit Form -->
+<form method="POST" action="<?= $isCreateMode ? url('modules/leads/lead_view.php') : url('modules/leads/lead_update.php') ?>" class="lv-form">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
-    <input type="hidden" name="lead_id" value="<?= $leadId ?>">
-    <input type="hidden" name="action" value="save_lead">
+    <?php if (!$isCreateMode): ?>
+        <input type="hidden" name="lead_id" value="<?= $leadId ?>">
+        <input type="hidden" name="action" value="save_lead">
+    <?php else: ?>
+        <input type="hidden" name="action" value="create_lead">
+    <?php endif; ?>
 
     <div class="row g-3">
         <!-- Col 1: Customer & Follow-up Details -->
@@ -277,24 +449,41 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
                 </div>
                 <div class="card-body p-3">
                     <div class="row g-2">
+                        <?php
+                        $statusDisabled = ($isLockedFinal && !$canOverrideFinal) || ($isCreateMode && !$canMoveStage);
+                        $caseStatusDisabled = ($isLockedFinal && !$canOverrideFinal) || !$canEditBankFields;
+                        $bankBadge = !$canEditBankFields ? '<span class="badge bg-light text-secondary border ms-1" style="font-size:0.65rem;">Back Office / TL+</span>' : '';
+                        ?>
                         <div class="col-sm-6">
-                            <label class="form-label">Current Pipeline Status <span class="req">*</span></label>
-                            <?php if ($canMoveStage): ?>
-                                <select name="lead_status_new" class="form-select">
-                                    <?php foreach ($statusOptions as $status): ?>
-                                        <option value="<?= htmlspecialchars($status) ?>" <?= $currentStatus === $status ? 'selected' : '' ?>><?= htmlspecialchars($status) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            <?php else: ?>
-                                <div class="input-group">
-                                    <input type="text" class="form-control bg-light" value="<?= htmlspecialchars($currentStatus) ?>" readonly>
-                                    <span class="input-group-text bg-white text-muted" title="Sales Officers / Telecallers cannot change lead status. Contact your Supervisor or Admin.">
-                                        <i class="bi bi-lock-fill text-secondary"></i>
-                                    </span>
-                                </div>
-                                <input type="hidden" name="lead_status_new" value="<?= htmlspecialchars($currentStatus) ?>">
-                                <small class="text-muted d-block mt-1" style="font-size:0.75rem;"><i class="bi bi-info-circle me-1"></i>Stage movement is restricted to Supervisor &amp; Admin.</small>
+                            <label class="form-label">Sales Stage</label>
+                            <select name="lead_stage_new" id="lvSalesStage" class="form-select" <?= $statusDisabled ? 'disabled' : '' ?>>
+                                <?php foreach ($salesStageOptions as $sg): ?>
+                                    <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>" <?= $currentSalesStage === $sg ? 'selected' : '' ?>><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php if ($statusDisabled): ?>
+                                <input type="hidden" name="lead_stage_new" value="<?= htmlspecialchars($currentSalesStage) ?>">
                             <?php endif; ?>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">Login / Case Status <?= $bankBadge ?></label>
+                            <select name="login_case_status" id="lvCaseStatus" class="form-select" <?= $caseStatusDisabled ? 'disabled' : '' ?>>
+                                <option value="">— (Sales Only)</option>
+                                <?php foreach ($caseStatusOptions as $st): ?>
+                                    <option value="<?= htmlspecialchars($st) ?>" <?= $currentCaseStatus === $st ? 'selected' : '' ?>><?= htmlspecialchars($caseStatusMeta[$st]['label'] ?? $st) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php if ($caseStatusDisabled): ?>
+                                <input type="hidden" name="login_case_status" value="<?= htmlspecialchars($currentCaseStatus) ?>">
+                                <?php if ($isLockedFinal && !$canOverrideFinal): ?>
+                                    <small class="text-muted d-block mt-1" style="font-size:0.75rem;"><i class="bi bi-lock-fill me-1"></i>Finalized &amp; locked. Only Admin/Super Admin can change.</small>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">Legacy Pipeline Status</label>
+                            <input type="text" class="form-control bg-light" value="<?= htmlspecialchars($currentStatus) ?>" readonly>
+                            <input type="hidden" name="lead_status_new" value="<?= htmlspecialchars($currentStatus) ?>">
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label">Assigned Agent</label>
@@ -309,11 +498,11 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label">Next Scheduled Follow-up</label>
-                            <input type="date" name="next_followup_at" class="form-control" value="<?= htmlspecialchars($lead['next_followup_at'] ? date('Y-m-d', strtotime($lead['next_followup_at'])) : '') ?>">
+                            <input type="date" name="next_followup_at" class="form-control" value="<?= htmlspecialchars(!empty($lead['next_followup_at']) ? date('Y-m-d', strtotime($lead['next_followup_at'])) : '') ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Login Status</label>
-                            <select name="login_status" class="form-select">
+                            <label class="form-label">Login Status <?= $bankBadge ?></label>
+                            <select name="login_status" class="form-select" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                                 <option value="">—</option>
                                 <option value="PENDING" <?= ($lead['login_status'] ?? '') === 'PENDING' ? 'selected' : '' ?>>Login Pending</option>
                                 <option value="SUCCESS" <?= ($lead['login_status'] ?? '') === 'SUCCESS' ? 'selected' : '' ?>>Login Success</option>
@@ -322,7 +511,7 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
                             </select>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Disposition Remark</label>
+                            <label class="form-label"><?= $lbl('remarks', 'Disposition Remark') ?></label>
                             <textarea name="remarks" class="form-control" rows="2" placeholder="Lead status notes..."><?= htmlspecialchars($lead['remarks'] ?? '') ?></textarea>
                         </div>
                     </div>
@@ -337,32 +526,44 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
                 <div class="card-body p-3">
                     <div class="row g-2">
                         <div class="col-sm-6">
-                            <label class="form-label">Customer Name</label>
-                            <input type="text" name="customer_name" class="form-control" value="<?= htmlspecialchars($lead['customer_name'] ?? '') ?>">
+                            <label class="form-label"><?= $lbl('customer_name', 'Customer Name') ?> <?php if ($isCreateMode): ?><span class="text-danger">*</span><?php endif; ?></label>
+                            <input type="text" name="customer_name" id="lvCustomerNameInput" class="form-control" value="<?= htmlspecialchars($lead['customer_name'] ?? '') ?>" <?= $isCreateMode ? 'required' : '' ?>>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Mobile Number</label>
-                            <input type="text" name="mobile" class="form-control" value="<?= htmlspecialchars($lead['mobile'] ?? '') ?>">
+                            <label class="form-label"><?= $lbl('mobile', 'Mobile Number') ?> <?php if ($isCreateMode): ?><span class="text-danger">*</span><?php endif; ?></label>
+                            <?php if (!$isCreateMode && !canViewFullPhone()): ?>
+                                <div class="input-group">
+                                    <input type="text" class="form-control font-monospace bg-light phone-masked" data-record-id="<?= $leadId ?>" data-source="LEADS" data-table="<?= tn('TBL_LEADS') ?>" value="<?= htmlspecialchars(mask_phone((string)($lead['mobile'] ?? ''))) ?>" readonly>
+                                    <button type="button" class="btn btn-outline-secondary phone-reveal-btn" data-record-id="<?= $leadId ?>" data-source="LEADS" data-table="<?= tn('TBL_LEADS') ?>" title="Reveal number"><i class="bi bi-eye"></i></button>
+                                </div>
+                                <input type="hidden" name="keep_existing_mobile" value="1">
+                            <?php else: ?>
+                                <input type="text" name="mobile" id="lvMobileInput" class="form-control" value="<?= htmlspecialchars($lead['mobile'] ?? '') ?>" <?= $isCreateMode ? 'required placeholder="10-digit mobile"' : '' ?>>
+                            <?php endif; ?>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Employer / Company Name</label>
-                            <input type="text" name="company_name" class="form-control" value="<?= htmlspecialchars($lead['company_name'] ?? '') ?>">
+                            <label class="form-label"><?= $lbl('company_name', 'Employer / Company Name') ?></label>
+                            <input type="text" name="company_name" id="lvCompanyNameInput" class="form-control" value="<?= htmlspecialchars($lead['company_name'] ?? '') ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Net Monthly Salary</label>
+                            <label class="form-label"><?= $lbl('net_salary', 'Net Monthly Salary') ?></label>
                             <input type="text" name="net_salary" class="form-control" value="<?= htmlspecialchars($lead['net_salary'] ?? '') ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Salary Account Bank</label>
+                            <label class="form-label"><?= $lbl('salary_account', 'Salary Account Bank') ?></label>
                             <input type="text" name="salary_account" class="form-control" value="<?= htmlspecialchars($lead['salary_account'] ?? '') ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">DSA Channel Partner</label>
-                            <input type="text" name="dsa_name" class="form-control" value="<?= htmlspecialchars($lead['dsa_name'] ?? '') ?>">
+                            <label class="form-label"><?= $lbl('dsa_name', 'DSA Channel Partner') ?> <?= $bankBadge ?></label>
+                            <input type="text" name="dsa_name" class="form-control" value="<?= htmlspecialchars($lead['dsa_name'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
-                        <div class="col-12">
-                            <label class="form-label">Other Customer Information</label>
-                            <textarea name="other_info" class="form-control" rows="2"><?= htmlspecialchars($lead['other_info'] ?? '') ?></textarea>
+                        <div class="col-sm-6">
+                            <label class="form-label"><?= $lbl('other_info', 'Other Customer Information') ?></label>
+                            <textarea name="other_info" id="lvOtherInfoInput" class="form-control" rows="2"><?= htmlspecialchars($lead['other_info'] ?? '') ?></textarea>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">Other Info 2</label>
+                            <textarea name="other_info_2" class="form-control" rows="2"><?= htmlspecialchars($lead['other_info_2'] ?? '') ?></textarea>
                         </div>
                     </div>
                 </div>
@@ -379,12 +580,12 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
                 <div class="card-body p-3">
                     <div class="row g-2">
                         <div class="col-sm-6">
-                            <label class="form-label">Login Date</label>
+                            <label class="form-label"><?= $lbl('login_date', 'Login Date') ?></label>
                             <input type="date" name="login_date" class="form-control" value="<?= htmlspecialchars((string)($lead['login_date'] ?? '')) ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Submission Mode</label>
-                            <select name="login_mode" class="form-select">
+                            <label class="form-label"><?= $lbl('login_mode', 'Submission Mode') ?> <?= $bankBadge ?></label>
+                            <select name="login_mode" class="form-select" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                                 <option value="">Select Mode</option>
                                 <?php foreach ($loginModeOptions as $mode): ?>
                                     <option value="<?= htmlspecialchars($mode) ?>" <?= ($lead['login_mode'] ?? '') === $mode ? 'selected' : '' ?>><?= htmlspecialchars($mode) ?></option>
@@ -396,45 +597,96 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
                             <input type="text" name="bank_name" list="bankOptions" class="form-control" value="<?= htmlspecialchars($lead['bank_name'] ?? '') ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Login Location / Branch</label>
-                            <input type="text" name="login_location" class="form-control" value="<?= htmlspecialchars($lead['login_location'] ?? '') ?>">
+                            <label class="form-label"><?= $lbl('login_location', 'Login Location / Branch') ?> <?= $bankBadge ?></label>
+                            <input type="text" name="login_location" class="form-control" value="<?= htmlspecialchars($lead['login_location'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Sanction / Disbursed Bank</label>
-                            <input type="text" name="login_bank_name" list="bankOptions" class="form-control" value="<?= htmlspecialchars($lead['login_bank_name'] ?? '') ?>">
+                            <label class="form-label"><?= $lbl('login_bank_name', 'Sanction / Disbursed Bank') ?> <?= $bankBadge ?></label>
+                            <input type="text" name="login_bank_name" list="bankOptions" class="form-control" value="<?= htmlspecialchars($lead['login_bank_name'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Bank RM Name</label>
-                            <input type="text" name="bank_rm_name" class="form-control" value="<?= htmlspecialchars($lead['bank_rm_name'] ?? '') ?>">
+                            <label class="form-label"><?= $lbl('bank_rm_name', 'Bank RM Name') ?> <?= $bankBadge ?></label>
+                            <input type="text" name="bank_rm_name" class="form-control" value="<?= htmlspecialchars($lead['bank_rm_name'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
                         <div class="col-sm-4">
-                            <label class="form-label">Loan Amount</label>
+                            <label class="form-label"><?= $lbl('loan_amount', 'Loan Amount') ?></label>
                             <input type="text" name="loan_amount" class="form-control" value="<?= htmlspecialchars($lead['loan_amount'] ?? '') ?>">
                         </div>
                         <div class="col-sm-4">
-                            <label class="form-label">Tenure (Years/Months)</label>
+                            <label class="form-label"><?= $lbl('loan_tenure', 'Tenure (Years/Months)') ?></label>
                             <input type="text" name="loan_tenure" class="form-control" value="<?= htmlspecialchars($lead['loan_tenure'] ?? '') ?>">
                         </div>
                         <div class="col-sm-4">
-                            <label class="form-label">Loan Type</label>
+                            <label class="form-label"><?= $lbl('loan_type', 'Loan Type') ?></label>
                             <input type="text" name="loan_type" list="loanTypeOptions" class="form-control" value="<?= htmlspecialchars($lead['loan_type'] ?? '') ?>">
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Loan Application No</label>
-                            <input type="text" name="loan_app_no" class="form-control" value="<?= htmlspecialchars($lead['loan_app_no'] ?? '') ?>">
+                            <label class="form-label"><?= $lbl('loan_app_no', 'Loan Application No') ?> <?= $bankBadge ?></label>
+                            <input type="text" name="loan_app_no" class="form-control" value="<?= htmlspecialchars($lead['loan_app_no'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">Promo / Scheme Code</label>
+                            <label class="form-label"><?= $lbl('promo_code', 'Promo / Scheme Code') ?></label>
                             <input type="text" name="promo_code" class="form-control" value="<?= htmlspecialchars($lead['promo_code'] ?? '') ?>">
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Balance Transfer (BT) Details</label>
+                            <label class="form-label"><?= $lbl('bt_details', 'Balance Transfer (BT) Details') ?></label>
                             <textarea name="bt_details" class="form-control" rows="2" placeholder="Existing loan transfer details..."><?= htmlspecialchars($lead['bt_details'] ?? '') ?></textarea>
                         </div>
                     </div>
                 </div>
             </div>
 
+            <?php if (!empty($formCustomColumns)):
+                $cfMap = $leadCustomFields ?? (json_decode((string)($lead['custom_fields_json'] ?? ''), true) ?: []);
+                if (!is_array($cfMap)) $cfMap = [];
+                $actorRoleForCf = defined('USER_ROLE') ? (string)USER_ROLE : 'Officer';
+            ?>
+            <div class="card mb-3">
+                <div class="card-header">
+                    <span><i class="bi bi-sliders text-primary me-2"></i>Custom Fields</span>
+                </div>
+                <div class="card-body p-3">
+                    <div class="row g-2">
+                        <?php foreach ($formCustomColumns as $cf):
+                            $cfKey = (string)($cf['column_key'] ?? '');
+                            $cfLabel = (string)($cf['display_label'] ?? $cfKey);
+                            $cfType = (string)($cf['field_type'] ?? 'text');
+                            $cfReq = ((int)($cf['is_required'] ?? 0) === 1);
+                            $cfGroup = (string)($cf['editable_group'] ?? 'all');
+                            $cfAllowed = function_exists('canEditCustomFieldGroup') ? canEditCustomFieldGroup($cfGroup, $actorRoleForCf) : true;
+                            $cfDisabled = ($isLockedFinal && !$canOverrideFinal) || !$canEditFields || !$cfAllowed;
+                            $cfVal = (string)($cfMap[$cfKey] ?? '');
+                            $cfOpts = json_decode((string)($cf['options_json'] ?? '[]'), true);
+                            if (!is_array($cfOpts)) $cfOpts = [];
+                        ?>
+                        <div class="col-sm-6">
+                            <label class="form-label">
+                                <?= htmlspecialchars($cfLabel, ENT_QUOTES, 'UTF-8') ?>
+                                <?php if ($cfReq): ?><span class="text-danger">*</span><?php endif; ?>
+                                <?php if ($cfGroup === 'bank_login'): ?><span class="badge bg-light text-secondary border ms-1" style="font-size:0.65rem;">Back Office / TL+</span><?php elseif ($cfGroup === 'admin_only'): ?><span class="badge bg-light text-secondary border ms-1" style="font-size:0.65rem;">Admin Only</span><?php endif; ?>
+                            </label>
+                            <?php if ($cfType === 'select'): ?>
+                                <select name="custom_fields[<?= htmlspecialchars($cfKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-select" <?= $cfDisabled ? 'disabled' : '' ?> <?= ($cfReq && !$cfDisabled) ? 'required' : '' ?>>
+                                    <option value="">Select</option>
+                                    <?php foreach ($cfOpts as $optVal): ?>
+                                        <option value="<?= htmlspecialchars((string)$optVal, ENT_QUOTES, 'UTF-8') ?>" <?= $cfVal === (string)$optVal ? 'selected' : '' ?>><?= htmlspecialchars((string)$optVal, ENT_QUOTES, 'UTF-8') ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php elseif ($cfType === 'textarea'): ?>
+                                <textarea name="custom_fields[<?= htmlspecialchars($cfKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-control" rows="2" <?= $cfDisabled ? 'disabled' : '' ?> <?= ($cfReq && !$cfDisabled) ? 'required' : '' ?>><?= htmlspecialchars($cfVal, ENT_QUOTES, 'UTF-8') ?></textarea>
+                            <?php else:
+                                $htmlType = in_array($cfType, ['number', 'date', 'email'], true) ? $cfType : 'text';
+                            ?>
+                                <input type="<?= $htmlType ?>" name="custom_fields[<?= htmlspecialchars($cfKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-control" value="<?= htmlspecialchars($cfVal, ENT_QUOTES, 'UTF-8') ?>" <?= $cfDisabled ? 'disabled' : '' ?> <?= ($cfReq && !$cfDisabled) ? 'required' : '' ?>>
+                            <?php endif; ?>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <?php if (!$isCreateMode): ?>
             <!-- Notes & Follow-ups Accordion / Tabs -->
             <div class="card mb-3">
                 <div class="card-header">
@@ -459,7 +711,7 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
                                 <?php endforeach; ?>
                             <?php endif; ?>
                         </div>
-                        <?php if ($canEdit): ?>
+                        <?php if ($canEditFields): ?>
                         <div class="d-flex gap-2" id="noteFormContainer">
                             <input type="text" id="quickNoteText" class="form-control form-control-sm" placeholder="Write a quick note...">
                             <button type="button" id="quickNoteBtn" class="btn btn-secondary btn-sm"><i class="bi bi-send"></i> Add</button>
@@ -525,7 +777,7 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
                                         <div>
                                             <?php if ($f['status'] === 'DONE'): ?>
                                                 <span class="badge bg-success">Done</span>
-                                            <?php elseif ($canEdit): ?>
+                                            <?php elseif ($canEditFields): ?>
                                                 <button type="button" class="btn btn-sm btn-outline-success lv-mini-done py-0 px-2" style="font-size:0.75rem;" data-id="<?= (int)$f['id'] ?>"><i class="bi bi-check-lg"></i> Done</button>
                                             <?php endif; ?>
                                         </div>
@@ -536,31 +788,170 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
                     </div>
                 </div>
             </div>
+            <?php else: ?>
+            <div class="card mb-3">
+                <div class="card-body p-3 text-muted small">
+                    <i class="bi bi-info-circle text-primary me-1"></i>
+                    Team notes, calling journey, follow-up tasks, and workflow handover actions (Login Queue, Rework, Copy to Other Bank) will appear here after you create the lead.
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
 
     <!-- Sticky Bottom Actions -->
     <div class="p-3 border rounded bg-surface d-flex flex-wrap justify-content-between align-items-center mt-3 position-sticky bottom-0 shadow-sm lv-sticky-actions">
-        <span class="text-muted small"><i class="bi bi-info-circle me-1"></i>Changes will be saved and recorded in the audit history.</span>
+        <span class="text-muted small">
+            <i class="bi bi-info-circle me-1"></i>
+            <?= $isCreateMode ? 'New lead will be saved and opened in edit view.' : 'Changes will be saved and recorded in the audit history.' ?>
+        </span>
         <div class="d-flex align-items-center gap-2">
             <a href="<?= url('modules/leads/lead_list.php') ?>" class="btn btn-secondary">Cancel</a>
-            <button type="submit" class="btn btn-primary lv-save-btn"><i class="bi bi-check2-circle me-1"></i> Save Lead Changes</button>
+            <?php if ($canEditFields): ?>
+                <button type="submit" class="btn btn-primary lv-save-btn">
+                    <i class="bi <?= $isCreateMode ? 'bi-plus-circle' : 'bi-check2-circle' ?> me-1"></i>
+                    <?= $isCreateMode ? 'Create Lead' : 'Save Lead Changes' ?>
+                </button>
+            <?php else: ?>
+                <button type="button" class="btn btn-secondary lv-save-btn" disabled>
+                    <i class="bi bi-lock-fill me-1"></i> Locked (Admin+ Only)
+                </button>
+            <?php endif; ?>
         </div>
     </div>
 </form>
+
+<!-- Rework Reason Modal -->
+<div class="modal fade" id="lvReworkModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-arrow-counterclockwise text-warning me-2"></i>Send Case to Rework</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="lvReworkForm">
+                <div class="modal-body">
+                    <label class="form-label small fw-semibold">Rework Reason <span class="text-danger">*</span></label>
+                    <textarea id="lvReworkReasonInput" class="form-control" rows="3" placeholder="Explain what needs correction..." required></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning btn-sm">Send to Rework</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Copy to Other Bank Modal -->
+<div class="modal fade" id="lvCloneBankModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-bank2 text-primary me-2"></i>Copy Case to Other Bank</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="lvCloneBankForm">
+                <div class="modal-body">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Target Bank Name <span class="text-danger">*</span></label>
+                            <input type="text" id="lvCbBankName" class="form-control form-control-sm" list="bankOptions" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Application No</label>
+                            <input type="text" id="lvCbAppNo" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Bank RM Name</label>
+                            <input type="text" id="lvCbRmName" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">DSA</label>
+                            <input type="text" id="lvCbDsaName" class="form-control form-control-sm" value="<?= htmlspecialchars($lead['dsa_name'] ?? '') ?>">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Login Mode</label>
+                            <select id="lvCbLoginMode" class="form-select form-select-sm">
+                                <option value="">Keep Original</option>
+                                <?php foreach ($loginModeOptions as $m): ?>
+                                    <option value="<?= htmlspecialchars($m) ?>"><?= htmlspecialchars($m) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Remark</label>
+                            <textarea id="lvCbRemarks" class="form-control form-control-sm" rows="2"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Create Bank Row</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Finality Confirmation Modal -->
+<div class="modal fade" id="lvFinalityConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-danger">
+            <div class="modal-header bg-danger-subtle text-danger">
+                <h5 class="modal-title"><i class="bi bi-shield-exclamation me-2"></i>Confirm Final Status Lock</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">You are about to mark this lead as <strong id="lvFcStatusLabel"></strong>.</p>
+                <div class="alert alert-warning small mb-0">
+                    <i class="bi bi-lock-fill me-1"></i>
+                    Once marked <strong>Disbursed</strong> or <strong>Reject</strong>, this lead will be locked and only an <strong>Admin or Super Admin</strong> can change it later.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="lvFcProceedBtn">Yes, Lock &amp; Save</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <?php include __DIR__ . '/../../php_scripts/footer.php'; ?>
 
 <script>
 (function () {
-    var canEdit = <?= $canEdit ? 'true' : 'false' ?>;
+    var isCreateMode = <?= $isCreateMode ? 'true' : 'false' ?>;
+    var canEditFields = <?= $canEditFields ? 'true' : 'false' ?>;
 
-    if (!canEdit) {
+    if (!canEditFields) {
         document.querySelectorAll('form.lv-form input, form.lv-form select, form.lv-form textarea').forEach(function (el) {
             el.disabled = true;
         });
         var saveBtn = document.querySelector('.lv-save-btn');
         if (saveBtn) saveBtn.style.display = 'none';
+    }
+
+    if (isCreateMode) {
+        var mobileInput = document.getElementById('lvMobileInput');
+        if (mobileInput) {
+            mobileInput.addEventListener('blur', function () {
+                var mobile = this.value.trim();
+                if (mobile.length < 10) return;
+                fetch('php_scripts/lead_ajax_check_mobile.php?mobile=' + encodeURIComponent(mobile))
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (!data || !data.exists) return;
+                        var nameEl = document.getElementById('lvCustomerNameInput');
+                        var compEl = document.getElementById('lvCompanyNameInput');
+                        var infoEl = document.getElementById('lvOtherInfoInput');
+                        if (nameEl && !nameEl.value.trim()) nameEl.value = data.name || '';
+                        if (compEl && !compEl.value.trim()) compEl.value = data.company || '';
+                        if (infoEl && !infoEl.value.trim()) infoEl.value = data.other_info || '';
+                    })
+                    .catch(function () {});
+            });
+        }
     }
 
     function lvPost(url, data, done) {
@@ -613,22 +1004,48 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
         });
     }
 
-    // Forward to Back Office toggle
-    var forwardBtn = document.getElementById('forwardBtn');
-    if (forwardBtn) {
-        forwardBtn.addEventListener('click', function () {
-            lvPost('modules/leads/php_scripts/lead_forward_toggle.php', {
-                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>', lead_id: <?= $leadId ?>
-            }, function (j) { location.reload(); });
+    // Push to Login Queue
+    var pushQueueBtn = document.getElementById('lvPushLoginQueueBtn');
+    if (pushQueueBtn) {
+        pushQueueBtn.addEventListener('click', function () {
+            lvPost('modules/leads/php_scripts/lead_queue_action.php', {
+                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
+                lead_id: <?= $leadId ?>,
+                action: 'push_to_login_queue'
+            }, function () { location.reload(); });
         });
     }
 
-    // Send Backward toggle
-    var backwardBtn = document.getElementById('backwardBtn');
-    if (backwardBtn) {
-        backwardBtn.addEventListener('click', function () {
-            lvPost('modules/leads/php_scripts/lead_send_backward_toggle.php', {
-                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>', lead_id: <?= $leadId ?>
+    // Push for Login
+    var pushLoginBtn = document.getElementById('lvPushForLoginBtn');
+    if (pushLoginBtn) {
+        pushLoginBtn.addEventListener('click', function () {
+            lvPost('modules/leads/php_scripts/lead_queue_action.php', {
+                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
+                lead_id: <?= $leadId ?>,
+                action: 'back_office_push_login'
+            }, function () { location.reload(); });
+        });
+    }
+
+    // Send to Rework
+    var sendReworkBtn = document.getElementById('lvSendReworkBtn');
+    if (sendReworkBtn) {
+        sendReworkBtn.addEventListener('click', function () {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('lvReworkModal')).show();
+        });
+    }
+    var reworkForm = document.getElementById('lvReworkForm');
+    if (reworkForm) {
+        reworkForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var reason = (document.getElementById('lvReworkReasonInput').value || '').trim();
+            if (!reason) { alert('Rework reason is required.'); return; }
+            lvPost('modules/leads/php_scripts/lead_queue_action.php', {
+                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
+                lead_id: <?= $leadId ?>,
+                action: 'back_office_rework',
+                rework_reason: reason
             }, function () { location.reload(); });
         });
     }
@@ -637,14 +1054,56 @@ $daysInStage = $lead['updated_at'] ? max(0, (int)((time() - strtotime($lead['upd
     var cloneBtn = document.getElementById('cloneBankBtn');
     if (cloneBtn) {
         cloneBtn.addEventListener('click', function () {
-            if (!confirm('Create a new lead record for logging into another bank? The customer will be linked.')) return;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('lvCloneBankModal')).show();
+        });
+    }
+    var cloneForm = document.getElementById('lvCloneBankForm');
+    if (cloneForm) {
+        cloneForm.addEventListener('submit', function (e) {
+            e.preventDefault();
             lvPost('modules/leads/php_scripts/lead_clone_bank.php', {
-                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>', lead_id: <?= $leadId ?>
+                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
+                lead_id: <?= $leadId ?>,
+                login_bank_name: (document.getElementById('lvCbBankName').value || '').trim(),
+                loan_app_no: (document.getElementById('lvCbAppNo').value || '').trim(),
+                bank_rm_name: (document.getElementById('lvCbRmName').value || '').trim(),
+                dsa_name: (document.getElementById('lvCbDsaName').value || '').trim(),
+                login_mode: document.getElementById('lvCbLoginMode').value || '',
+                remarks: (document.getElementById('lvCbRemarks').value || '').trim()
             }, function (j) {
                 if (j.new_lead_id) location.href = '<?= url("modules/leads/lead_view.php") ?>?id=' + j.new_lead_id;
                 else location.reload();
             });
         });
+    }
+
+    // Finality Confirmation Warning on Form Submit for Non-Admins
+    var canOverrideFinal = <?= $canOverrideFinal ? 'true' : 'false' ?>;
+    var mainForm = document.querySelector('form.lv-form');
+    var finalityConfirmed = false;
+    if (mainForm && !canOverrideFinal) {
+        mainForm.addEventListener('submit', function (e) {
+            if (finalityConfirmed) return;
+            var stageEl = document.getElementById('lvSalesStage');
+            var caseEl = document.getElementById('lvCaseStatus');
+            var nextStage = stageEl ? stageEl.value.toUpperCase() : '';
+            var nextCase = caseEl ? caseEl.value.toUpperCase() : '';
+            if (nextCase === 'DISBURSED' || nextCase === 'REJECT' || nextStage === 'REJECT') {
+                e.preventDefault();
+                var lbl = (nextCase === 'DISBURSED' || nextCase === 'REJECT') ? nextCase : nextStage;
+                document.getElementById('lvFcStatusLabel').textContent = lbl;
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('lvFinalityConfirmModal')).show();
+            }
+        });
+        var fcProceed = document.getElementById('lvFcProceedBtn');
+        if (fcProceed) {
+            fcProceed.addEventListener('click', function () {
+                finalityConfirmed = true;
+                var m = bootstrap.Modal.getInstance(document.getElementById('lvFinalityConfirmModal'));
+                if (m) m.hide();
+                mainForm.submit();
+            });
+        }
     }
 })();
 </script>

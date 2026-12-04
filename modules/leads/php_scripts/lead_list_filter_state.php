@@ -5,7 +5,7 @@ api_init();
 
 header('Content-Type: application/json; charset=utf-8');
 
-requirePermission('manage_leads');
+requireAnyPermission(['view_sales_leads', 'view_login_sheet', 'manage_leads']);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -15,6 +15,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $rawInput = file_get_contents('php://input');
 $payload = json_decode($rawInput ?: '{}', true);
+if (!is_array($payload)) {
+    $payload = [];
+}
 
 $csrf = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($payload['csrf_token'] ?? '');
 if (!verifyCsrfToken($csrf)) {
@@ -23,14 +26,39 @@ if (!verifyCsrfToken($csrf)) {
     exit;
 }
 
-if (!is_array($payload)) {
-    http_response_code(400);
-    echo json_encode(['ok' => false, 'message' => 'Invalid payload.']);
+ensureLeadModuleSchema($link);
+ensureLeadFilterPreferenceSchema($link);
+
+$pageKey = trim((string)($_POST['page_key'] ?? $payload['page_key'] ?? ''));
+if (in_array($pageKey, ['lead_sheet_cols_login', 'lead_sheet_cols_sales'], true)) {
+    $rawState = $_POST['state_json'] ?? $payload['state_json'] ?? $payload['state'] ?? [];
+    if (is_string($rawState)) {
+        $decodedState = json_decode($rawState, true);
+        $rawState = is_array($decodedState) ? $decodedState : [];
+    }
+    $hiddenCols = [];
+    if (is_array($rawState) && isset($rawState['hidden_cols']) && is_array($rawState['hidden_cols'])) {
+        foreach ($rawState['hidden_cols'] as $colKey) {
+            $ck = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$colKey);
+            if ($ck !== '') {
+                $hiddenCols[] = $ck;
+            }
+        }
+        $hiddenCols = array_values(array_unique($hiddenCols));
+    }
+    $saved = saveUserPageFilterPreference($link, USER_ID, $pageKey, ['hidden_cols' => $hiddenCols]);
+    echo json_encode([
+        'ok' => $saved,
+        'message' => $saved ? 'Saved' : 'Unable to save column preferences.',
+    ]);
     exit;
 }
 
-ensureLeadModuleSchema($link);
-ensureLeadFilterPreferenceSchema($link);
+if (!can('manage_leads')) {
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'message' => 'Access denied.']);
+    exit;
+}
 
 $sanitizeScalar = static function ($value): string {
     return trim(substr((string)$value, 0, 120));
