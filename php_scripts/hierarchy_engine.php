@@ -54,15 +54,22 @@ function ensureHierarchySchema(mysqli $link): void {
             @$link->query("ALTER TABLE " . tn('TBL_TEAMS') . " ADD COLUMN admin_id INT NULL DEFAULT NULL AFTER MANAGER_ID, ADD INDEX idx_team_admin (admin_id)");
         }
 
-        // Self-healing: ensure permission key typos are healed and Manager & Supervisor have manage_users
-        @$link->query("UPDATE " . tn('TBL_ROLE_PERMISSIONS') . " SET permission_key = 'manage_users' WHERE permission_key = 'manage_TBL_USERS'");
-        @$link->query("UPDATE " . tn('TBL_ROLE_PERMISSIONS') . " SET permission_key = 'manage_teams' WHERE permission_key = 'manage_TBL_TEAMS'");
-        @$link->query("UPDATE " . tn('TBL_PERMISSIONS') . " SET permission_key = 'manage_users' WHERE permission_key = 'manage_TBL_USERS'");
-        @$link->query("UPDATE " . tn('TBL_PERMISSIONS') . " SET permission_key = 'manage_teams' WHERE permission_key = 'manage_TBL_TEAMS'");
-        @$link->query("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Manager', 'manage_users', 1) ON DUPLICATE KEY UPDATE permission_value = 1");
-        @$link->query("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Supervisor', 'manage_users', 1) ON DUPLICATE KEY UPDATE permission_value = 1");
+        // Self-healing: ensure permission key typos are healed safely, Admin has baseline rows, and Manager & Supervisor have manage_users
+        $link->query("UPDATE IGNORE " . tn('TBL_ROLE_PERMISSIONS') . " SET permission_key = 'manage_users' WHERE permission_key = 'manage_TBL_USERS'");
+        $link->query("UPDATE IGNORE " . tn('TBL_ROLE_PERMISSIONS') . " SET permission_key = 'manage_teams' WHERE permission_key = 'manage_TBL_TEAMS'");
+        $link->query("DELETE FROM " . tn('TBL_ROLE_PERMISSIONS') . " WHERE permission_key IN ('manage_TBL_USERS', 'manage_TBL_TEAMS')");
+        $link->query("UPDATE IGNORE " . tn('TBL_PERMISSIONS') . " SET permission_key = 'manage_users' WHERE permission_key = 'manage_TBL_USERS'");
+        $link->query("UPDATE IGNORE " . tn('TBL_PERMISSIONS') . " SET permission_key = 'manage_teams' WHERE permission_key = 'manage_TBL_TEAMS'");
+        $link->query("DELETE FROM " . tn('TBL_PERMISSIONS') . " WHERE permission_key IN ('manage_TBL_USERS', 'manage_TBL_TEAMS')");
+        $typoChk = $link->query("SELECT COUNT(*) AS cnt FROM " . tn('TBL_ROLE_PERMISSIONS') . " WHERE permission_key LIKE 'manage_TBL_%'");
+        if ($typoChk && ($typoRow = $typoChk->fetch_assoc()) && (int)$typoRow['cnt'] > 0) {
+            error_log('hierarchy_schema_typo_heal: leftover manage_TBL_% keys in role_permissions');
+        }
+        $link->query("INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) SELECT 'Admin', permission_key, 1 FROM " . tn('TBL_PERMISSIONS'));
+        $link->query("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Manager', 'manage_users', 1) ON DUPLICATE KEY UPDATE permission_value = 1");
+        $link->query("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Supervisor', 'manage_users', 1) ON DUPLICATE KEY UPDATE permission_value = 1");
         if (function_exists('crmMarkSchema')) {
-            crmMarkSchema($link, 'hierarchy_schema_ready_20261203');
+            crmMarkSchema($link, 'hierarchy_schema_ready_20261207');
         }
     } catch (\Throwable $e) {}
 
@@ -492,7 +499,7 @@ function getAuthorizedUserIds(mysqli $link, int $userId, string $role, ?int $use
                 $all[] = (int)$r['ID'];
             }
         }
-        return $all;
+        return array_values(array_diff($all, $superAdminIds));
     }
 
     if ($normRole === 'Admin') {
@@ -681,7 +688,8 @@ function canActorAssignRole(string $actorRole, string $targetRole): bool {
 
     if ($actorNorm === 'Super Admin') return true;
     if ($actorNorm === 'Admin') {
-        return in_array($targetNorm, ['Manager', 'Supervisor', 'Officer'], true) || in_array($targetRole, ['Manager', 'Supervisor', 'Officer'], true);
+        $allowed = ['Manager', 'Supervisor', 'Officer', 'Back Office'];
+        return in_array($targetNorm, $allowed, true) || in_array($targetRole, $allowed, true);
     }
     if ($actorNorm === 'Manager') {
         return in_array($targetNorm, ['Supervisor', 'Officer'], true);

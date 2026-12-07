@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Role permission matrix
         if ($action === 'save_role_perms') {
             $role = $_POST['role'] ?? '';
-            if (!isSuperAdmin() && in_array($role, ['Super Admin', 'Admin'], true)) {
+            if (!isSuperAdmin() && in_array($role, [ROLE_SUPER_ADMIN, ROLE_ADMIN], true)) {
                 $msg = 'Access denied: Admin-level roles can only be modified by Super Admin.';
                 $msg_type = 'danger';
                 $action = '';
@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $link->prepare("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE permission_value = VALUES(permission_value)");
                 $allPermKeys = array_unique(array_merge(array_keys(getPermissionSeed()), array_column(getAllPermissions($link), 'permission_key')));
                 foreach ($allPermKeys as $pk) {
-                    $v = ($role === 'Admin') ? 1 : (isset($_POST["perm_$pk"]) ? 1 : 0);
+                    $v = isset($_POST["perm_$pk"]) ? 1 : 0;
                     $stmt->bind_param('ssi', $role, $pk, $v);
                     $stmt->execute();
                 }
@@ -102,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'assign_role') {
             $uid = (int)($_POST['user_id'] ?? 0);
             $role = $_POST['role'] ?? '';
-            if (!isSuperAdmin() && (!canUserAccessTargetUser($link, (int)USER_ID, USER_ROLE, $uid) || in_array($role, ['Super Admin', 'Admin'], true))) {
+            if (!isSuperAdmin() && (!canUserAccessTargetUser($link, (int)USER_ID, USER_ROLE, $uid) || in_array($role, [ROLE_SUPER_ADMIN, ROLE_ADMIN], true))) {
                 $msg = 'Access denied: you cannot assign Admin-level roles or alter users outside your branch.';
                 $msg_type = 'danger';
                 $action = '';

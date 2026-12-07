@@ -1,5 +1,12 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-07): RBAC Authorization Boundaries & Back Office Branch-Only Lead Assignment
+- **`php_scripts/auth.php`**: Defined `ROLE_SUPER_ADMIN`, `ROLE_ADMIN`, `ROLE_MANAGER`, `ROLE_SUPERVISOR`, `ROLE_BACK_OFFICE`, `ROLE_OFFICER` constants; updated `can()` so only `ROLE_SUPER_ADMIN` / `USER_ID === 1` short-circuits while `ROLE_ADMIN` respects `role_permissions` and `user_permissions`; removed unreachable dead code in `getAccessibleUserIds()`.
+- **`php_scripts/hierarchy_engine.php`**: Replaced `@`-suppressed typo-healing `UPDATE`s with `UPDATE IGNORE` + `DELETE` + verification log, added idempotent `Admin` baseline permission backfill (`INSERT IGNORE`) to prevent Admin lockouts, excluded `$superAdminIds` from the Super Admin branch in `getAuthorizedUserIds()`, and allowed `Back Office` target assignment for `Admin` in `canActorAssignRole()`.
+- **`modules/users/users_add.php`**: Used role constants in guards and updated hierarchy level comparison so cross-role level-2 edits (e.g. `Supervisor` vs `Back Office`) are not blocked by peer equality while same-role peer edits remain blocked.
+- **`modules/settings/permissions_manager.php`**: Removed hardcoded `$v = ($role === 'Admin') ? 1` override so Admin role checkboxes drive DB permissions; used role constants.
+- **`modules/leads/lead_common.php`**: Removed `getAllActiveNonSuperAdminUsers()` bypass in `getLeadAssignableTBL_USERS()` so Back Office can assign newly created leads strictly to active non-Super-Admin users within their allowed manager branches (`getBackOfficeManagerIds()`), returning `[]` when unassigned.
+
 ## Completed Fix (2026-12-07): Telecaller Mobile Leads API Parity
 - **`api/v1/telecaller/index.php`**:
   - Updated `apiBuildLeadsConfigPayload()` (`/leads/config`) to return `dropdowns` as `Map<String, List<String>>` (including `'banks' => getActiveBankNames($link)`, `'loan_type'`, `'login_mode'`) plus top-level `'banks'` and `'dropdown_items'` so the Android app consumes Settings-configured Banks and Loan Types directly.

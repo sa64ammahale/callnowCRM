@@ -57,21 +57,28 @@ enforcePlanValidity($link, USER_ROLE, USER_ID, false);
 if (!defined('THEME')) define('THEME', 'light');
 
 
+if (!defined('ROLE_SUPER_ADMIN')) define('ROLE_SUPER_ADMIN', 'Super Admin');
+if (!defined('ROLE_ADMIN')) define('ROLE_ADMIN', 'Admin');
+if (!defined('ROLE_MANAGER')) define('ROLE_MANAGER', 'Manager');
+if (!defined('ROLE_SUPERVISOR')) define('ROLE_SUPERVISOR', 'Supervisor');
+if (!defined('ROLE_BACK_OFFICE')) define('ROLE_BACK_OFFICE', 'Back Office');
+if (!defined('ROLE_OFFICER')) define('ROLE_OFFICER', 'Officer');
+
 // Helpers
-function isAdmin() { return USER_ROLE === 'Admin' || USER_ROLE === 'Super Admin'; }
-function isSuperAdmin() { return USER_ROLE === 'Super Admin' || USER_ID === 1; }
-function isManager() { return USER_ROLE === 'Manager'; }
-function isSupervisor() { return USER_ROLE === 'Supervisor'; }
-function isOfficer() { return USER_ROLE === 'Officer'; }
-function isBackOffice() { return USER_ROLE === 'Back Office'; }
+function isAdmin() { return USER_ROLE === ROLE_ADMIN || USER_ROLE === ROLE_SUPER_ADMIN; }
+function isSuperAdmin() { return USER_ROLE === ROLE_SUPER_ADMIN || USER_ID === 1; }
+function isManager() { return USER_ROLE === ROLE_MANAGER; }
+function isSupervisor() { return USER_ROLE === ROLE_SUPERVISOR; }
+function isOfficer() { return USER_ROLE === ROLE_OFFICER; }
+function isBackOffice() { return USER_ROLE === ROLE_BACK_OFFICE; }
 function canViewFullPhone(): bool {
     if (defined('USER_ID') && (int)USER_ID === 1) return true;
     $role = defined('USER_ROLE') ? USER_ROLE : ($_SESSION['role'] ?? '');
     if (function_exists('getNormalizedRole')) {
         $norm = getNormalizedRole($role);
-        return in_array($norm, ['Super Admin', 'Admin'], true);
+        return in_array($norm, [ROLE_SUPER_ADMIN, ROLE_ADMIN], true);
     }
-    return in_array($role, ['Super Admin', 'Admin'], true);
+    return in_array($role, [ROLE_SUPER_ADMIN, ROLE_ADMIN], true);
 }
 
 // Require role
@@ -158,9 +165,9 @@ function loadEffectiveTBL_PERMISSIONS(): array {
     return $perms;
 }
 
-// Authoritative permission check. Admin role, Super Admin role, and System Admin always pass.
+// Authoritative permission check. Super Admin role and System Admin (ID=1) always pass; Admin uses DB permissions.
 function can(string $permissionKey): bool {
-    if (USER_ROLE === 'Admin' || USER_ROLE === 'Super Admin' || USER_ID === 1) return true;
+    if (USER_ROLE === ROLE_SUPER_ADMIN || USER_ID === 1) return true;
     $perms = loadEffectiveTBL_PERMISSIONS();
     return !empty($perms[$permissionKey]);
 }
@@ -255,44 +262,6 @@ function getAccessibleUserIds($link) : array {
     }
     $uTeam = defined('USER_TEAM_ID') ? (int)USER_TEAM_ID : null;
     return getAuthorizedUserIds($link, (int)USER_ID, USER_ROLE, $uTeam);
-    if (false) {
-        return []; // empty meaning "no restriction" for usage below
-    }
-    if (isManager()) {
-        // all TBL_USERS whose TEAM_ID is under manager's TBL_TEAMS
-        $teamIds = getManagerTeamIds($link, USER_ID);
-        if (empty($teamIds)) return [USER_ID]; // manager with no TBL_TEAMS - only self
-        // fetch TBL_USERS in those TBL_TEAMS
-        $in = implode(',', array_map('intval', $teamIds));
-        $sql = "SELECT ID FROM " . tn('TBL_USERS') . " WHERE TEAM_ID IN ($in)";
-        $res = mysqli_query($link, $sql);
-        $ids = [];
-        while ($r = mysqli_fetch_assoc($res)) $ids[] = (int)$r['ID'];
-        return $ids;
-    }
-    if (isSupervisor()) {
-        $teamIds = [];
-        if (USER_TEAM_ID !== null && (int)USER_TEAM_ID > 0) {
-            $teamIds[] = (int)USER_TEAM_ID;
-        }
-        $supRes = mysqli_query($link, "SELECT ID FROM " . tn('TBL_TEAMS') . " WHERE SUPERVISOR_ID = " . (int)USER_ID);
-        if ($supRes) {
-            while ($st = mysqli_fetch_assoc($supRes)) {
-                $teamIds[] = (int)$st['ID'];
-            }
-        }
-        $teamIds = array_unique(array_filter($teamIds));
-        if (empty($teamIds)) return [USER_ID];
-        $in = implode(',', array_map('intval', $teamIds));
-        $res = mysqli_query($link, "SELECT ID FROM " . tn('TBL_USERS') . " WHERE TEAM_ID IN ($in) OR ID = " . (int)USER_ID);
-        $ids = [];
-        if ($res) {
-            while ($r = mysqli_fetch_assoc($res)) $ids[] = (int)$r['ID'];
-        }
-        return !empty($ids) ? array_values(array_unique($ids)) : [USER_ID];
-    }
-    // officers -> only themselves
-    return [USER_ID];
 }
 
 

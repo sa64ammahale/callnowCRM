@@ -673,11 +673,11 @@ function getAllActiveNonSuperAdminUsers(mysqli $link): array
 
 function getLeadAssignableTBL_USERS(mysqli $link, bool $isCreateMode = false): array
 {
-    if ($isCreateMode && function_exists('isBackOffice') && isBackOffice()) {
-        return getAllActiveNonSuperAdminUsers($link);
+    $accessibleUserIds = getAccessibleUserIds($link);
+    if (function_exists('isBackOffice') && isBackOffice() && empty($accessibleUserIds)) {
+        return [];
     }
 
-    $accessibleUserIds = getAccessibleUserIds($link);
     $superAdminIds = function_exists('getSuperAdminUserIds') ? getSuperAdminUserIds($link) : [1];
     $whereParts = ["(STATUS = 'Active' OR STATUS = '1' OR STATUS = 1)", "ROLE != 'Super Admin'"];
     if (!empty($superAdminIds)) {

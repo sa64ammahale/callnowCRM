@@ -72,17 +72,17 @@ if ($isEdit) {
         exit('Access denied');
     }
     // Protect system accounts from editing (allow self-edit)
-    if ((int)$editUser['ID'] === 1 || $editUser['ROLE'] === 'Super Admin') {
+    if ((int)$editUser['ID'] === 1 || $editUser['ROLE'] === ROLE_SUPER_ADMIN) {
         $_SESSION['error'] = 'System Administrator cannot be edited.';
         header('Location: users_view.php'); exit;
     }
-    if (!isSuperAdmin() && $editUser['ROLE'] === 'Admin' && (int)$editUser['ID'] !== USER_ID) {
+    if (!isSuperAdmin() && $editUser['ROLE'] === ROLE_ADMIN && (int)$editUser['ID'] !== USER_ID) {
         $_SESSION['error'] = 'Other Admin accounts cannot be edited.';
         header('Location: users_view.php'); exit;
     }
 }
 
-$selectedBackOfficeManagerIds = ($isEdit && ($editUser['ROLE'] ?? '') === 'Back Office')
+$selectedBackOfficeManagerIds = ($isEdit && ($editUser['ROLE'] ?? '') === ROLE_BACK_OFFICE)
     ? getBackOfficeManagerIds($link, (int)$userID)
     : [];
 
@@ -157,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
         elseif (!in_array($role, $allowedRoles, true)) $Message = 'Invalid or unauthorized role';
         elseif (!empty($team_id) && !in_array((int)$team_id, $allowedTeams, true)) $Message = 'Invalid or unauthorized team';
         elseif (!in_array($status, ['Active', 'Inactive', 'Suspended'], true)) $Message = 'Invalid account status';
-        elseif ($isEdit && !isSuperAdmin() && getRoleHierarchyLevel((string)$editUser['ROLE']) >= getRoleHierarchyLevel(USER_ROLE) && (int)$userID !== (int)USER_ID) $Message = 'You cannot change the status or profile of a user at your own or a higher hierarchy level.';
+        elseif ($isEdit && !isSuperAdmin() && (getRoleHierarchyLevel((string)$editUser['ROLE']) > getRoleHierarchyLevel(USER_ROLE) || (getRoleHierarchyLevel((string)$editUser['ROLE']) === getRoleHierarchyLevel(USER_ROLE) && getNormalizedRole((string)$editUser['ROLE']) === getNormalizedRole(USER_ROLE))) && (int)$userID !== (int)USER_ID) $Message = 'You cannot change the status or profile of a user at your own or a higher hierarchy level.';
         elseif ($isEdit && $password !== '' && strlen($password) < 6) $Message = 'Password must be at least 6 characters';
         else {
             // Check 1: Mobile uniqueness
