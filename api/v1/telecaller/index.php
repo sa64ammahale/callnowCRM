@@ -21,6 +21,7 @@ require_once __DIR__ . '/../../../php_scripts/banks_helper.php';
 require_once __DIR__ . '/../../../php_scripts/hierarchy_engine.php';
 require_once __DIR__ . '/../../../modules/leads/lead_common.php';
 require_once __DIR__ . '/../../../modules/leads/lead_queue_service.php';
+require_once __DIR__ . '/../../../modules/leads/leads_reports_service.php';
 ensureApiSchema($GLOBALS['link']);
 ensureLeadModuleSchema($GLOBALS['link']);
 
@@ -149,6 +150,8 @@ function apiBuildLeadsConfigPayload(mysqli $link): array {
         'loan_type' => [],
         'login_mode' => [],
         'banks' => function_exists('getActiveBankNames') ? getActiveBankNames($link) : [],
+        'priorities' => ['High', 'Medium', 'Low'],
+        'temperatures' => ['Hot', 'Warm', 'Cold'],
     ];
     $dropdownItems = [];
     foreach (getLeadConfiguredDropdowns($link, null, true) as $opt) {
@@ -181,6 +184,8 @@ function apiBuildLeadsConfigPayload(mysqli $link): array {
         'dropdowns' => $dropdowns,
         'dropdown_items' => $dropdownItems,
         'banks' => $dropdowns['banks'],
+        'priorities' => $dropdowns['priorities'],
+        'temperatures' => $dropdowns['temperatures'],
     ];
 }
 
@@ -2621,6 +2626,49 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $stmt->close();
         apiSuccess(['message' => 'Follow-up rescheduled successfully', 'followup_id' => $fId, 'new_time' => $newTime]);
     }
+
+} elseif ($relativePath === '/leads/reports' || $relativePath === '/leads/reports/') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+        apiError(405, 'Method not allowed');
+    }
+
+    if (!defined('USER_ID')) define('USER_ID', $userId);
+    if (!defined('USER_ROLE')) define('USER_ROLE', $userRole);
+    if (!defined('USER_TEAM_ID')) define('USER_TEAM_ID', $teamId);
+
+    $range = trim((string)($_GET['range'] ?? 'this_month'));
+    if ($range === '') {
+        $range = 'this_month';
+    }
+    $from = isset($_GET['from']) ? trim((string)$_GET['from']) : null;
+    $to = isset($_GET['to']) ? trim((string)$_GET['to']) : null;
+
+    $dateCfg = getLeadDateFilterConfig($range, $from, $to);
+    $filters = [
+        'range' => $dateCfg['range'],
+        'from' => $dateCfg['from'],
+        'to' => $dateCfg['to'],
+    ];
+
+    $kpis = fetchLeadsReportKpisAndGrowth($link, $filters);
+    $stageCards = fetchLeadsReportStageCards($link, $filters);
+    $byBank = fetchLeadsReportPivot($link, 'bank', $filters);
+    $byLoanType = fetchLeadsReportPivot($link, 'loan_type', $filters);
+    $byUser = fetchLeadsReportByDimension($link, 'user', $filters);
+    $byTeam = fetchLeadsReportByDimension($link, 'team', $filters);
+
+    apiSuccess([
+        'range' => $dateCfg['range'],
+        'from' => $dateCfg['from'],
+        'to' => $dateCfg['to'],
+        'label' => $dateCfg['label'],
+        'kpis' => $kpis,
+        'stage_cards' => $stageCards,
+        'by_bank' => $byBank,
+        'by_loan_type' => $byLoanType,
+        'by_user' => $byUser,
+        'by_team' => $byTeam,
+    ]);
 
 } else {
     apiError(404, 'Telecaller endpoint not found');

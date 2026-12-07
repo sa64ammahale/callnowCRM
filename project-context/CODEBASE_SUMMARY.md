@@ -9,6 +9,7 @@
 
 ## Completed Fix (2026-12-07): Telecaller Mobile Leads API Parity
 - **`api/v1/telecaller/index.php`**:
+  - Added `GET /leads/reports` backed by `modules/leads/leads_reports_service.php` (`fetchLeadsReportKpisAndGrowth`, `fetchLeadsReportStageCards`, `fetchLeadsReportPivot` for `bank` and `loan_type`, `fetchLeadsReportByDimension` for `user` and `team`) and expanded `apiBuildLeadsConfigPayload()` (`/leads/config`) with `priorities` and `temperatures`.
   - Updated `POST /leads` to persist all CRM create-lead fields (`bank_name` for all roles, `loan_tenure`, `promo_code`, `bt_details`, `login_date`, `net_salary`, `salary_account`, `other_info`, `other_info_2`, `remarks`, `next_followup_at`, `lead_stage_new` across valid sales stages, plus `login_bank_name`, `bank_rm_name`, `dsa_name`, `login_mode`, `login_location`, `loan_app_no` when `canEditBankLoginFields()` is true) and added `login_date` to `GET /leads`.
   - Updated `apiBuildLeadsConfigPayload()` (`/leads/config`) to return `dropdowns` as `Map<String, List<String>>` (including `'banks' => getActiveBankNames($link)`, `'loan_type'`, `'login_mode'`) plus top-level `'banks'` and `'dropdown_items'` so the Android app consumes Settings-configured Banks and Loan Types directly.
   - Updated `GET /leads` to return `COALESCE(NULLIF(t.NAME, ''), NULLIF(t.TEAM_NAME, ''), '') AS team_name`, include `loan_app_no`, `login_mode`, `login_location`, `bank_rm_name`, `dsa_name`, `bt_details`, `loan_tenure`, `promo_code`, `updated_at`, filter `status` against `lead_stage_new` and `login_case_status`, and search across `login_bank_name`, `bank_name`, `loan_app_no`, `dsa_name`, `bank_rm_name`, and `lead_id`.
@@ -674,6 +675,9 @@ Strictly aligned the entire project with `zoho-crm-ui-ux-skill.md` (enterprise h
 - Added `tests/test_leads_pipeline.php`, which runs the real PHP request handlers in isolated sessions using disposable customer, lead, and user fixtures. Covers creation, duplicate prevention, rejection before underwriting, workflow progression and login gates, notes, precise follow-up times and completion, bank cloning, reassignment, access denial, permission revocation, filters, pagination, page rendering, output escaping, CSRF, and deletion cleanup.
 - Fixed broken auth include paths on seven lead actions, missing permission gates, constant-by-reference insert failures, the lead update bind signature, missing previous-stage selection, premature rejection blocking, missing successful-login gates for sanction/disbursal, truncated follow-up times, stale next appointments after completion, clone parameter mismatch and inherited terminal status, and the create form duplicate-check URL.
 - Lead deletion now removes dependent notes/follow-ups/assignment history in a transaction and detaches surviving bank applications. The login-status schema accepts REWORK_PENDING, matching the edit form.
+
+## Completed Fix (2026-12-07): API Token Column Size (follow-up API auth)
+- **`api_tokens.token` column**: Altered from `varchar(64)` to `varchar(128)` because `sha256:`-prefixed token digests require 71 characters. The 64-char limit truncated digests on token migration/issuance, causing subsequent Bearer token validation to fail with "Invalid or inactive API token" for all telecaller/follow-up API endpoints.
 
 ## Remaining Known Issues (not yet fixed)
 - Default admin password remains the seeded value on purpose until it is rotated after deployment. Do not commit a replacement hash unless that rotation has happened.
