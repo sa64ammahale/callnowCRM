@@ -85,6 +85,35 @@ function formatLeadInrCompact(float $amount): string
     return '₹' . number_format($amount, 0);
 }
 
+function formatLeadInrExact(float $amount): string
+{
+    $isNegative = $amount < 0;
+    $abs = abs($amount);
+    $rounded = round($abs, 2);
+    $whole = (int)floor($rounded + 1e-9);
+    $paise = (int)round(($rounded - $whole) * 100);
+    if ($paise >= 100) {
+        $whole++;
+        $paise -= 100;
+    }
+
+    $str = (string)$whole;
+    if (strlen($str) > 3) {
+        $last3 = substr($str, -3);
+        $rest = substr($str, 0, -3);
+        $rest = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $rest);
+        $formatted = $rest . ',' . $last3;
+    } else {
+        $formatted = $str;
+    }
+
+    if ($paise > 0) {
+        $formatted .= '.' . str_pad((string)$paise, 2, '0', STR_PAD_LEFT);
+    }
+
+    return ($isNegative ? '-₹' : '₹') . $formatted;
+}
+
 function fetchLeadSheetKpiSummaryFromWhere(mysqli $link, string $joins, string $baseSqlWhere, string $baseTypes, array $baseValues, string $mode = 'all'): array
 {
     $mode = strtolower(trim($mode));
@@ -153,7 +182,7 @@ function fetchLeadSheetKpiSummaryFromWhere(mysqli $link, string $joins, string $
         'sanctioned' => (int)($r['sanctioned'] ?? 0),
         'disbursed' => (int)($r['disbursed'] ?? 0),
         'disbursed_volume' => $disbursedVol,
-        'disbursed_volume_formatted' => formatLeadInrCompact($disbursedVol),
+        'disbursed_volume_formatted' => formatLeadInrExact($disbursedVol),
         'rejected' => (int)($r['rejected'] ?? 0),
     ];
 }

@@ -242,7 +242,7 @@ if (isset($_GET['export'])) {
             if ($metric === 'amount') {
                 return number_format($amt, 2, '.', '');
             }
-            return $cnt . ' (' . formatLeadInrCompact($amt) . ')';
+            return $cnt . ' (' . formatLeadInrExact($amt) . ')';
         };
 
         $pRows = [];
@@ -1010,8 +1010,8 @@ include __DIR__ . '/../../php_scripts/header.php';
             $pct = (float)($growth[$k]['pct'] ?? 0);
             $badgeCls = $pct > 0 ? 'lr-growth-up' : ($pct < 0 ? 'lr-growth-down' : 'lr-growth-flat');
             $pctText = ($pct > 0 ? '+' : '') . number_format($pct, 1) . '%';
-            $currDisplay = $kd['is_money'] ? formatLeadInrCompact((float)$cVal) : number_format((int)$cVal);
-            $prevDisplay = $kd['is_money'] ? formatLeadInrCompact((float)$pVal) : number_format((int)$pVal);
+            $currDisplay = $kd['is_money'] ? formatLeadInrExact((float)$cVal) : number_format((int)$cVal);
+            $prevDisplay = $kd['is_money'] ? formatLeadInrExact((float)$pVal) : number_format((int)$pVal);
         ?>
         <div class="lr-kpi-card lr-kpi-<?= htmlspecialchars($kd['tone'], ENT_QUOTES, 'UTF-8') ?>">
             <div class="lr-kpi-top">
@@ -1050,11 +1050,11 @@ include __DIR__ . '/../../php_scripts/header.php';
                             $pct = (float)($growth[$k]['pct'] ?? 0);
                             $badgeCls = $pct > 0 ? 'lr-growth-up' : ($pct < 0 ? 'lr-growth-down' : 'lr-growth-flat');
                             $pctText = ($pct > 0 ? '+' : '') . number_format($pct, 1) . '%';
-                            $cStr = $kd['is_money'] ? ('₹' . number_format((float)$cVal, 0)) : number_format((int)$cVal);
-                            $pStr = $kd['is_money'] ? ('₹' . number_format((float)$pVal, 0)) : number_format((int)$pVal);
+                            $cStr = $kd['is_money'] ? formatLeadInrExact((float)$cVal) : number_format((int)$cVal);
+                            $pStr = $kd['is_money'] ? formatLeadInrExact((float)$pVal) : number_format((int)$pVal);
                             $dPrefix = $dVal > 0 ? '+' : '';
                             $dStr = $kd['is_money']
-                                ? ($dPrefix . ($dVal < 0 ? '-₹' . number_format(abs((float)$dVal), 0) : '₹' . number_format((float)$dVal, 0)))
+                                ? ($dPrefix . formatLeadInrExact((float)$dVal))
                                 : ($dPrefix . number_format((int)$dVal));
                         ?>
                         <tr>
@@ -1147,7 +1147,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <td class="text-end text-info"><?= number_format((int)$ur['in_login_uw']) ?></td>
                             <td class="text-end text-primary"><?= number_format((int)$ur['sanctioned_count']) ?></td>
                             <td class="text-end text-success fw-bold"><?= number_format((int)$ur['disbursed_count']) ?></td>
-                            <td class="text-end text-success fw-bold" data-order="<?= (float)$ur['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrCompact((float)$ur['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end text-success fw-bold" data-order="<?= (float)$ur['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrExact((float)$ur['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
                             <td class="text-end text-danger"><?= number_format((int)$ur['rejected_count']) ?></td>
                             <td class="text-end fw-semibold"><?= number_format((float)$ur['conversion_pct'], 1) ?>%</td>
                         </tr>
@@ -1186,7 +1186,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <td class="text-end"><?= number_format((int)$rr['login_count']) ?></td>
                             <td class="text-end text-primary"><?= number_format((int)$rr['sanctioned_count']) ?></td>
                             <td class="text-end text-success fw-bold"><?= number_format((int)$rr['disbursed_count']) ?></td>
-                            <td class="text-end text-success fw-bold" data-order="<?= (float)$rr['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrCompact((float)$rr['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end text-success fw-bold" data-order="<?= (float)$rr['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrExact((float)$rr['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
                             <td class="text-end text-danger"><?= number_format((int)$rr['rejected_count']) ?></td>
                             <td class="text-end text-warning"><?= number_format((int)$rr['rework_count']) ?></td>
                             <td class="text-end fw-semibold"><?= number_format((float)$rr['conversion_pct'], 1) ?>%</td>
@@ -1228,7 +1228,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <td class="text-end"><?= number_format((int)$tr['login_count']) ?></td>
                             <td class="text-end text-primary"><?= number_format((int)$tr['sanctioned_count']) ?></td>
                             <td class="text-end text-success fw-bold"><?= number_format((int)$tr['disbursed_count']) ?></td>
-                            <td class="text-end text-success fw-bold" data-order="<?= (float)$tr['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrCompact((float)$tr['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end text-success fw-bold" data-order="<?= (float)$tr['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrExact((float)$tr['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
                             <td class="text-end text-danger"><?= number_format((int)$tr['rejected_count']) ?></td>
                             <td class="text-end fw-semibold"><?= number_format((float)$tr['conversion_pct'], 1) ?>%</td>
                         </tr>
@@ -1266,7 +1266,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <td class="text-end"><?= number_format((int)$mr['login_count']) ?></td>
                             <td class="text-end text-primary"><?= number_format((int)$mr['sanctioned_count']) ?></td>
                             <td class="text-end text-success fw-bold"><?= number_format((int)$mr['disbursed_count']) ?></td>
-                            <td class="text-end text-success fw-bold" data-order="<?= (float)$mr['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrCompact((float)$mr['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="text-end text-success fw-bold" data-order="<?= (float)$mr['disbursed_volume'] ?>"><?= htmlspecialchars(formatLeadInrExact((float)$mr['disbursed_volume']), ENT_QUOTES, 'UTF-8') ?></td>
                             <td class="text-end text-danger"><?= number_format((int)$mr['rejected_count']) ?></td>
                             <td class="text-end fw-semibold"><?= number_format((float)$mr['conversion_pct'], 1) ?>%</td>
                         </tr>
@@ -1316,7 +1316,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                     return '<span class="lr-pivot-zero">0</span>';
                 }
                 return '<span class="lr-pivot-cnt">' . number_format($cnt) . '</span>'
-                    . '<span class="lr-pivot-amt">' . htmlspecialchars(formatLeadInrCompact($amt), ENT_QUOTES, 'UTF-8') . '</span>';
+                    . '<span class="lr-pivot-amt">' . htmlspecialchars(formatLeadInrExact($amt), ENT_QUOTES, 'UTF-8') . '</span>';
             };
             ?>
             <div class="lr-pivot-scroll">

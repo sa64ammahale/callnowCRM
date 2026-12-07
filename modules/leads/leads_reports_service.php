@@ -276,7 +276,7 @@ function fetchLeadsReportStageCards(mysqli $link, array $filters = []): array
             'count' => $cnt,
             'pct' => $totalCount > 0 ? round(($cnt / $totalCount) * 100, 1) : 0.0,
             'amount' => $amt,
-            'amount_formatted' => formatLeadInrCompact($amt),
+            'amount_formatted' => formatLeadInrExact($amt),
         ];
     }
 
