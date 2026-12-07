@@ -1502,6 +1502,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                         l.loan_tenure,
                         l.promo_code,
                         l.bt_details,
+                        l.login_date,
                         l.net_salary,
                         l.salary_account,
                         l.next_followup_at,
@@ -1565,6 +1566,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 'loan_tenure' => $r['loan_tenure'] ?? null,
                 'promo_code' => $r['promo_code'] ?? null,
                 'bt_details' => $r['bt_details'] ?? null,
+                'login_date' => $r['login_date'] ?? null,
                 'net_salary' => $r['net_salary'] ?? null,
                 'salary_account' => $r['salary_account'] ?? null,
                 'next_followup_at' => $r['next_followup_at'] ?? null,
@@ -1729,21 +1731,34 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $priority = trim($input['priority'] ?? 'Medium');
         if (!in_array($priority, ['High', 'Medium', 'Low'], true)) $priority = 'Medium';
         $canEditBank = canEditBankLoginFields($userRole);
-        $loginBank = $canEditBank ? trim($input['login_bank_name'] ?? ($input['bank_name'] ?? '')) : '';
-        $bankName = $canEditBank ? trim($input['bank_name'] ?? $loginBank) : '';
-        $netSalary = trim($input['net_salary'] ?? '');
-        $salaryAccount = trim($input['salary_account'] ?? '');
+        $bankName = trim((string)($input['bank_name'] ?? ''));
+        $loginBank = $canEditBank ? trim((string)($input['login_bank_name'] ?? $bankName)) : '';
+        if ($bankName === '' && $loginBank !== '') {
+            $bankName = $loginBank;
+        }
+        $bankRmName = $canEditBank ? trim((string)($input['bank_rm_name'] ?? '')) : '';
+        $dsaName = $canEditBank ? trim((string)($input['dsa_name'] ?? '')) : '';
+        $loginMode = $canEditBank ? trim((string)($input['login_mode'] ?? '')) : '';
+        $loginLocation = $canEditBank ? trim((string)($input['login_location'] ?? '')) : '';
+        $loanAppNo = $canEditBank ? trim((string)($input['loan_app_no'] ?? '')) : '';
+
+        $netSalary = trim((string)($input['net_salary'] ?? ''));
+        $salaryAccount = trim((string)($input['salary_account'] ?? ''));
         $otherInfo2 = trim((string)($input['other_info_2'] ?? ''));
+        $remarksText = trim((string)($input['remarks'] ?? $otherInfo));
+        $loanTenure = trim((string)($input['loan_tenure'] ?? ''));
+        $promoCode = trim((string)($input['promo_code'] ?? ''));
+        $btDetails = trim((string)($input['bt_details'] ?? ''));
+        $rawLoginDate = trim((string)($input['login_date'] ?? ''));
+        $loginDate = ($rawLoginDate !== '' && strtotime($rawLoginDate) !== false) ? date('Y-m-d', strtotime($rawLoginDate)) : null;
 
         $leadStageNew = strtoupper(trim((string)($input['lead_stage_new'] ?? 'NEW')));
         if (!in_array($leadStageNew, leadSalesStageOptions(), true)) {
             $leadStageNew = 'NEW';
         }
-        if (!$canEditBank && $leadStageNew !== 'NEW') {
-            $leadStageNew = 'NEW';
-        }
         $leadStatusNew = syncLegacyLeadStatus($leadStageNew, null);
-        $nextFollowupAt = !empty($input['next_followup_at']) ? date('Y-m-d H:i:s', strtotime($input['next_followup_at'])) : null;
+        $rawNextFollowup = trim((string)($input['next_followup_at'] ?? ''));
+        $nextFollowupAt = ($rawNextFollowup !== '' && strtotime($rawNextFollowup) !== false) ? date('Y-m-d H:i:s', strtotime($rawNextFollowup)) : null;
 
         $rawCustomFields = is_array($input['custom_fields'] ?? null) ? $input['custom_fields'] : [];
         $cfRes = extractSanitizedCustomFields($link, $rawCustomFields, [], $userRole);
@@ -1765,15 +1780,17 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 if (!$lExist) {
                     $lStmt = $link->prepare("INSERT INTO " . tn('TBL_LEADS') . " (
                         cust_id, NAME, MOBILE, COMPANY_NAME, OTHER_INFO, other_info_2, assigned_to, assigned_by,
-                        lead_status, lead_status_new, lead_stage_new, loan_amount, loan_type, login_bank_name, bank_name,
+                        lead_status, lead_status_new, lead_stage_new, loan_amount, loan_type, loan_tenure, promo_code, bt_details,
+                        login_date, login_bank_name, bank_name, bank_rm_name, dsa_name, login_mode, login_location, loan_app_no,
                         net_salary, salary_account, priority, lead_stage, next_followup_at, remarks, custom_fields_json,
                         created_by, updated_by, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
                     if ($lStmt) {
-                        $lStmt->bind_param('isssssiisssssssssssssii',
+                        $lStmt->bind_param('isssssiisssssssssssssssssssssii',
                             $createdId, $name, $mobile, $company, $otherInfo, $otherInfo2, $userId, $userId,
-                            $leadStatusNew, $leadStageNew, $package, $loanType, $loginBank, $bankName,
-                            $netSalary, $salaryAccount, $priority, $leadStage, $nextFollowupAt, $otherInfo, $customFieldsJson,
+                            $leadStatusNew, $leadStageNew, $package, $loanType, $loanTenure, $promoCode, $btDetails,
+                            $loginDate, $loginBank, $bankName, $bankRmName, $dsaName, $loginMode, $loginLocation, $loanAppNo,
+                            $netSalary, $salaryAccount, $priority, $leadStage, $nextFollowupAt, $remarksText, $customFieldsJson,
                             $userId, $userId
                         );
                         $lStmt->execute();
@@ -1802,8 +1819,17 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                         other_info_2 = CASE WHEN ? != '' THEN ? ELSE other_info_2 END,
                         loan_amount = CASE WHEN ? != '' THEN ? ELSE loan_amount END,
                         loan_type = CASE WHEN ? != '' THEN ? ELSE loan_type END,
+                        loan_tenure = CASE WHEN ? != '' THEN ? ELSE loan_tenure END,
+                        promo_code = CASE WHEN ? != '' THEN ? ELSE promo_code END,
+                        bt_details = CASE WHEN ? != '' THEN ? ELSE bt_details END,
+                        login_date = COALESCE(?, login_date),
                         login_bank_name = CASE WHEN ? != '' THEN ? ELSE login_bank_name END,
                         bank_name = CASE WHEN ? != '' THEN ? ELSE bank_name END,
+                        bank_rm_name = CASE WHEN ? != '' THEN ? ELSE bank_rm_name END,
+                        dsa_name = CASE WHEN ? != '' THEN ? ELSE dsa_name END,
+                        login_mode = CASE WHEN ? != '' THEN ? ELSE login_mode END,
+                        login_location = CASE WHEN ? != '' THEN ? ELSE login_location END,
+                        loan_app_no = CASE WHEN ? != '' THEN ? ELSE loan_app_no END,
                         net_salary = CASE WHEN ? != '' THEN ? ELSE net_salary END,
                         salary_account = CASE WHEN ? != '' THEN ? ELSE salary_account END,
                         priority = CASE WHEN ? != '' THEN ? ELSE priority END,
@@ -1815,7 +1841,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                         updated_at = NOW()
                         WHERE lead_id = ?");
                     if ($lUpd) {
-                        $lUpd->bind_param('ssssssssssssssssssssssssssssssii',
+                        $lUpd->bind_param('sssssssssssssssssssssssssssssssssssssssssssssssii',
                             $name, $name,
                             $mobile, $mobile,
                             $company, $company,
@@ -1823,14 +1849,23 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                             $otherInfo2, $otherInfo2,
                             $package, $package,
                             $loanType, $loanType,
+                            $loanTenure, $loanTenure,
+                            $promoCode, $promoCode,
+                            $btDetails, $btDetails,
+                            $loginDate,
                             $loginBank, $loginBank,
                             $bankName, $bankName,
+                            $bankRmName, $bankRmName,
+                            $dsaName, $dsaName,
+                            $loginMode, $loginMode,
+                            $loginLocation, $loginLocation,
+                            $loanAppNo, $loanAppNo,
                             $netSalary, $netSalary,
                             $salaryAccount, $salaryAccount,
                             $priority, $priority,
                             $leadStage, $leadStage,
                             $nextFollowupAt,
-                            $otherInfo, $otherInfo,
+                            $remarksText, $remarksText,
                             $customFieldsJson,
                             $userId,
                             $newLeadId

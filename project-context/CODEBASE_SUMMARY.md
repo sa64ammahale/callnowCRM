@@ -9,6 +9,7 @@
 
 ## Completed Fix (2026-12-07): Telecaller Mobile Leads API Parity
 - **`api/v1/telecaller/index.php`**:
+  - Updated `POST /leads` to persist all CRM create-lead fields (`bank_name` for all roles, `loan_tenure`, `promo_code`, `bt_details`, `login_date`, `net_salary`, `salary_account`, `other_info`, `other_info_2`, `remarks`, `next_followup_at`, `lead_stage_new` across valid sales stages, plus `login_bank_name`, `bank_rm_name`, `dsa_name`, `login_mode`, `login_location`, `loan_app_no` when `canEditBankLoginFields()` is true) and added `login_date` to `GET /leads`.
   - Updated `apiBuildLeadsConfigPayload()` (`/leads/config`) to return `dropdowns` as `Map<String, List<String>>` (including `'banks' => getActiveBankNames($link)`, `'loan_type'`, `'login_mode'`) plus top-level `'banks'` and `'dropdown_items'` so the Android app consumes Settings-configured Banks and Loan Types directly.
   - Updated `GET /leads` to return `COALESCE(NULLIF(t.NAME, ''), NULLIF(t.TEAM_NAME, ''), '') AS team_name`, include `loan_app_no`, `login_mode`, `login_location`, `bank_rm_name`, `dsa_name`, `bt_details`, `loan_tenure`, `promo_code`, `updated_at`, filter `status` against `lead_stage_new` and `login_case_status`, and search across `login_bank_name`, `bank_name`, `loan_app_no`, `dsa_name`, `bank_rm_name`, and `lead_id`.
   - Updated `POST /leads/{id}/stage` to allow Officers/Telecallers to move stages on their own leads (`assigned_to` or `created_by`) while preserving `isLeadLockedFinal` protection.
