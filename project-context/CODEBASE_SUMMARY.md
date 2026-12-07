@@ -1,5 +1,11 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-07): Telecaller Mobile Leads API Parity
+- **`api/v1/telecaller/index.php`**:
+  - Updated `apiBuildLeadsConfigPayload()` (`/leads/config`) to return `dropdowns` as `Map<String, List<String>>` (including `'banks' => getActiveBankNames($link)`, `'loan_type'`, `'login_mode'`) plus top-level `'banks'` and `'dropdown_items'` so the Android app consumes Settings-configured Banks and Loan Types directly.
+  - Updated `GET /leads` to return `COALESCE(NULLIF(t.NAME, ''), NULLIF(t.TEAM_NAME, ''), '') AS team_name`, include `loan_app_no`, `login_mode`, `login_location`, `bank_rm_name`, `dsa_name`, `bt_details`, `loan_tenure`, `promo_code`, `updated_at`, filter `status` against `lead_stage_new` and `login_case_status`, and search across `login_bank_name`, `bank_name`, `loan_app_no`, `dsa_name`, `bank_rm_name`, and `lead_id`.
+  - Updated `POST /leads/{id}/stage` to allow Officers/Telecallers to move stages on their own leads (`assigned_to` or `created_by`) while preserving `isLeadLockedFinal` protection.
+
 ## Completed Fix (2026-12-04): Leads Filters, Settings-Only Lists, Search, Team Labels & Kanban Readability
 - **Default Date Filter (`This Month`)**: Updated `modules/leads/lead_sheet.php`, `lead_sheet_service.php`, `php_scripts/lead_sheet_data.php`, `php_scripts/lead_sheet_export.php`, and `php_scripts/lead_list_filter_state.php` so the default and Reset date range is `'this_month'` instead of `'all'`.
 - **Settings-Only Banks & Loan Types**: Removed `SELECT DISTINCT ... FROM leads` merging in `modules/leads/lead_sheet.php` and `modules/leads/leads_reports.php` so banks come strictly from `indianBankOptions()` (Settings Bank List) and loan types come strictly from `loanTypeOptions()` (Settings Loan Types).

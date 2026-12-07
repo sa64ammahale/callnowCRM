@@ -148,7 +148,9 @@ function apiBuildLeadsConfigPayload(mysqli $link): array {
     $dropdowns = [
         'loan_type' => [],
         'login_mode' => [],
+        'banks' => function_exists('getActiveBankNames') ? getActiveBankNames($link) : [],
     ];
+    $dropdownItems = [];
     foreach (getLeadConfiguredDropdowns($link, null, true) as $opt) {
         $dKey = (string)($opt['dropdown_key'] ?? '');
         if ($dKey === '') {
@@ -157,10 +159,14 @@ function apiBuildLeadsConfigPayload(mysqli $link): array {
         if (!isset($dropdowns[$dKey])) {
             $dropdowns[$dKey] = [];
         }
-        $dropdowns[$dKey][] = [
+        $val = (string)($opt['option_value'] ?? '');
+        if ($val !== '' && !in_array($val, $dropdowns[$dKey], true)) {
+            $dropdowns[$dKey][] = $val;
+        }
+        $dropdownItems[$dKey][] = [
             'id' => (int)($opt['id'] ?? 0),
             'dropdown_key' => $dKey,
-            'option_value' => (string)($opt['option_value'] ?? ''),
+            'option_value' => $val,
             'display_label' => (string)($opt['display_label'] ?? ''),
             'sort_order' => (int)($opt['sort_order'] ?? 0),
             'is_active' => (int)($opt['is_active'] ?? 1),
@@ -173,6 +179,8 @@ function apiBuildLeadsConfigPayload(mysqli $link): array {
         'login_stages' => $loginStages,
         'columns' => $columns,
         'dropdowns' => $dropdowns,
+        'dropdown_items' => $dropdownItems,
+        'banks' => $dropdowns['banks'],
     ];
 }
 
@@ -1421,21 +1429,24 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             } elseif (strtolower($statusFilter) === 'called') {
                 $whereParts[] = "(m.MAINDATABASE_CALL_DIALED_STATUS != 'Not Called' AND m.MAINDATABASE_CALL_DIALED_STATUS IS NOT NULL AND m.MAINDATABASE_CALL_DIALED_STATUS != '')";
             } else {
-                $whereParts[] = "(l.lead_status_new = ? OR l.lead_status = ? OR m.MAINDATABASE_CALL_DIALED_STATUS = ?)";
+                $whereParts[] = "(l.lead_status_new = ? OR l.lead_status = ? OR l.lead_stage_new = ? OR l.login_case_status = ? OR m.MAINDATABASE_CALL_DIALED_STATUS = ?)";
                 $params[] = $statusFilter;
                 $params[] = $statusFilter;
                 $params[] = $statusFilter;
-                $types .= 'sss';
+                $params[] = $statusFilter;
+                $params[] = $statusFilter;
+                $types .= 'sssss';
             }
         }
 
         if ($search !== '') {
-            $whereParts[] = "(m.MAINDATABASE_NAME LIKE ? OR m.MAINDATABASE_MOBILE LIKE ? OR m.MAINDATABASE_COMPANY LIKE ? OR l.NAME LIKE ? OR l.MOBILE LIKE ? OR l.COMPANY_NAME LIKE ? OR l.remarks LIKE ? OR u.NAME LIKE ?)";
+            $whereParts[] = "(m.MAINDATABASE_NAME LIKE ? OR m.MAINDATABASE_MOBILE LIKE ? OR m.MAINDATABASE_COMPANY LIKE ? OR l.NAME LIKE ? OR l.MOBILE LIKE ? OR l.COMPANY_NAME LIKE ? OR l.remarks LIKE ? OR u.NAME LIKE ? OR l.login_bank_name LIKE ? OR l.bank_name LIKE ? OR l.loan_app_no LIKE ? OR l.dsa_name LIKE ? OR l.bank_rm_name LIKE ? OR CAST(l.lead_id AS CHAR) = ?)";
             $like = "%$search%";
-            for ($i = 0; $i < 8; $i++) {
+            for ($i = 0; $i < 13; $i++) {
                 $params[] = $like;
             }
-            $types .= 'ssssssss';
+            $params[] = $search;
+            $types .= 'ssssssssssssss';
         }
 
         $whereSql = "WHERE " . implode(" AND ", $whereParts);
@@ -1470,7 +1481,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                         l.created_by,
                         u.NAME as assigned_user_name,
                         COALESCE(l.team_id, u.TEAM_ID) as team_id,
-                        t.TEAM_NAME as team_name,
+                        COALESCE(NULLIF(t.NAME, ''), NULLIF(t.TEAM_NAME, ''), '') as team_name,
                         l.loan_type,
                         l.lead_stage,
                         l.lead_stage_new,
@@ -1483,9 +1494,18 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                         l.priority,
                         l.login_bank_name,
                         l.bank_name,
+                        l.bank_rm_name,
+                        l.dsa_name,
+                        l.login_mode,
+                        l.login_location,
+                        l.loan_app_no,
+                        l.loan_tenure,
+                        l.promo_code,
+                        l.bt_details,
                         l.net_salary,
                         l.salary_account,
-                        l.next_followup_at
+                        l.next_followup_at,
+                        l.updated_at
                     FROM " . tn('TBL_LEADS') . " l
                     LEFT JOIN " . tn('TBL_MAIN') . " m ON l.cust_id = m.ID
                     LEFT JOIN " . tn('TBL_USERS') . " u ON l.assigned_to = u.ID
@@ -1537,9 +1557,18 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 'priority' => $r['priority'] ?? 'Medium',
                 'login_bank_name' => $r['login_bank_name'] ?? null,
                 'bank_name' => $r['bank_name'] ?? null,
+                'bank_rm_name' => $r['bank_rm_name'] ?? null,
+                'dsa_name' => $r['dsa_name'] ?? null,
+                'login_mode' => $r['login_mode'] ?? null,
+                'login_location' => $r['login_location'] ?? null,
+                'loan_app_no' => $r['loan_app_no'] ?? null,
+                'loan_tenure' => $r['loan_tenure'] ?? null,
+                'promo_code' => $r['promo_code'] ?? null,
+                'bt_details' => $r['bt_details'] ?? null,
                 'net_salary' => $r['net_salary'] ?? null,
                 'salary_account' => $r['salary_account'] ?? null,
                 'next_followup_at' => $r['next_followup_at'] ?? null,
+                'updated_at' => $r['updated_at'] ?? null,
             ] + apiFormatLeadWorkflowFields($r, $salesMeta, $caseMeta);
         }
 
@@ -1889,13 +1918,13 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     $leadParamId = (int)$stageMatches[1];
     $input = apiReadJson();
 
-    $normRole = function_exists('getNormalizedRole') ? getNormalizedRole($userRole) : trim($userRole);
-    $canMoveLeadStage = in_array(strtolower($normRole), ['super admin', 'admin', 'manager', 'supervisor', 'back office'], true) || $userId === 1;
-    if (!$canMoveLeadStage) {
-        apiError(403, 'Permission denied: Sales Officers and Telecallers cannot change lead status.');
-    }
-
     $leadRecord = apiResolveLeadForAction($link, $leadParamId, $userId, $userRole, $teamId);
+    $normRole = function_exists('getNormalizedRole') ? getNormalizedRole($userRole) : trim($userRole);
+    $isMgmtOrBackOffice = in_array(strtolower($normRole), ['super admin', 'admin', 'manager', 'supervisor', 'back office'], true) || $userId === 1;
+    $isOwnLead = ((int)($leadRecord['assigned_to'] ?? 0) === $userId || (int)($leadRecord['created_by'] ?? 0) === $userId);
+    if (!$isMgmtOrBackOffice && !$isOwnLead) {
+        apiError(403, 'Permission denied: You can only update stages on your own leads.');
+    }
     if (isLeadLockedFinal($leadRecord) && !canChangeFinalLeadStatus($userRole)) {
         apiError(403, 'Lead is finalized and locked. Only Admin or Super Admin can change its status.');
     }
