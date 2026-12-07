@@ -21,6 +21,7 @@ require_once __DIR__ . '/../../../php_scripts/banks_helper.php';
 require_once __DIR__ . '/../../../php_scripts/hierarchy_engine.php';
 require_once __DIR__ . '/../../../modules/leads/lead_common.php';
 require_once __DIR__ . '/../../../modules/leads/lead_queue_service.php';
+require_once __DIR__ . '/../../../modules/leads/lead_sheet_service.php';
 require_once __DIR__ . '/../../../modules/leads/leads_reports_service.php';
 ensureApiSchema($GLOBALS['link']);
 ensureLeadModuleSchema($GLOBALS['link']);
@@ -29,6 +30,56 @@ $tokenData = $GLOBALS['api_token_data'];
 $userId = (int)$tokenData['user_id'];
 $userRole = $tokenData['user_role'] ?? 'Telecaller';
 $teamId = !empty($tokenData['user_team_id']) ? (int)$tokenData['user_team_id'] : null;
+
+if (!defined('USER_ID')) define('USER_ID', $userId);
+if (!defined('USER_ROLE')) define('USER_ROLE', $userRole);
+if (!defined('USER_TEAM_ID')) define('USER_TEAM_ID', $teamId);
+
+if (!function_exists('isSuperAdmin')) {
+    function isSuperAdmin(): bool {
+        $norm = function_exists('getNormalizedRole') ? getNormalizedRole(USER_ROLE) : USER_ROLE;
+        return $norm === 'Super Admin' || (int)USER_ID === 1;
+    }
+}
+if (!function_exists('isAdmin')) {
+    function isAdmin(): bool {
+        $norm = function_exists('getNormalizedRole') ? getNormalizedRole(USER_ROLE) : USER_ROLE;
+        return $norm === 'Admin' || $norm === 'Super Admin';
+    }
+}
+if (!function_exists('isManager')) {
+    function isManager(): bool {
+        $norm = function_exists('getNormalizedRole') ? getNormalizedRole(USER_ROLE) : USER_ROLE;
+        return $norm === 'Manager';
+    }
+}
+if (!function_exists('isSupervisor')) {
+    function isSupervisor(): bool {
+        $norm = function_exists('getNormalizedRole') ? getNormalizedRole(USER_ROLE) : USER_ROLE;
+        return $norm === 'Supervisor';
+    }
+}
+if (!function_exists('isOfficer')) {
+    function isOfficer(): bool {
+        $norm = function_exists('getNormalizedRole') ? getNormalizedRole(USER_ROLE) : USER_ROLE;
+        return $norm === 'Officer';
+    }
+}
+if (!function_exists('isBackOffice')) {
+    function isBackOffice(): bool {
+        $norm = function_exists('getNormalizedRole') ? getNormalizedRole(USER_ROLE) : USER_ROLE;
+        return $norm === 'Back Office';
+    }
+}
+if (!function_exists('getAccessibleUserIds')) {
+    function getAccessibleUserIds($link): array {
+        if (isSuperAdmin()) {
+            return [];
+        }
+        $uTeam = defined('USER_TEAM_ID') && USER_TEAM_ID !== null ? (int)USER_TEAM_ID : null;
+        return getAuthorizedUserIds($link, (int)USER_ID, USER_ROLE, $uTeam);
+    }
+}
 
 global $link;
 
