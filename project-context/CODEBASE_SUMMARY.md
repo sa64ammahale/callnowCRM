@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Calling batch repeats
+- New Batch releases every active batch for that telecaller, including a prefetched one, and the following claim asks for a new allocation instead of replaying reserved rows. P2 and P3 stay out of that agent's queue for 24 hours after a reservation, and for 4 hours after anyone dials the number. Those cards are labelled Retry. A dial increments `CALL_COUNT` once, when the call lock starts.
+- Touched `php_scripts/lead_distribution_engine.php`, `api/v1/telecaller/index.php`, and `api/v1/telecaller/submit_call.php`. Saving an outcome no longer adds a second `CALL_COUNT`. The Android calling desk sends `fresh` on that claim and no longer auto-saves a default Ringing outcome when the batch is released.
+
 ## Completed Fix (2026-12-08): Lead KPI Cards
 - Login and sales sheet cards show the stage loan amount in bold above the lead count. Both figures use the same date-scoped summary as the selected period. Matching pastel cards on the leads dashboard, lead reports, and other metric strips use the same left accent and type scale.
 - Touched `modules/leads/lead_sheet.php`, `modules/leads/lead_sheet_service.php`, `modules/leads/leads_reports.php`, `assets/css/leads-natural.css`, `assets/css/app-theme.css`.

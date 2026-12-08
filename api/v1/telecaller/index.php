@@ -376,13 +376,13 @@ function synchronizeMobileCallResult(mysqli $link, int $recordId, string $source
     $connected = $duration > 0 ? 1 : 0;
 
     if ($source === 'TEMP') {
-        $primary = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = ?, CALL_DIALED_TELECALLER = ?, LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1, BATCH_ASSIGNED_AT = NULL WHERE ID = ?");
+        $primary = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = ?, CALL_DIALED_TELECALLER = ?, LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, BATCH_ASSIGNED_AT = NULL WHERE ID = ?");
         $primary->bind_param('siii', $status, $userId, $connected, $recordId);
-        $paired = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = ?, MAINDATABASE_CALL_DIALED_USER = ?, MAINDATABASE_CALL_DIAL_TIME = NOW(), LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1, BATCH_ASSIGNED_AT = NULL WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ?");
+        $paired = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = ?, MAINDATABASE_CALL_DIALED_USER = ?, MAINDATABASE_CALL_DIAL_TIME = NOW(), LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, BATCH_ASSIGNED_AT = NULL WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ?");
     } else {
-        $primary = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = ?, MAINDATABASE_CALL_DIALED_USER = ?, MAINDATABASE_CALL_DIAL_TIME = NOW(), LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1, BATCH_ASSIGNED_AT = NULL WHERE ID = ?");
+        $primary = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = ?, MAINDATABASE_CALL_DIALED_USER = ?, MAINDATABASE_CALL_DIAL_TIME = NOW(), LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, BATCH_ASSIGNED_AT = NULL WHERE ID = ?");
         $primary->bind_param('siii', $status, $userId, $connected, $recordId);
-        $paired = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = ?, CALL_DIALED_TELECALLER = ?, LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1, BATCH_ASSIGNED_AT = NULL WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ?");
+        $paired = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = ?, CALL_DIALED_TELECALLER = ?, LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, BATCH_ASSIGNED_AT = NULL WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ?");
     }
     if ($primary) {
         $primary->execute();
@@ -552,9 +552,10 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     }
     $batchSize = 15;
     $prefetch = !empty($input['prefetch']);
+    $forceFresh = !empty($input['fresh']);
 
     try {
-        $res = claimLeadBatch($link, $userId, $companyCode, $deviceId, $sessionEpoch, $claimRequestId, $batchSize, $prefetch);
+        $res = claimLeadBatch($link, $userId, $companyCode, $deviceId, $sessionEpoch, $claimRequestId, $batchSize, $prefetch, $forceFresh);
         if (!empty($res['error'])) {
             apiError($res['code'] ?? 400, $res['message'] ?? 'Error claiming batch');
         }
@@ -651,41 +652,8 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
 
 } elseif ($relativePath === '/calling/release' || $relativePath === '/calling/release/' || preg_match('#^/call-buckets/([^/]+)/close$#', $relativePath, $closeMatches)) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') apiError(405, 'Method not allowed');
-    $input = apiReadJson();
-    $batchUuid = !empty($closeMatches[1]) ? trim((string)$closeMatches[1]) : trim((string)($input['batch_uuid'] ?? ($input['bucket_uuid'] ?? ($input['bucket_id'] ?? ''))));
-    if (empty($batchUuid) || $batchUuid === 'current' || $batchUuid === 'active') {
-        $stmtB = $link->prepare("SELECT batch_uuid FROM lead_batches WHERE telecaller_id = ? AND status = 'ACTIVE' ORDER BY id DESC LIMIT 1");
-        $stmtB->bind_param('i', $userId);
-        $stmtB->execute();
-        $bRow = $stmtB->get_result()->fetch_assoc();
-        $stmtB->close();
-        if ($bRow && !empty($bRow['batch_uuid'])) {
-            $batchUuid = $bRow['batch_uuid'];
-        } else {
-            apiSuccess([
-                'success' => true,
-                'batch_uuid' => '',
-                'released_count' => 0,
-                'message' => 'No active batch to release'
-            ]);
-        }
-    }
-    $res = releaseBatchQueue($link, $userId, $batchUuid);
-    if (!empty($res['error']) && ($res['code'] ?? 0) === 404) {
-        $stmtB = $link->prepare("SELECT batch_uuid FROM lead_batches WHERE telecaller_id = ? AND status = 'ACTIVE' ORDER BY id DESC LIMIT 1");
-        if ($stmtB) {
-            $stmtB->bind_param('i', $userId);
-            $stmtB->execute();
-            $bRow = $stmtB->get_result()->fetch_assoc();
-            $stmtB->close();
-            if ($bRow && !empty($bRow['batch_uuid']) && $bRow['batch_uuid'] !== $batchUuid) {
-                $res = releaseBatchQueue($link, $userId, (string)$bRow['batch_uuid']);
-            }
-        }
-    }
-    if (!empty($res['error'])) {
-        apiError($res['code'] ?? 400, $res['message'] ?? 'Error releasing batch');
-    }
+    apiReadJson();
+    $res = releaseAllActiveBatchesForUser($link, $userId);
     apiSuccess($res);
 
 } elseif ($relativePath === '/calls/sync' || $relativePath === '/calls/sync/') {

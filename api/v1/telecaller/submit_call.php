@@ -288,7 +288,6 @@ if ($source === 'MAIN') {
         MAINDATABASE_CALL_DIAL_TIME = COALESCE(?, NOW()),
         LAST_DIALED_DATE_TIME = GREATEST(COALESCE(LAST_DIALED_DATE_TIME, NOW()), COALESCE(?, NOW())),
         LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END,
-        CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1,
         BATCH_ASSIGNED_AT = NULL
         WHERE ID = ?";
     $stmt = $link->prepare($sql);
@@ -303,7 +302,6 @@ if ($source === 'MAIN') {
             CUST_OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE CUST_OTHER_INFO END,
             LAST_DIALED_DATE_TIME = GREATEST(COALESCE(LAST_DIALED_DATE_TIME, NOW()), COALESCE(?, NOW())),
             LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END,
-            CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1,
             BATCH_ASSIGNED_AT = NULL
             WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ?");
         $pairedStmt->bind_param('sisssis', $statusToSet, $userToSet, $notes, $notes, $dialTime, $isConnected, $cleanTargetMobile);
@@ -317,7 +315,6 @@ if ($source === 'MAIN') {
         CUST_OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE CUST_OTHER_INFO END,
         LAST_DIALED_DATE_TIME = GREATEST(COALESCE(LAST_DIALED_DATE_TIME, NOW()), COALESCE(?, NOW())),
         LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END,
-        CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1,
         BATCH_ASSIGNED_AT = NULL
         WHERE ID = ?";
     $stmt = $link->prepare($sql);
@@ -333,7 +330,6 @@ if ($source === 'MAIN') {
             MAINDATABASE_CALL_DIAL_TIME = COALESCE(?, NOW()),
             LAST_DIALED_DATE_TIME = GREATEST(COALESCE(LAST_DIALED_DATE_TIME, NOW()), COALESCE(?, NOW())),
             LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END,
-            CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1,
             BATCH_ASSIGNED_AT = NULL
             WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ?");
         $pairedStmt->bind_param('sissssis', $statusToSet, $userToSet, $notes, $notes, $dialTime, $dialTime, $isConnected, $cleanTargetMobile);

@@ -509,6 +509,44 @@ function releaseBatchQueue(mysqli $link, int $userId, string $batchUuid): array 
     ];
 }
 
+function releaseAllActiveBatchesForUser(mysqli $link, int $userId): array
+{
+    $stmt = $link->prepare("SELECT batch_uuid FROM lead_batches WHERE telecaller_id = ? AND status = 'ACTIVE'");
+    if (!$stmt) {
+        return [
+            'success' => true,
+            'batch_uuid' => '',
+            'released_count' => 0,
+            'message' => 'No active batch to release'
+        ];
+    }
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+
+    $releasedLeads = 0;
+    $lastUuid = '';
+    foreach ($rows as $row) {
+        $uuid = (string)($row['batch_uuid'] ?? '');
+        if ($uuid === '') {
+            continue;
+        }
+        $res = releaseBatchQueue($link, $userId, $uuid);
+        if (!empty($res['success'])) {
+            $releasedLeads += (int)($res['released_count'] ?? 0);
+            $lastUuid = $uuid;
+        }
+    }
+
+    return [
+        'success' => true,
+        'batch_uuid' => $lastUuid,
+        'released_count' => $releasedLeads,
+        'message' => $lastUuid !== '' ? 'Uncalled reservations released successfully' : 'No active batch to release'
+    ];
+}
+
 function claimLeadBatch(
     mysqli $link,
     int $userId,
@@ -517,7 +555,8 @@ function claimLeadBatch(
     int $sessionEpoch,
     string $claimRequestId,
     int $batchSize = 15,
-    bool $isPrefetch = false
+    bool $isPrefetch = false,
+    bool $forceFresh = false
 ): array {
     ensureLeadEngineSchema($link);
     if ($batchSize < 1) $batchSize = 15;
@@ -619,7 +658,11 @@ function claimLeadBatch(
     try {
         sweepExpiredReservations($link);
 
-        if (!$isPrefetch) {
+        if ($forceFresh) {
+            releaseAllActiveBatchesForUser($link, $userId);
+        }
+
+        if (!$isPrefetch && !$forceFresh) {
             $actBatchStmt = $link->prepare("SELECT id, batch_uuid, request_hash, expires_at, status FROM lead_batches WHERE company_code = ? AND telecaller_id = ? AND status = 'ACTIVE' AND expires_at > NOW() ORDER BY id DESC LIMIT 1");
             if ($actBatchStmt) {
                 $actBatchStmt->bind_param('si', $companyCode, $userId);
@@ -1025,10 +1068,13 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
           AND (t.BATCH_ASSIGNED_AT IS NULL OR t.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
           AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = t.ID)
           AND NOT EXISTS (
-              SELECT 1 FROM lead_reservations lr 
+              SELECT 1 FROM lead_reservations lr
               WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)
-                AND lr.state IN ('RESERVED', 'DIALING')
-                AND (lr.state = 'DIALING' OR lr.expires_at > NOW())
+                AND (
+                    lr.state IN ('RESERVED', 'DIALING')
+                    OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 4 HOUR OR lr.completed_at >= NOW() - INTERVAL 4 HOUR))
+                    OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
+                )
           )
           AND NOT EXISTS (
               SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
@@ -1038,7 +1084,7 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
         LIMIT ?";
     $stmtT = $link->prepare($sqlTemp);
     if ($stmtT) {
-        $stmtT->bind_param('i', $fetchLimit);
+        $stmtT->bind_param('ii', $userId, $fetchLimit);
         $stmtT->execute();
         $tRows = $stmtT->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmtT->close();
@@ -1076,10 +1122,13 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
               AND (m.BATCH_ASSIGNED_AT IS NULL OR m.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
               AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = m.ID)
               AND NOT EXISTS (
-                  SELECT 1 FROM lead_reservations lr 
+                  SELECT 1 FROM lead_reservations lr
                   WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)
-                    AND lr.state IN ('RESERVED', 'DIALING')
-                    AND (lr.state = 'DIALING' OR lr.expires_at > NOW())
+                    AND (
+                        lr.state IN ('RESERVED', 'DIALING')
+                        OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 4 HOUR OR lr.completed_at >= NOW() - INTERVAL 4 HOUR))
+                        OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
+                    )
               )
               AND NOT EXISTS (
                   SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
@@ -1089,7 +1138,7 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
             LIMIT ?";
         $stmtM = $link->prepare($sqlMain);
         if ($stmtM) {
-            $stmtM->bind_param('i', $fetchLimitM);
+            $stmtM->bind_param('ii', $userId, $fetchLimitM);
             $stmtM->execute();
             $mRows = $stmtM->get_result()->fetch_all(MYSQLI_ASSOC);
             $stmtM->close();
@@ -1129,10 +1178,13 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
           AND (t.BATCH_ASSIGNED_AT IS NULL OR t.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
           AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = t.ID)
           AND NOT EXISTS (
-              SELECT 1 FROM lead_reservations lr 
+              SELECT 1 FROM lead_reservations lr
               WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)
-                AND lr.state IN ('RESERVED', 'DIALING')
-                AND (lr.state = 'DIALING' OR lr.expires_at > NOW())
+                AND (
+                    lr.state IN ('RESERVED', 'DIALING')
+                    OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 4 HOUR OR lr.completed_at >= NOW() - INTERVAL 4 HOUR))
+                    OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
+                )
           )
           AND NOT EXISTS (
               SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
@@ -1142,7 +1194,7 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
         LIMIT ?";
     $stmtT = $link->prepare($sqlTemp);
     if ($stmtT) {
-        $stmtT->bind_param('i', $fetchLimit);
+        $stmtT->bind_param('ii', $userId, $fetchLimit);
         $stmtT->execute();
         $tRows = $stmtT->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmtT->close();
@@ -1177,10 +1229,13 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
               AND (m.BATCH_ASSIGNED_AT IS NULL OR m.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
               AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = m.ID)
               AND NOT EXISTS (
-                  SELECT 1 FROM lead_reservations lr 
+                  SELECT 1 FROM lead_reservations lr
                   WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)
-                    AND lr.state IN ('RESERVED', 'DIALING')
-                    AND (lr.state = 'DIALING' OR lr.expires_at > NOW())
+                    AND (
+                        lr.state IN ('RESERVED', 'DIALING')
+                        OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 4 HOUR OR lr.completed_at >= NOW() - INTERVAL 4 HOUR))
+                        OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
+                    )
               )
               AND NOT EXISTS (
                   SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
@@ -1190,7 +1245,7 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
             LIMIT ?";
         $stmtM = $link->prepare($sqlMain);
         if ($stmtM) {
-            $stmtM->bind_param('i', $fetchLimitM);
+            $stmtM->bind_param('ii', $userId, $fetchLimitM);
             $stmtM->execute();
             $mRows = $stmtM->get_result()->fetch_all(MYSQLI_ASSOC);
             $stmtM->close();
@@ -1377,8 +1432,8 @@ function formatLeadForClaimPayload(mysqli $link, array $lead): array {
     $tierLabels = [
         'P0' => 'Fresh Never-Called',
         'P1' => 'Due Follow-up',
-        'P2' => 'Attempted Unconnected',
-        'P3' => 'Recycled Pool'
+        'P2' => 'Retry',
+        'P3' => 'Retry'
     ];
 
     return [
