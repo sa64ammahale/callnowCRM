@@ -93,8 +93,8 @@
     --sidebar-bg-hover: #1A1A26;
     --sidebar-bg-active: linear-gradient(90deg, rgba(109, 69, 249, 0.24), rgba(0, 144, 223, 0.10));
     --sidebar-border: rgba(255, 255, 255, 0.08);
-    --sidebar-text: #D8D8E2;
-    --sidebar-text-muted: #8B8B9A;
+    --sidebar-text: #F8FAFC;
+    --sidebar-text-muted: #E2E8F0;
     --sidebar-text-active: #FFFFFF;
     --sidebar-active-indicator: #8C72FF;
 
@@ -231,8 +231,8 @@
     --sidebar-bg-hover: #161823;
     --sidebar-bg-active: linear-gradient(90deg, rgba(139, 92, 246, 0.24), rgba(34, 211, 238, 0.10));
     --sidebar-border: rgba(255, 255, 255, 0.08);
-    --sidebar-text: #E2E8F0;
-    --sidebar-text-muted: #94A3B8;
+    --sidebar-text: #F8FAFC;
+    --sidebar-text-muted: #E2E8F0;
     --sidebar-text-active: #FFFFFF;
     --sidebar-active-indicator: #8B5CF6;
 
@@ -1072,31 +1072,31 @@
    ========================================================================== */
 
 [data-bs-theme="dark"] .app-sidebar-section-header {
-    color: #9E9EB2 !important;
+    color: #F8FAFC !important;
 }
 [data-bs-theme="dark"] .app-sidebar-section-header:hover {
     background: rgba(255, 255, 255, 0.06) !important;
     color: #FFFFFF !important;
 }
 [data-bs-theme="dark"] .app-sidebar-section-header-left .section-icon {
-    color: #8E8E9F !important;
+    color: #E2E8F0 !important;
 }
 [data-bs-theme="dark"] .app-sidebar-section-header:hover .section-icon,
 [data-bs-theme="dark"] .app-sidebar-section.is-active .app-sidebar-section-header .section-icon {
     color: #A992FF !important;
 }
 [data-bs-theme="dark"] .app-sidebar-section-header .section-caret {
-    color: #6E6E82 !important;
+    color: #CBD5E1 !important;
 }
 [data-bs-theme="dark"] .app-sidebar-section.is-open .section-caret {
     color: #A992FF !important;
 }
 [data-bs-theme="dark"] .app-sidebar-link {
-    color: #B8B8C6 !important;
+    color: #FFFFFF !important;
 }
 [data-bs-theme="dark"] .app-sidebar-link i,
 [data-bs-theme="dark"] .app-sidebar-link .icon {
-    color: #8E8E9F !important;
+    color: #E2E8F0 !important;
 }
 [data-bs-theme="dark"] .app-sidebar-link:hover {
     background: var(--sidebar-bg-hover) !important;
@@ -1238,7 +1238,7 @@
    ========================================================================== */
 
 [data-bs-theme="dark"] .app-sidebar-section-label {
-    color: #94A3B8 !important;
+    color: #F8FAFC !important;
 }
 [data-bs-theme="dark"] .app-sidebar-section-header .app-sidebar-section-label {
     color: inherit !important;
@@ -1442,6 +1442,8 @@ body[data-sidebar="collapsed"] .app-main {
     width: var(--sidebar-width);
     background: var(--sidebar-bg);
     color: var(--sidebar-text);
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
     border-right: 1px solid var(--sidebar-border);
     display: flex;
     flex-direction: column;
@@ -1529,9 +1531,9 @@ body[data-sidebar="collapsed"] .app-sidebar {
 }
 
 .brand-workspace-pill {
-    font-size: 0.625rem;
-    font-weight: 600;
-    color: var(--sidebar-text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    color: #E2E8F0;
     text-transform: uppercase;
     letter-spacing: 0.06em;
 }
@@ -1566,7 +1568,7 @@ body[data-sidebar="collapsed"] .app-sidebar {
     text-align: left;
     padding: 0.45rem 0.75rem;
     border-radius: var(--radius-md);
-    color: #9E9EB2;
+    color: #F8FAFC;
     transition: background 0.15s ease, color 0.15s ease;
     user-select: none;
 }
@@ -1589,11 +1591,11 @@ body[data-sidebar="collapsed"] .app-sidebar {
 }
 
 .app-sidebar-section-header-left .section-icon {
-    font-size: 0.95rem;
+    font-size: 16px;
     width: 1.25rem;
     text-align: center;
     flex-shrink: 0;
-    color: #8E8E9F;
+    color: #E2E8F0;
     transition: color 0.15s ease;
 }
 
@@ -1604,19 +1606,19 @@ body[data-sidebar="collapsed"] .app-sidebar {
 
 .app-sidebar-section-header .app-sidebar-section-label {
     padding: 0;
-    font-size: 0.6875rem;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: inherit;
+    letter-spacing: 0.04em;
+    color: #F8FAFC;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 .app-sidebar-section-header .section-caret {
-    font-size: 0.6875rem;
-    color: #6E6E82;
+    font-size: 12px;
+    color: #CBD5E1;
     transition: transform 0.2s ease, color 0.15s ease;
     flex-shrink: 0;
     margin-left: 0.25rem;
@@ -1658,11 +1660,11 @@ body[data-sidebar="collapsed"] .app-sidebar {
 }
 
 .app-sidebar-section-label {
-    font-size: 0.625rem;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--sidebar-text-muted);
+    letter-spacing: 0.04em;
+    color: #F8FAFC;
     padding: 0.375rem 0.875rem 0.25rem;
 }
 
@@ -1673,9 +1675,9 @@ body[data-sidebar="collapsed"] .app-sidebar {
     padding: 0.4375rem 0.875rem;
     height: 40px;
     border-radius: var(--radius-md);
-    color: #B8B8C6;
-    font-size: 0.8125rem;
-    font-weight: 500;
+    color: #FFFFFF;
+    font-size: 13.5px;
+    font-weight: 700;
     text-decoration: none;
     transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
     position: relative;
@@ -1684,11 +1686,11 @@ body[data-sidebar="collapsed"] .app-sidebar {
 
 .app-sidebar-link i,
 .app-sidebar-link .icon {
-    font-size: 1.05rem;
+    font-size: 16px;
     width: 1.25rem;
     text-align: center;
     flex-shrink: 0;
-    color: #8E8E9F;
+    color: #E2E8F0;
     transition: color 0.14s ease;
 }
 
@@ -1706,7 +1708,7 @@ body[data-sidebar="collapsed"] .app-sidebar {
 .app-sidebar-link.active {
     background: var(--sidebar-bg-active);
     color: #FFFFFF;
-    font-weight: 600;
+    font-weight: 800;
     box-shadow: inset 0 0 0 1px rgba(109, 69, 249, 0.28);
 }
 
@@ -1717,12 +1719,12 @@ body[data-sidebar="collapsed"] .app-sidebar {
 
 .app-sidebar-link .link-badge {
     margin-left: auto;
-    font-size: 0.6875rem;
+    font-size: 11px;
     padding: 0.125rem 0.45rem;
     border-radius: var(--radius-pill);
     background: rgba(255, 255, 255, 0.08);
-    color: #D8D8E2;
-    font-weight: 600;
+    color: #F8FAFC;
+    font-weight: 700;
 }
 
 .app-sidebar-link.active .link-badge {
@@ -1730,6 +1732,11 @@ body[data-sidebar="collapsed"] .app-sidebar {
     color: #FFFFFF;
 }
 
+.app-sidebar-footer .app-sidebar-link.text-danger,
+.app-sidebar-footer .app-sidebar-link.text-danger i {
+    color: #FCA5A5 !important;
+    font-weight: 700;
+}
 .app-sidebar-footer {
     border-top: 1px solid var(--sidebar-border);
     padding: 0.625rem;

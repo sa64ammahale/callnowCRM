@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Sidebar text contrast
+- Sidebar section labels and links use 12px/13.5px white text at weight 700–800 so they stay readable on the dark rail. Icons and the footer logout label are brighter as well.
+- Touched `assets/css/app-theme.css`.
+
 ## Completed Fix (2026-12-08): Remaining date filters
 - Shared filter bars (call history, activity log, performance reports, main database) put the date controls on the same 34px row as the other filters and Apply/Reset. Custom from/to dates stay inline. Field names, ids, and submit handlers are unchanged.
 - Touched `assets/css/app-theme.css`, `modules/logs/Reports.php`, `modules/leads/leads_dashboard.php`, and `modules/leads/lead_sheet.php`.
