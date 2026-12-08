@@ -1502,13 +1502,14 @@ body[data-sidebar="collapsed"] .app-sidebar {
     flex-shrink: 0;
     background: #FFFFFF;
     text-decoration: none;
+    overflow: visible;
 }
 
 .app-sidebar-brand:hover { color: #0F2744; }
 
 .app-sidebar-brand .brand-mark {
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
     border-radius: 10px;
     background: linear-gradient(180deg, #3B82F6 0%, #1D4ED8 100%);
     color: #FFFFFF;
@@ -1519,23 +1520,27 @@ body[data-sidebar="collapsed"] .app-sidebar {
     flex-shrink: 0;
     box-shadow: none;
     overflow: visible;
+    position: relative;
 }
 
 .brand-call-icon {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     display: block;
     overflow: visible;
+    flex: 0 0 auto;
 }
 
 .brand-call-handset {
-    transform-origin: 11px 16px;
-    animation: brandCallRing 0.85s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: 42% 58%;
+    animation: brandCallRing 0.9s ease-in-out infinite;
 }
 
 .brand-ring-wave {
     opacity: 0;
-    transform-origin: 11px 16px;
+    transform-box: fill-box;
+    transform-origin: 42% 58%;
 }
 
 .brand-ring-wave-1 {
@@ -1548,18 +1553,17 @@ body[data-sidebar="collapsed"] .app-sidebar {
 
 @keyframes brandCallRing {
     0%, 100% { transform: rotate(0deg); }
-    15% { transform: rotate(-11deg); }
-    30% { transform: rotate(11deg); }
-    45% { transform: rotate(-9deg); }
-    60% { transform: rotate(9deg); }
-    75% { transform: rotate(-5deg); }
+    20% { transform: rotate(-7deg); }
+    40% { transform: rotate(7deg); }
+    60% { transform: rotate(-5deg); }
+    80% { transform: rotate(5deg); }
 }
 
 @keyframes brandCallWave {
-    0% { opacity: 0; transform: scale(0.82); }
-    20% { opacity: 0.95; }
-    70% { opacity: 0.15; transform: scale(1.05); }
-    100% { opacity: 0; transform: scale(1.12); }
+    0% { opacity: 0; transform: scale(0.9); }
+    22% { opacity: 0.9; }
+    72% { opacity: 0.12; transform: scale(1.02); }
+    100% { opacity: 0; transform: scale(1.04); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -31,11 +31,11 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             <span class="brand-mark"><img src="<?= htmlspecialchars($appLogoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Logo" class="brand-logo-img"></span>
         <?php else: ?>
             <span class="brand-mark" aria-hidden="true">
-                <svg class="brand-call-icon" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path class="brand-ring-wave brand-ring-wave-2" d="M22.5 11.5C23.8 13.4 24.5 15.6 24.5 18" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
-                    <path class="brand-ring-wave brand-ring-wave-1" d="M20.2 9.2C22.1 11.5 23.2 14.5 23.2 18" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                <svg class="brand-call-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path class="brand-ring-wave brand-ring-wave-2" d="M15.8 8.1c.7 1 1 2.1 1 3.4" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
+                    <path class="brand-ring-wave brand-ring-wave-1" d="M14.2 6.6c1.2 1.4 1.9 3.1 1.9 5.1" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
                     <g class="brand-call-handset">
-                        <path d="M11.2 8.1c.5-.9 1.7-1.2 2.6-.7l1.5.9c.8.5 1.1 1.5.7 2.3l-.6 1.1c-.2.4-.1.9.2 1.2 1.6 1.5 3.1 3 4.6 4.6.3.3.8.4 1.2.2l1.1-.6c.8-.4 1.8-.1 2.3.7l.9 1.5c.5.9.2 2.1-.7 2.6l-1.3.7c-1 .5-2.2.3-3.1-.4-2.2-1.8-4.4-4-6.2-6.2-.7-.9-.9-2.1-.4-3.1l.7-1.3Z" fill="currentColor"/>
+                        <path d="M9.1 5.2c.35-.6 1.2-.8 1.8-.45l1 .6c.55.35.75 1 .5 1.55l-.45.8c-.15.28-.08.62.15.84 1.1 1.05 2.15 2.1 3.2 3.15.18.18.48.24.74.16l.74-.42c.55-.28 1.22-.08 1.55.48l.6 1c.35.6.14 1.35-.48 1.68l-.84.47c-.68.34-1.52.2-2.1-.28-1.55-1.28-3.05-2.78-4.32-4.32-.52-.64-.6-1.5-.26-2.18l.49-.92Z" fill="currentColor"/>
                     </g>
                 </svg>
             </span>
