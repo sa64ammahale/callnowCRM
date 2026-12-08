@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Leads reports filter dropdowns outside card clip
+- Report **Quick Options** stay in a small card; **date/bank/team/officer/type** filters sit in a full-width `.lr-filter-open` strip with `overflow: visible`. Multi-select menus portal to `document.body` with fixed positioning so search and checklists are not cut off by horizontal scroll. Touched `modules/leads/leads_reports.php`.
+
 ## Completed Fix (2026-12-08): Leads reports filter toolbar alignment
 - Leads Analytics toolbar: report tabs on a dedicated row; date + multi-select filters on one row; Apply / Reset / export grouped in `.lr-filter-actions` (no orphaned Reset or stacked export buttons). Touched `modules/leads/leads_reports.php`.
 

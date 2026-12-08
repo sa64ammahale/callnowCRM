@@ -569,17 +569,42 @@ include __DIR__ . '/../../php_scripts/header.php';
     -webkit-overflow-scrolling: touch;
     padding-bottom: 0.1rem;
 }
-.lr-filter-row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "lrdate lrfilters lractions";
+.lr-quick-card {
+    overflow: visible;
+    margin-bottom: 0.45rem;
+}
+.lr-filter-open {
+    position: relative;
+    z-index: 40;
+    overflow: visible;
+    margin-bottom: 0.65rem;
+    padding: 0 0.1rem;
+}
+.lr-filter-open .lr-filter-row {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    column-gap: 0.5rem;
-    row-gap: 0.45rem;
+    gap: 0.45rem;
+    width: 100%;
+    overflow: visible;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.55rem 0.65rem;
+}
+[data-bs-theme="dark"] .lr-filter-open .lr-filter-row {
+    background: #0f172a;
+    border-color: #334155;
+}
+.lr-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
     width: 100%;
 }
-.lr-filter-card .crm-filter-date-col {
-    grid-area: lrdate;
+.lr-filter-card .crm-filter-date-col,
+.lr-filter-open .crm-filter-date-col {
     flex: 0 0 auto;
     flex-direction: row;
     flex-wrap: nowrap;
@@ -601,37 +626,44 @@ include __DIR__ . '/../../php_scripts/header.php';
     max-width: 190px;
 }
 .lr-filter-fields {
-    grid-area: lrfilters;
+    flex: 1 1 340px;
     min-width: 0;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 0.05rem;
+    overflow: visible;
 }
 .lr-filter-fields .crm-filter-2x2 {
-    display: inline-flex;
-    flex-wrap: nowrap;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
-    width: max-content;
-    max-width: 100%;
+    width: 100%;
+    overflow: visible;
 }
 .lr-filter-card .crm-filter-2x2 .ls-ms-filter,
-.lr-filter-card .crm-filter-2x2 .ls-ms-btn {
+.lr-filter-card .crm-filter-2x2 .ls-ms-btn,
+.lr-filter-open .crm-filter-2x2 .ls-ms-filter,
+.lr-filter-open .crm-filter-2x2 .ls-ms-btn {
     flex: 0 0 auto;
     min-width: 130px;
-    max-width: 168px;
+    max-width: 188px;
+}
+.lr-filter-open .ls-ms-filter {
+    position: static;
+}
+.dropdown-menu.ls-ms-menu.lr-ms-menu-portal {
+    position: fixed;
+    display: block;
+    margin: 0;
 }
 .lr-filter-actions {
-    grid-area: lractions;
     flex: 0 0 auto;
     display: inline-flex;
     flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-end;
     gap: 0.35rem;
-    margin-left: 0;
-    padding-left: 0.25rem;
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, #ffffff 18%);
+    margin-left: auto;
+    padding-left: 0;
+    background: transparent;
 }
 .lr-filter-card .lr-export-group {
     display: inline-flex;
@@ -644,23 +676,13 @@ include __DIR__ . '/../../php_scripts/header.php';
     height: 34px;
     min-height: 34px;
 }
-[data-bs-theme="dark"] .lr-filter-actions {
-    background: linear-gradient(90deg, rgba(15, 23, 42, 0) 0%, #0f172a 18%);
-}
 @media (max-width: 991.98px) {
-    .lr-filter-row {
-        grid-template-columns: auto minmax(0, 1fr);
-        grid-template-areas:
-            "lrdate lrdate"
-            "lrfilters lrfilters"
-            "lractions lractions";
-    }
+    .lr-filter-open .lr-filter-actions,
     .lr-filter-actions {
         width: 100%;
         justify-content: flex-end;
         flex-wrap: wrap;
-        background: transparent;
-        padding-left: 0;
+        margin-left: 0;
     }
 }
 @media (max-width: 767.98px) {
@@ -1134,18 +1156,15 @@ include __DIR__ . '/../../php_scripts/header.php';
     </div>
 </div>
 
-<!-- Standardized Filter Grid: Column 1 = Dedicated Date | Column 2+ = Quick Options & 2x2 Filters Grid -->
-<div class="crm-filter-card lr-filter-card ls-filter-bar">
-    <form method="get" action="<?= htmlspecialchars($reportsBaseUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrFilterForm">
-        <input type="hidden" name="tab" id="lrActiveTabInput" value="<?= htmlspecialchars($activeTab, ENT_QUOTES, 'UTF-8') ?>">
-        <input type="hidden" name="pivot_axis" id="lrPivotAxisInput" value="<?= htmlspecialchars($pivotAxis, ENT_QUOTES, 'UTF-8') ?>">
-        <input type="hidden" name="pivot_metric" id="lrPivotMetricInput" value="<?= htmlspecialchars($pivotMetric, ENT_QUOTES, 'UTF-8') ?>">
+<form method="get" action="<?= htmlspecialchars($reportsBaseUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrFilterForm">
+    <input type="hidden" name="tab" id="lrActiveTabInput" value="<?= htmlspecialchars($activeTab, ENT_QUOTES, 'UTF-8') ?>">
+    <input type="hidden" name="pivot_axis" id="lrPivotAxisInput" value="<?= htmlspecialchars($pivotAxis, ENT_QUOTES, 'UTF-8') ?>">
+    <input type="hidden" name="pivot_metric" id="lrPivotMetricInput" value="<?= htmlspecialchars($pivotMetric, ENT_QUOTES, 'UTF-8') ?>">
 
-        <div class="crm-filter-shell">
-            <div class="lr-report-toolbar">
-                <div class="lr-quick-options-row">
-                    <span class="crm-filter-section-hdr"><i class="bi bi-lightning-charge-fill"></i> Quick Options</span>
-                    <div class="ls-tabs-wrap" id="lrReportTabs" role="tablist">
+    <div class="crm-filter-card lr-quick-card ls-filter-bar">
+        <div class="lr-quick-options-row">
+            <span class="crm-filter-section-hdr"><i class="bi bi-lightning-charge-fill"></i> Quick Options</span>
+            <div class="ls-tabs-wrap" id="lrReportTabs" role="tablist">
                         <button type="button" class="ls-tab-btn <?= $activeTab === 'overview' ? 'active' : '' ?>" data-tab="overview">
                             <i class="bi bi-graph-up-arrow"></i> Overview &amp; MoM Growth
                         </button>
@@ -1161,10 +1180,12 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <button type="button" class="ls-tab-btn <?= $activeTab === 'pivot' ? 'active' : '' ?>" data-tab="pivot">
                             <i class="bi bi-table"></i> Excel-Like Pivot Table
                         </button>
-                    </div>
-                </div>
+            </div>
+        </div>
+    </div>
 
-                <div class="lr-filter-row">
+    <div class="lr-filter-open ls-filter-bar">
+        <div class="lr-filter-row">
                     <div class="crm-filter-date-col">
                         <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
                         <select name="range" id="lrFilterRange" class="form-select form-select-sm" title="Date Window">
@@ -1252,11 +1273,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                             </div>
                         <?php endif; ?>
                     </div>
-                </div>
-            </div>
         </div>
-    </form>
-</div>
+    </div>
+</form>
 
 <!-- Tab 1: Overview & MoM Growth -->
 <div class="lr-tab-pane <?= $activeTab === 'overview' ? '' : 'd-none' ?>" id="lrPane_overview">
@@ -1654,7 +1673,8 @@ include __DIR__ . '/../../php_scripts/header.php';
     toggleCustomDates();
 
     function updateMultiFilterButton($wrap) {
-        var count = $wrap.find('.ls-ms-cb:checked').length;
+        var $menu = getLrMsMenu($wrap);
+        var count = $menu.find('.ls-ms-cb:checked').length;
         var defLabel = $wrap.attr('data-default-label') || 'All';
         var cntLabel = $wrap.attr('data-count-label') || 'Selected';
         var $btn = $wrap.find('.ls-ms-btn');
@@ -1662,13 +1682,91 @@ include __DIR__ . '/../../php_scripts/header.php';
         $btn.toggleClass('active', count > 0);
     }
 
+    if (window.bootstrap && bootstrap.Dropdown) {
+        document.querySelectorAll('.lr-filter-open .ls-ms-btn[data-bs-toggle="dropdown"]').forEach(function (btn) {
+            bootstrap.Dropdown.getOrCreateInstance(btn, {
+                popperConfig: function (cfg) {
+                    cfg.strategy = 'fixed';
+                    return cfg;
+                }
+            });
+        });
+    }
+
+    function getLrMsMenu($filter) {
+        var $local = $filter.find('.ls-ms-menu');
+        if ($local.length) return $local;
+        var key = String($filter.attr('data-portal-key') || '');
+        if (!key) return $local;
+        return $('body > .ls-ms-menu.lr-ms-menu-portal[data-portal-key="' + key + '"]');
+    }
+
+    function positionLrMsMenu($filter) {
+        var $btn = $filter.find('.ls-ms-btn');
+        var $menu = getLrMsMenu($filter);
+        if (!$btn.length || !$menu.length) return;
+        var rect = $btn[0].getBoundingClientRect();
+        var menuW = $menu.outerWidth() || 260;
+        var left = Math.min(rect.left, window.innerWidth - menuW - 8);
+        left = Math.max(8, left);
+        $menu.css({
+            top: (rect.bottom + 6) + 'px',
+            left: left + 'px',
+            zIndex: 1080
+        });
+    }
+
+    $('.lr-filter-open .ls-ms-filter').each(function (idx) {
+        $(this).attr('data-portal-key', 'lr-ms-' + idx);
+    });
+
+    $('.lr-filter-open .ls-ms-filter').on('show.bs.dropdown', function () {
+        var $filter = $(this);
+        var $menu = $filter.find('.ls-ms-menu');
+        if (!$menu.length) return;
+        $menu.appendTo('body').addClass('lr-ms-menu-portal').attr('data-portal-key', $filter.attr('data-portal-key') || '');
+    });
+
+    $('.lr-filter-open .ls-ms-filter').on('shown.bs.dropdown', function () {
+        var $filter = $(this);
+        positionLrMsMenu($filter);
+        var $search = getLrMsMenu($filter).find('.ls-ms-search');
+        if ($search.length) {
+            $search.trigger('focus');
+        }
+    });
+
+    $('.lr-filter-open .ls-ms-filter').on('hidden.bs.dropdown', function () {
+        var $filter = $(this);
+        var key = String($filter.attr('data-portal-key') || '');
+        var $menu = $('body > .ls-ms-menu.lr-ms-menu-portal[data-portal-key="' + key + '"]');
+        if ($menu.length) {
+            $menu.removeClass('lr-ms-menu-portal').removeAttr('data-portal-key').appendTo($filter);
+        }
+    });
+
+    $(window).on('resize scroll', function () {
+        $('.lr-filter-open .ls-ms-filter .ls-ms-btn[aria-expanded="true"]').each(function () {
+            positionLrMsMenu($(this).closest('.ls-ms-filter'));
+        });
+    });
+
     $('.ls-ms-filter').on('shown.bs.dropdown', function () {
+        if ($(this).closest('.lr-filter-open').length) return;
         var $search = $(this).find('.ls-ms-search');
         if ($search.length) {
             $search.trigger('focus');
         }
     });
-    $('.ls-ms-filter').on('input', '.ls-ms-search', function () {
+    function lrFilterFromMenu($menu) {
+        var key = String($menu.attr('data-portal-key') || '');
+        if (key) {
+            return $('.lr-filter-open .ls-ms-filter[data-portal-key="' + key + '"]');
+        }
+        return $menu.closest('.ls-ms-filter');
+    }
+
+    $(document).on('input', '.ls-ms-menu .ls-ms-search', function () {
         var term = ($(this).val() || '').toLowerCase().trim();
         var $list = $(this).closest('.ls-ms-menu').find('.ls-ms-list');
         var visibleCount = 0;
@@ -1680,18 +1778,18 @@ include __DIR__ . '/../../php_scripts/header.php';
         });
         $list.find('.ls-ms-empty').toggleClass('d-none', visibleCount > 0);
     });
-    $('.ls-ms-filter').on('change', '.ls-ms-cb', function () {
-        updateMultiFilterButton($(this).closest('.ls-ms-filter'));
+    $(document).on('change', '.ls-ms-menu .ls-ms-cb', function () {
+        updateMultiFilterButton(lrFilterFromMenu($(this).closest('.ls-ms-menu')));
     });
-    $('.ls-ms-filter').on('click', '.ls-ms-select-all', function () {
-        var $wrap = $(this).closest('.ls-ms-filter');
-        $wrap.find('.ls-ms-item:not(.d-none) .ls-ms-cb').prop('checked', true);
-        updateMultiFilterButton($wrap);
+    $(document).on('click', '.ls-ms-menu .ls-ms-select-all', function () {
+        var $menu = $(this).closest('.ls-ms-menu');
+        $menu.find('.ls-ms-item:not(.d-none) .ls-ms-cb').prop('checked', true);
+        updateMultiFilterButton(lrFilterFromMenu($menu));
     });
-    $('.ls-ms-filter').on('click', '.ls-ms-clear', function () {
-        var $wrap = $(this).closest('.ls-ms-filter');
-        $wrap.find('.ls-ms-cb').prop('checked', false);
-        updateMultiFilterButton($wrap);
+    $(document).on('click', '.ls-ms-menu .ls-ms-clear', function () {
+        var $menu = $(this).closest('.ls-ms-menu');
+        $menu.find('.ls-ms-cb').prop('checked', false);
+        updateMultiFilterButton(lrFilterFromMenu($menu));
     });
 
     function syncExportAndResetLinks() {
