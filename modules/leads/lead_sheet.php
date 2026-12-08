@@ -250,10 +250,10 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-filter-card-v2 {
     background: var(--bg-surface, #ffffff);
     border: 1px solid var(--border, #e2e8f0);
-    border-radius: 14px;
-    padding: 0.95rem 1.15rem;
-    margin-bottom: 1rem;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    border-radius: 12px;
+    padding: 0.7rem 0.9rem;
+    margin-bottom: 0.8rem;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 [data-bs-theme="dark"] .ls-filter-card-v2 {
     background: #131824 !important;
@@ -261,42 +261,44 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 .ls-filter-top-row {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 0.55rem;
-    margin-bottom: 0.75rem;
+    gap: 0.45rem;
+    margin-bottom: 0.55rem;
 }
 .ls-search-box {
-    flex: 1 1 280px;
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4rem;
 }
 .ls-search-input-wrap {
     position: relative;
     flex: 1 1 auto;
+    min-width: 0;
 }
 .ls-search-input-wrap i.bi-search {
     position: absolute;
-    left: 0.8rem;
+    left: 0.75rem;
     top: 50%;
     transform: translateY(-50%);
     color: var(--text-muted, #94a3b8);
-    font-size: 0.88rem;
+    font-size: 0.85rem;
     pointer-events: none;
 }
 .ls-search-input-wrap .form-control {
-    padding-left: 2.2rem;
-    height: 36px;
-    border-radius: 9px;
+    padding-left: 2.1rem;
+    height: 32px;
+    border-radius: 8px;
     font-size: 0.82rem;
     border-color: var(--border, #dbe2ea);
 }
 .ls-search-btn {
-    height: 36px;
-    padding: 0 1rem;
-    border-radius: 9px;
-    font-size: 0.82rem;
+    height: 32px;
+    padding: 0 0.85rem;
+    border-radius: 8px;
+    font-size: 0.8rem;
     font-weight: 600;
     background: var(--primary, #6d45f9);
     border-color: var(--primary, #6d45f9);
@@ -588,17 +590,18 @@ include __DIR__ . '/../../php_scripts/header.php';
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.4rem;
-    max-width: 300px;
+    gap: 0.3rem;
+    max-width: 265px;
 }
 .ls-card-actions .btn {
-    border-radius: 8px;
-    font-size: 0.74rem;
+    border-radius: 6px;
+    font-size: 0.7rem;
     font-weight: 600;
-    padding: 0.3rem 0.62rem;
+    padding: 0.2rem 0.48rem;
+    line-height: 1.25;
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
+    gap: 0.25rem;
     white-space: nowrap;
 }
 @media (max-width: 991.98px) {
@@ -614,8 +617,60 @@ include __DIR__ . '/../../php_scripts/header.php';
     .ls-card-actions {
         max-width: none;
         justify-content: flex-end;
-        padding-top: 0.6rem;
+        padding-top: 0.55rem;
         border-top: 1px dashed var(--border, #e2e8f0);
+    }
+}
+@media (max-width: 767.98px) {
+    .ls-filter-card-v2 {
+        padding: 0.65rem 0.75rem;
+    }
+    .ls-filter-top-row {
+        flex-wrap: wrap;
+    }
+    .ls-search-box {
+        flex: 1 1 100%;
+    }
+    .ls-date-controls {
+        width: 100%;
+        justify-content: flex-end;
+    }
+    .ls-filter-period-row,
+    .ls-filter-queue-row {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 0.15rem;
+    }
+    .ls-filter-period-row::-webkit-scrollbar,
+    .ls-filter-queue-row::-webkit-scrollbar {
+        display: none;
+    }
+    .ls-period-pills,
+    .ls-tabs-wrap {
+        flex-wrap: nowrap !important;
+        white-space: nowrap;
+    }
+    .ls-filter-dropdowns-row {
+        gap: 0.35rem;
+    }
+    .ls-filter-dropdowns-row .ls-ms-filter {
+        flex: 1 1 calc(50% - 0.35rem);
+    }
+    .ls-filter-dropdowns-row .ls-ms-btn {
+        width: 100%;
+        justify-content: space-between;
+        display: flex;
+        align-items: center;
+    }
+    .ls-sort-select {
+        width: 100%;
+        margin-left: 0;
+    }
+    .ls-cards-toolbar,
+    .ls-pagination-bar {
+        padding: 0.5rem 0.7rem;
     }
 }
 @media (max-width: 575.98px) {
@@ -1030,23 +1085,14 @@ include __DIR__ . '/../../php_scripts/header.php';
             <button type="button" id="lsSearchBtn" class="btn ls-search-btn">Search</button>
         </div>
         <div class="ls-date-controls">
-            <select id="lsFilterRange" class="form-select" title="Date Range">
-                <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>All Time</option>
-                <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
-                <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
-                <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
-                <option value="yesterday" <?= $leadDateFilter['range'] === 'yesterday' ? 'selected' : '' ?>>Yesterday</option>
-                <option value="last7" <?= $leadDateFilter['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
-                <option value="last30" <?= $leadDateFilter['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
-                <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Date Range</option>
-            </select>
+            <input type="hidden" id="lsFilterRange" value="<?= htmlspecialchars($leadDateFilter['range'], ENT_QUOTES, 'UTF-8') ?>">
             <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateFromWrap">
-                <input type="date" id="lsFilterFrom" class="form-control" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
+                <input type="date" id="lsFilterFrom" class="form-control" style="height:32px;font-size:0.78rem;" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
             </div>
             <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateToWrap">
-                <input type="date" id="lsFilterTo" class="form-control" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
+                <input type="date" id="lsFilterTo" class="form-control" style="height:32px;font-size:0.78rem;" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
             </div>
-            <button type="button" id="lsResetFiltersBtn" class="btn btn-outline-secondary btn-sm" style="height:36px;border-radius:9px;">
+            <button type="button" id="lsResetFiltersBtn" class="btn btn-outline-secondary btn-sm" style="height:32px;border-radius:8px;white-space:nowrap;">
                 <i class="bi bi-arrow-counterclockwise"></i> Reset
             </button>
         </div>
@@ -1911,7 +1957,6 @@ include __DIR__ . '/../../php_scripts/header.php';
 
     function renderLeadCard(row) {
         var id = Number(row.lead_id);
-        var codeLabel = row.loan_app_no ? ('APP #' + esc(row.loan_app_no)) : ('LD-' + id);
         var statusStyle = row.status_color_hex
             ? 'style="background-color:' + esc(row.status_color_hex) + ';color:#fff;"'
             : '';
@@ -1949,7 +1994,6 @@ include __DIR__ . '/../../php_scripts/header.php';
         var html = '<div class="ls-lead-card" data-lead-id="' + id + '">';
         html += '  <div class="ls-card-identity">';
         html += '    <div class="ls-card-top-badges">';
-        html += '      <span class="ls-card-id">' + codeLabel + '</span>';
         html += '      <span class="' + statusCls + '" ' + statusStyle + '>' + esc(row.status_label || 'New') + lockIcon + '</span>';
         html +=        rwBadge + typePill;
         html += '    </div>';
