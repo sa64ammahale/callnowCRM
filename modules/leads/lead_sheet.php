@@ -595,9 +595,12 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-cards-list {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0.7rem;
 }
 .ls-lead-card {
+    --ls-card-base: #ffffff;
+    --ls-card-base-2: #f8fafc;
+    --ls-card-border: color-mix(in srgb, var(--ls-accent, #94a3b8) 14%, #e6eaf2);
     position: relative;
     display: flex;
     align-items: center;
@@ -605,31 +608,68 @@ include __DIR__ . '/../../php_scripts/header.php';
     gap: 1.35rem;
     padding: 0.95rem 1.05rem 0.95rem 1.2rem;
     border-radius: 16px;
-    border: 1px solid #eceaf3;
-    background: #ffffff;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(79, 70, 229, 0.04);
+    border: 1px solid var(--ls-card-border);
+    background: linear-gradient(
+        118deg,
+        var(--ls-card-base) 0%,
+        color-mix(in srgb, var(--ls-accent, #6366f1) 4%, var(--ls-card-base-2)) 52%,
+        color-mix(in srgb, var(--ls-accent, #6366f1) 7%, #ffffff) 100%
+    );
+    box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.04),
+        0 8px 22px rgba(15, 23, 42, 0.05);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    overflow: visible;
+}
+.ls-lead-card.is-alt {
+    --ls-card-base: #f3f6fb;
+    --ls-card-base-2: #eef2f8;
+    --ls-card-border: color-mix(in srgb, var(--ls-accent, #94a3b8) 18%, #d8dee8);
 }
 .ls-lead-card::before {
     content: "";
     position: absolute;
     left: 0;
-    top: 14px;
-    bottom: 14px;
+    top: 12px;
+    bottom: 12px;
     width: 4px;
     border-radius: 0 4px 4px 0;
-    background: var(--ls-accent, #94a3b8);
+    background: linear-gradient(180deg, var(--ls-accent, #94a3b8) 0%, color-mix(in srgb, var(--ls-accent, #94a3b8) 55%, #ffffff) 100%);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--ls-accent, #94a3b8) 35%, transparent);
+}
+.ls-lead-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--ls-accent, #6366f1) 10%, transparent), transparent 58%);
+    opacity: 0.75;
+}
+.ls-lead-card > * {
+    position: relative;
+    z-index: 1;
 }
 .ls-lead-card:hover {
-    border-color: #ddd9f0;
-    box-shadow: 0 10px 28px rgba(79, 70, 229, 0.08);
+    border-color: color-mix(in srgb, var(--ls-accent, #6366f1) 28%, #d5d9e6);
+    box-shadow:
+        0 2px 6px rgba(15, 23, 42, 0.05),
+        0 14px 34px rgba(15, 23, 42, 0.08);
+    transform: translateY(-1px);
 }
 [data-bs-theme="dark"] .ls-lead-card {
-    background: #151b28;
-    border-color: #2a3348;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    --ls-card-base: #151b28;
+    --ls-card-base-2: #121824;
+    --ls-card-border: color-mix(in srgb, var(--ls-accent, #94a3b8) 22%, #2a3348);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+}
+[data-bs-theme="dark"] .ls-lead-card.is-alt {
+    --ls-card-base: #121a27;
+    --ls-card-base-2: #0f1520;
 }
 [data-bs-theme="dark"] .ls-lead-card:hover {
-    border-color: #3b4666;
+    border-color: color-mix(in srgb, var(--ls-accent, #94a3b8) 35%, #3b4666);
+    transform: translateY(-1px);
 }
 .ls-card-identity {
     flex: 1.25 1 240px;
@@ -900,12 +940,15 @@ include __DIR__ . '/../../php_scripts/header.php';
     align-items: center;
     justify-content: end;
 }
+.ls-lead-card.is-alt .ls-card-actions .btn {
+    background: #f8fafc;
+}
 .ls-card-actions .btn {
     position: relative;
     width: 32px;
     height: 32px;
     padding: 0;
-    background: #ffffff;
+    background: rgba(255, 255, 255, 0.92);
     border: 1px solid #e6e8f0;
     color: #64748b;
     border-radius: 8px;
@@ -2487,7 +2530,7 @@ $lsUnit = static function (array $summary, string $key): string {
         return html;
     }
 
-    function renderLeadCard(row) {
+    function renderLeadCard(row, cardIndex) {
         var id = Number(row.lead_id);
         var accent = leadSafeHex(row.status_color_hex);
         var lockIcon = row.is_locked_final ? ' <i class="bi bi-lock-fill" title="Finalized & Locked"></i>' : '';
@@ -2535,7 +2578,8 @@ $lsUnit = static function (array $summary, string $key): string {
             }
         }
 
-        var html = '<div class="ls-lead-card" data-lead-id="' + id + '" style="--ls-accent:' + accent + ';">';
+        var altClass = (Number(cardIndex) % 2 === 1) ? ' is-alt' : '';
+        var html = '<div class="ls-lead-card' + altClass + '" data-lead-id="' + id + '" style="--ls-accent:' + accent + ';">';
         html += '  <div class="ls-card-identity">';
         html += '    <div class="ls-card-top-badges">';
         html += '      <span class="ls-card-status-pill" style="background:' + leadPastel(accent) + ';color:' + accent + ';"><i class="bi ' + leadStatusIcon(statusLabel) + '"></i>' + esc(statusLabel) + lockIcon + '</span>';
@@ -2663,9 +2707,9 @@ $lsUnit = static function (array $summary, string $key): string {
                 return;
             }
             var cardsHtml = '';
-            rows.forEach(function (r) {
+            rows.forEach(function (r, idx) {
                 rowCache[r.lead_id] = r;
-                cardsHtml += renderLeadCard(r);
+                cardsHtml += renderLeadCard(r, idx);
             });
             $('#leadCardsList').html(cardsHtml);
             renderPagination();

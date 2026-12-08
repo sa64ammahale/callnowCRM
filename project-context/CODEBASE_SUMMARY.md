@@ -1,5 +1,17 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Lead card alternating styling
+- Login and sales lead cards use alternating row tints plus a light status-accent wash so the list is easier to scan.
+- Touched `modules/leads/lead_sheet.php`.
+
+## Completed Fix (2026-12-08): Sidebar elevation
+- Sidebar border uses a soft translucent stroke and layered shadow so the rail reads elevated without a heavy outline.
+- Touched `assets/css/app-theme.css`.
+
+## Completed Fix (2026-12-08): Main column gutter
+- The main shell sits in its own rounded panel with margin on all sides so the topbar and page cards no longer line up flush with the sidebar border.
+- Touched `assets/css/app-theme.css`.
+
 ## Completed Fix (2026-12-08): Sidebar brand animation and chrome
 - Default brand mark uses an animated ringing-phone SVG; the rail has a dark rounded border, inset gap, and gradient dividers between menu groups.
 - Touched `php_scripts/sidebar.php` and `assets/css/app-theme.css`.

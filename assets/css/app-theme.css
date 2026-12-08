@@ -92,7 +92,11 @@
     --sidebar-bg: #FFFFFF;
     --sidebar-bg-hover: #F8FAFC;
     --sidebar-bg-active: #E7F8F0;
-    --sidebar-border: #EEF2F6;
+    --sidebar-border: rgba(15, 23, 42, 0.07);
+    --sidebar-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.04),
+        0 6px 16px rgba(15, 23, 42, 0.05),
+        0 18px 40px rgba(15, 23, 42, 0.07);
     --sidebar-text: #1E293B;
     --sidebar-text-muted: #64748B;
     --sidebar-text-active: #0F172A;
@@ -120,6 +124,7 @@
     --sidebar-width: 248px;
     --sidebar-width-collapsed: 64px;
     --sidebar-outer-gap: 10px;
+    --sidebar-content-gap: 14px;
     --topbar-height: 52px;
     --focus-ring: rgba(109, 69, 249, 0.28);
 
@@ -231,7 +236,11 @@
     --sidebar-bg: #FFFFFF;
     --sidebar-bg-hover: #F8FAFC;
     --sidebar-bg-active: #E7F8F0;
-    --sidebar-border: #EEF2F6;
+    --sidebar-border: rgba(15, 23, 42, 0.07);
+    --sidebar-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.04),
+        0 6px 16px rgba(15, 23, 42, 0.05),
+        0 18px 40px rgba(15, 23, 42, 0.07);
     --sidebar-text: #1E293B;
     --sidebar-text-muted: #64748B;
     --sidebar-text-active: #0F172A;
@@ -1077,7 +1086,8 @@
 [data-bs-theme="dark"] .app-sidebar-footer {
     background: #FFFFFF !important;
     color: #1E293B !important;
-    border-color: #1E293B !important;
+    border-color: rgba(15, 23, 42, 0.07) !important;
+    box-shadow: var(--sidebar-shadow) !important;
 }
 [data-bs-theme="dark"] .app-sidebar-section-header,
 [data-bs-theme="dark"] .app-sidebar-link,
@@ -1381,17 +1391,32 @@ code, pre, kbd, samp, .font-mono {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    margin-left: calc(var(--sidebar-width) + var(--sidebar-outer-gap));
-    transition: margin-left 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    margin: var(--sidebar-outer-gap) var(--sidebar-outer-gap) var(--sidebar-outer-gap)
+        calc(var(--sidebar-outer-gap) + var(--sidebar-width) + var(--sidebar-content-gap));
+    min-height: calc(100vh - (var(--sidebar-outer-gap) * 2));
+    border: 1px solid #E2E8F0;
+    border-radius: 16px;
     background: var(--bg-page);
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.04);
+    overflow: visible;
+    transition: margin 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 body[data-sidebar="collapsed"] .app-main {
-    margin-left: calc(var(--sidebar-width-collapsed) + var(--sidebar-outer-gap));
+    margin-left: calc(var(--sidebar-outer-gap) + var(--sidebar-width-collapsed) + var(--sidebar-content-gap));
 }
 
 @media (max-width: 991.98px) {
-    .app-main { margin-left: 0 !important; }
+    .app-main {
+        margin: 0 !important;
+        min-height: 100vh;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+    .app-topbar {
+        border-radius: 0;
+    }
 }
 
 .app-content {
@@ -1419,16 +1444,17 @@ body[data-sidebar="collapsed"] .app-main {
     bottom: var(--sidebar-outer-gap);
     height: auto;
     width: var(--sidebar-width);
-    background: var(--sidebar-bg);
+    background: #FFFFFF;
     color: var(--sidebar-text);
     -webkit-font-smoothing: auto;
     -moz-osx-font-smoothing: auto;
-    border: 1.5px solid #1E293B;
+    border: 1px solid var(--sidebar-border);
     border-radius: 16px;
-    box-shadow: 0 10px 32px rgba(15, 23, 42, 0.07);
+    box-shadow: var(--sidebar-shadow);
     display: flex;
     flex-direction: column;
-    z-index: 1030;
+    z-index: 1035;
+    isolation: isolate;
     transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     overflow: hidden;
 }
@@ -1448,7 +1474,9 @@ body[data-sidebar="collapsed"] .app-sidebar {
     }
     body[data-sidebar="mobile-open"] .app-sidebar {
         transform: translateX(0);
-        box-shadow: 8px 0 28px rgba(15, 23, 42, 0.12);
+        box-shadow:
+            0 8px 24px rgba(15, 23, 42, 0.08),
+            0 24px 56px rgba(15, 23, 42, 0.12);
     }
     .sidebar-backdrop {
         position: fixed;
@@ -1847,8 +1875,9 @@ body[data-sidebar="collapsed"] .app-sidebar-link {
     top: 0;
     z-index: 1020;
     height: var(--topbar-height);
-    background: var(--bg-frosted);
-    border-bottom: 1px solid rgba(229, 229, 232, 0.86);
+    background: #FFFFFF;
+    border-bottom: 1px solid #EEF2F6;
+    border-radius: 16px 16px 0 0;
     backdrop-filter: blur(14px) saturate(150%);
     -webkit-backdrop-filter: blur(14px) saturate(150%);
     display: flex;
