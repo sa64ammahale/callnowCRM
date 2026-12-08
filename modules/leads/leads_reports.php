@@ -570,15 +570,19 @@ include __DIR__ . '/../../php_scripts/header.php';
     padding-bottom: 0.1rem;
 }
 .lr-filter-row {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "lrdate lrfilters lractions";
     align-items: center;
-    gap: 0.45rem;
+    column-gap: 0.5rem;
+    row-gap: 0.45rem;
     width: 100%;
 }
 .lr-filter-card .crm-filter-date-col {
+    grid-area: lrdate;
     flex: 0 0 auto;
     flex-direction: row;
+    flex-wrap: nowrap;
     align-items: center;
     width: auto;
     background: transparent;
@@ -597,27 +601,37 @@ include __DIR__ . '/../../php_scripts/header.php';
     max-width: 190px;
 }
 .lr-filter-fields {
-    flex: 1 1 240px;
+    grid-area: lrfilters;
     min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.05rem;
 }
 .lr-filter-fields .crm-filter-2x2 {
-    display: flex;
-    flex-wrap: wrap;
+    display: inline-flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 0.4rem;
-    width: 100%;
+    width: max-content;
+    max-width: 100%;
+}
+.lr-filter-card .crm-filter-2x2 .ls-ms-filter,
+.lr-filter-card .crm-filter-2x2 .ls-ms-btn {
+    flex: 0 0 auto;
+    min-width: 130px;
+    max-width: 168px;
 }
 .lr-filter-actions {
+    grid-area: lractions;
     flex: 0 0 auto;
     display: inline-flex;
     flex-wrap: nowrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.35rem;
-    margin-left: auto;
+    margin-left: 0;
+    padding-left: 0.25rem;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, #ffffff 18%);
 }
 .lr-filter-card .lr-export-group {
     display: inline-flex;
@@ -630,12 +644,23 @@ include __DIR__ . '/../../php_scripts/header.php';
     height: 34px;
     min-height: 34px;
 }
+[data-bs-theme="dark"] .lr-filter-actions {
+    background: linear-gradient(90deg, rgba(15, 23, 42, 0) 0%, #0f172a 18%);
+}
 @media (max-width: 991.98px) {
+    .lr-filter-row {
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas:
+            "lrdate lrdate"
+            "lrfilters lrfilters"
+            "lractions lractions";
+    }
     .lr-filter-actions {
-        margin-left: 0;
         width: 100%;
         justify-content: flex-end;
         flex-wrap: wrap;
+        background: transparent;
+        padding-left: 0;
     }
 }
 @media (max-width: 767.98px) {
@@ -644,12 +669,18 @@ include __DIR__ . '/../../php_scripts/header.php';
         align-items: stretch;
     }
     .lr-filter-row {
+        display: flex;
         flex-direction: column;
         align-items: stretch;
     }
     .lr-filter-card .crm-filter-date-col {
         flex-direction: column;
         align-items: stretch;
+    }
+    .lr-filter-fields .crm-filter-2x2 {
+        display: flex;
+        flex-wrap: wrap;
+        width: 100%;
     }
     .lr-filter-card .crm-filter-date-col .form-select,
     .lr-filter-card .crm-filter-date-col .form-control {
