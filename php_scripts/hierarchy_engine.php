@@ -133,7 +133,7 @@ function getBackOfficeManagerIds(mysqli $link, int $backOfficeUserId): array {
     ensureBackOfficeManagerAccessSchema($link);
     $ids = [];
     $stmt = mysqli_prepare($link, "SELECT a.manager_user_id FROM " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " a
-        INNER JOIN " . tn('TBL_USERS') . " bo ON bo.ID = a.back_office_user_id AND bo.ROLE = 'Back Office'
+        INNER JOIN " . tn('TBL_USERS') . " bo ON bo.ID = a.back_office_user_id
         INNER JOIN " . tn('TBL_USERS') . " m ON m.ID = a.manager_user_id AND m.admin_id = bo.admin_id
         WHERE a.back_office_user_id = ? AND m.ROLE = 'Manager' AND m.STATUS = 'Active'");
     if ($stmt) {
@@ -257,12 +257,17 @@ function getAdminManagedTeamIds(mysqli $link, int $adminId): array {
     $stmt = $link->prepare("
         SELECT ID FROM " . tn('TBL_TEAMS') . " 
         WHERE admin_id = ? 
-           OR MANAGER_ID IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ?)
-           OR SUPERVISOR_ID IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ?)
-           OR ID IN (SELECT DISTINCT TEAM_ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ? AND TEAM_ID IS NOT NULL)
+           OR (
+               (admin_id IS NULL OR admin_id = 0 OR admin_id = ?)
+               AND (
+                   MANAGER_ID IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ?)
+                   OR SUPERVISOR_ID IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ?)
+                   OR ID IN (SELECT DISTINCT TEAM_ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ? AND TEAM_ID IS NOT NULL AND TEAM_ID > 0)
+               )
+           )
     ");
     if ($stmt) {
-        $stmt->bind_param('iiii', $adminId, $adminId, $adminId, $adminId);
+        $stmt->bind_param('iiiii', $adminId, $adminId, $adminId, $adminId, $adminId);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($r = $res->fetch_assoc()) {
@@ -353,7 +358,7 @@ function getSupervisorAssignedOfficerIds(mysqli $link, int $supervisorId, ?int $
     }
     $teamIds = array_values(array_unique(array_filter($teamIds)));
 
-    $whereParts = ["u.ROLE NOT IN ('Super Admin', 'Admin', 'Manager')"];
+    $whereParts = ["u.ROLE NOT IN ('Super Admin', 'Admin', 'Manager', 'Supervisor')"];
     $params = [];
     $types = '';
 
@@ -470,6 +475,14 @@ function getAuthorizedTeamIds(mysqli $link, int $userId, string $role, ?int $use
             $res = $stmt->get_result();
             while ($r = $res->fetch_assoc()) $tIds[] = (int)$r['ID'];
             $stmt->close();
+        }
+        return array_values(array_unique(array_filter($tIds)));
+    }
+
+    if ($normRole === 'Back Office') {
+        $tIds = [];
+        foreach (getBackOfficeManagerIds($link, $userId) as $managerId) {
+            $tIds = array_merge($tIds, getAuthorizedTeamIds($link, $managerId, 'Manager'));
         }
         return array_values(array_unique(array_filter($tIds)));
     }
@@ -619,6 +632,14 @@ function getHierarchyUserFilterSQL(mysqli $link, int $actorId, string $actorRole
         return "$col = " . (int)$actorId;
     }
 
+    if ($normRole === 'Back Office') {
+        $accessible = getAuthorizedUserIds($link, $actorId, $actorRole, $teamId);
+        if (empty($accessible)) {
+            return '1 = 0';
+        }
+        return "$col IN (" . implode(',', array_map('intval', $accessible)) . ")" . $superAdminExclusion;
+    }
+
     $accessible = getAuthorizedUserIds($link, $actorId, $actorRole, $teamId);
     if (empty($accessible)) {
         return "$col = " . (int)$actorId;
@@ -669,6 +690,14 @@ function getHierarchyLeadFilterSQL(mysqli $link, int $actorId, string $actorRole
 
     if ($normRole === 'Officer') {
         return "$col = " . (int)$actorId;
+    }
+
+    if ($normRole === 'Back Office') {
+        $accessible = getAuthorizedUserIds($link, $actorId, $actorRole, $userTeamId);
+        if (empty($accessible)) {
+            return '1 = 0';
+        }
+        return "$col IN (" . implode(',', array_map('intval', $accessible)) . ")";
     }
 
     $accessible = getAuthorizedUserIds($link, $actorId, $actorRole, $userTeamId);

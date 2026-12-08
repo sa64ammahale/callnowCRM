@@ -1,5 +1,14 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Strict Lead & Hierarchy Data Isolation Audit
+- **Root Causes Resolved**:
+  - `modules/leads/lead_common.php`: Removed `userBelongsToTeam()` and `inLeadManagerChain()` bypasses in `canViewLead()` and `canEditLead()` (which previously allowed team-mate Officers to view/edit each other's leads and returned `true` when `getAccessibleUserIds()` was empty); added `getLeadAuthorizedTeamOptions()`; enforced server-side intersection of `officer_id`/`assigned_to` and `team_id` in `appendLeadMultiFilterClauses()`.
+  - `modules/leads/lead_sheet.php` & `modules/leads/leads_reports.php`: Replaced unscoped `SELECT ... FROM TBL_TEAMS` filter dropdowns with `getLeadAuthorizedTeamOptions($link)`.
+  - `modules/leads/leads_reports_service.php`: Added server-side validation of `manager_id` filters in `buildLeadsReportWhere()`.
+  - `php_scripts/hierarchy_engine.php`: Scoped `getAdminManagedTeamIds()` so teams owned by another Admin cannot be pulled in; excluded peer Supervisors in `getSupervisorAssignedOfficerIds()`; added `Back Office` support to `getAuthorizedTeamIds()`; enforced `1 = 0` for unassigned Back Office in `getHierarchyUserFilterSQL()` / `getHierarchyLeadFilterSQL()`; removed hardcoded `bo.ROLE = 'Back Office'` in `getBackOfficeManagerIds()`.
+  - `modules/leads/php_scripts/lead_assign.php`, `lead_delete.php`, `lead_ajax_check_mobile.php`: Enforced `getAuthorizedTeamIds()` on team assignment, `canViewLead()`/`canEditLead()` on deletion, and `getHierarchyContactFilterSQL()` on mobile duplicate PII lookup.
+  - `tests/test_lead_data_isolation.php`: Added automated transaction-rolled-back hierarchy & isolation test suite (all assertions pass).
+
 ## Completed Fix (2026-12-07): RBAC Authorization Boundaries & Back Office Branch-Only Lead Assignment
 - **`php_scripts/auth.php`**: Defined `ROLE_SUPER_ADMIN`, `ROLE_ADMIN`, `ROLE_MANAGER`, `ROLE_SUPERVISOR`, `ROLE_BACK_OFFICE`, `ROLE_OFFICER` constants; updated `can()` so only `ROLE_SUPER_ADMIN` / `USER_ID === 1` short-circuits while `ROLE_ADMIN` respects `role_permissions` and `user_permissions`; removed unreachable dead code in `getAccessibleUserIds()`.
 - **`php_scripts/hierarchy_engine.php`**: Replaced `@`-suppressed typo-healing `UPDATE`s with `UPDATE IGNORE` + `DELETE` + verification log, added idempotent `Admin` baseline permission backfill (`INSERT IGNORE`) to prevent Admin lockouts, excluded `$superAdminIds` from the Super Admin branch in `getAuthorizedUserIds()`, and allowed `Back Office` target assignment for `Admin` in `canActorAssignRole()`.

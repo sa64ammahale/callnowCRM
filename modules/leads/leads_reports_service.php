@@ -51,10 +51,27 @@ function buildLeadsReportWhere(mysqli $link, array $filters = [], string $alias 
 
     $managerIds = parseLeadFilterMultiValues($filters['manager_id'] ?? null, true);
     if (!empty($managerIds)) {
-        $ph = implode(', ', array_fill(0, count($managerIds), '?'));
-        $whereClauses[] = "COALESCE(NULLIF(u.manager_id, 0), t.MANAGER_ID) IN ({$ph})";
-        $types .= str_repeat('i', count($managerIds));
-        $values = array_merge($values, $managerIds);
+        if (!isSuperAdmin()) {
+            $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
+            $allowedManagers = [];
+            if ($normRole === 'Admin' && function_exists('getAdminAssignedManagerIds')) {
+                $allowedManagers = getAdminAssignedManagerIds($link, (int)USER_ID);
+            } elseif ($normRole === 'Manager') {
+                $allowedManagers = [(int)USER_ID];
+            } elseif ($normRole === 'Back Office' && function_exists('getBackOfficeManagerIds')) {
+                $allowedManagers = getBackOfficeManagerIds($link, (int)USER_ID);
+            }
+            $managerIds = array_values(array_intersect($managerIds, array_map('intval', $allowedManagers)));
+            if (empty($managerIds)) {
+                $whereClauses[] = '1 = 0';
+            }
+        }
+        if (!empty($managerIds)) {
+            $ph = implode(', ', array_fill(0, count($managerIds), '?'));
+            $whereClauses[] = "COALESCE(NULLIF(u.manager_id, 0), t.MANAGER_ID) IN ({$ph})";
+            $types .= str_repeat('i', count($managerIds));
+            $values = array_merge($values, $managerIds);
+        }
     }
 
     $q = trim((string)($filters['q'] ?? $filters['search'] ?? ''));

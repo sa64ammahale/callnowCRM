@@ -25,7 +25,7 @@ if ($leadId <= 0) {
     exit;
 }
 
-$stmt = mysqli_prepare($link, "SELECT lead_id, assigned_to, created_at FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+$stmt = mysqli_prepare($link, "SELECT lead_id, assigned_to, team_id, created_at FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
 mysqli_stmt_bind_param($stmt, 'i', $leadId);
 mysqli_stmt_execute($stmt);
 $lead = mysqli_stmt_get_result($stmt)->fetch_assoc();
@@ -47,8 +47,7 @@ if ($createdAtTs > 0 && (time() - $createdAtTs) < (3 * 86400)) {
     exit;
 }
 
-$accessibleUserIds = getAccessibleUserIds($link);
-if (!isSuperAdmin() && !empty($accessibleUserIds) && !in_array((int)$lead['assigned_to'], $accessibleUserIds, true)) {
+if (!canViewLead($link, $lead) || !canEditLead($lead)) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'message' => 'Access denied.']);
     exit;

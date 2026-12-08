@@ -767,13 +767,35 @@ function canBackOfficeAccessLead(mysqli $link, array $lead): bool
     return $assignedTo > 0 && in_array($assignedTo, getAccessibleUserIds($link), true);
 }
 
+function getLeadAuthorizedTeamOptions(mysqli $link): array
+{
+    $sqlBase = "SELECT ID, COALESCE(NULLIF(NAME, ''), NULLIF(TEAM_NAME, ''), '') AS TEAM_NAME FROM " . tn('TBL_TEAMS');
+    if (isSuperAdmin()) {
+        $res = mysqli_query($link, $sqlBase . " ORDER BY TEAM_NAME");
+        return $res ? mysqli_fetch_all($res, MYSQLI_ASSOC) : [];
+    }
+
+    $teamIds = function_exists('getAuthorizedTeamIds')
+        ? getAuthorizedTeamIds($link, (int)USER_ID, (string)USER_ROLE, defined('USER_TEAM_ID') ? (int)USER_TEAM_ID : null)
+        : [];
+    $teamIds = array_values(array_unique(array_filter(array_map('intval', $teamIds), static fn (int $id): bool => $id > 0)));
+    if (empty($teamIds)) {
+        return [];
+    }
+
+    $in = implode(',', $teamIds);
+    $res = mysqli_query($link, $sqlBase . " WHERE ID IN ({$in}) ORDER BY TEAM_NAME");
+    return $res ? mysqli_fetch_all($res, MYSQLI_ASSOC) : [];
+}
+
 function getLeadAccessCondition(mysqli $link, string $alias = 'l'): ?string
 {
     if (isSuperAdmin()) {
         return null;
     }
 
-    if (function_exists('isBackOffice') && isBackOffice()) {
+    $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
+    if ($normRole === 'Back Office' || (function_exists('isBackOffice') && isBackOffice())) {
         $accessibleUserIds = getAccessibleUserIds($link);
         return empty($accessibleUserIds)
             ? '1 = 0'
@@ -820,28 +842,20 @@ function canEditLead(array $lead): bool
     }
 
     $assignedTo = (int)($lead['assigned_to'] ?? 0);
+    global $link;
+
+    $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
+    if ($normRole === 'Back Office' || (function_exists('isBackOffice') && isBackOffice())) {
+        return $link ? canBackOfficeAccessLead($link, $lead) : false;
+    }
+
     if ($assignedTo === (int)USER_ID) {
         return true;
     }
 
-    global $link;
-    if (function_exists('isBackOffice') && isBackOffice()) {
-        return $link ? canBackOfficeAccessLead($link, $lead) : false;
-    }
-
-    if ($link) {
+    if ($link && $assignedTo > 0) {
         $accessibleUserIds = getAccessibleUserIds($link);
-        if (in_array($assignedTo, $accessibleUserIds, true)) {
-            return true;
-        }
-        if (inLeadManagerChain($link, $assignedTo)) {
-            return true;
-        }
-    }
-
-    if (can('manage_leads')) {
-        $teamId = (int)($lead['team_id'] ?? 0);
-        if ($teamId > 0 && userBelongsToTeam((int)USER_ID, $teamId)) {
+        if (!empty($accessibleUserIds) && in_array($assignedTo, $accessibleUserIds, true)) {
             return true;
         }
     }
@@ -856,25 +870,23 @@ function canViewLead(mysqli $link, array $lead): bool
     }
 
     $assignedTo = (int)($lead['assigned_to'] ?? 0);
+    $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
+    if ($normRole === 'Back Office' || (function_exists('isBackOffice') && isBackOffice())) {
+        return canBackOfficeAccessLead($link, $lead);
+    }
+
     if ($assignedTo === (int)USER_ID) {
         return true;
     }
 
-    if (function_exists('isBackOffice') && isBackOffice()) {
-        return canBackOfficeAccessLead($link, $lead);
+    if ($assignedTo > 0) {
+        $accessibleUserIds = getAccessibleUserIds($link);
+        if (!empty($accessibleUserIds) && in_array($assignedTo, $accessibleUserIds, true)) {
+            return true;
+        }
     }
 
-    $accessibleUserIds = getAccessibleUserIds($link);
-    if (in_array($assignedTo, $accessibleUserIds, true)) {
-        return true;
-    }
-
-    $teamId = (int)($lead['team_id'] ?? 0);
-    if ($teamId > 0 && userBelongsToTeam((int)USER_ID, $teamId)) {
-        return true;
-    }
-
-    return inLeadManagerChain($link, $assignedTo);
+    return false;
 }
 
 function canPullToTray(array $lead): bool
@@ -916,49 +928,19 @@ function inLeadManagerChain(mysqli $link, int $ownerUserId): bool
         return false;
     }
 
+    if (isSuperAdmin()) {
+        return true;
+    }
+
     $accessible = getAccessibleUserIds($link);
     if (empty($accessible)) {
-        return true;
-    }
-    if (in_array($ownerUserId, $accessible, true)) {
-        return true;
-    }
-
-    if (isManager()) {
-        $managed = getManagerTeamIds($link, (int)USER_ID);
-        if (empty($managed)) {
-            return true;
+        $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
+        if ($normRole === 'Back Office' || (function_exists('isBackOffice') && isBackOffice())) {
+            return false;
         }
-        $stmt = mysqli_prepare($link, "SELECT TEAM_ID FROM " . tn('TBL_USERS') . " WHERE ID = ? LIMIT 1");
-        if ($stmt) {
-            mysqli_stmt_bind_param($stmt, 'i', $ownerUserId);
-            mysqli_stmt_execute($stmt);
-            $res = mysqli_stmt_get_result($stmt);
-            $row = mysqli_fetch_assoc($res);
-            mysqli_stmt_close($stmt);
-            if ($row && in_array((int)$row['TEAM_ID'], $managed, true)) {
-                return true;
-            }
-        }
-        return false;
+        return $ownerUserId === (int)USER_ID;
     }
-
-    if (isSupervisor()) {
-        $stmt = mysqli_prepare($link, "SELECT TEAM_ID FROM " . tn('TBL_USERS') . " WHERE ID = ? LIMIT 1");
-        if ($stmt) {
-            mysqli_stmt_bind_param($stmt, 'i', $ownerUserId);
-            mysqli_stmt_execute($stmt);
-            $res = mysqli_stmt_get_result($stmt);
-            $row = mysqli_fetch_assoc($res);
-            mysqli_stmt_close($stmt);
-            if ($row) {
-                return userBelongsToTeam((int)USER_ID, (int)$row['TEAM_ID']);
-            }
-        }
-        return false;
-    }
-
-    return false;
+    return in_array($ownerUserId, $accessible, true);
 }
 
 function escapeLikeValue(mysqli $link, string $value): string
@@ -1343,18 +1325,44 @@ function appendLeadMultiFilterClauses(array &$whereClauses, string &$types, arra
 
     $officerIds = parseLeadFilterMultiValues($input['officer_id'] ?? $input['assigned_to'] ?? null, true);
     if (!empty($officerIds)) {
-        $ph = implode(', ', array_fill(0, count($officerIds), '?'));
-        $whereClauses[] = "l.assigned_to IN ({$ph})";
-        $types .= str_repeat('i', count($officerIds));
-        $values = array_merge($values, $officerIds);
+        $link = $GLOBALS['link'] ?? null;
+        if ($link instanceof mysqli && !isSuperAdmin()) {
+            $allowedOfficers = getAccessibleUserIds($link);
+            $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
+            if ($normRole !== 'Back Office' && !(function_exists('isBackOffice') && isBackOffice())) {
+                $allowedOfficers[] = (int)USER_ID;
+            }
+            $allowedOfficers = array_values(array_unique(array_map('intval', $allowedOfficers)));
+            $officerIds = array_values(array_intersect($officerIds, $allowedOfficers));
+            if (empty($officerIds)) {
+                $whereClauses[] = '1 = 0';
+            }
+        }
+        if (!empty($officerIds)) {
+            $ph = implode(', ', array_fill(0, count($officerIds), '?'));
+            $whereClauses[] = "l.assigned_to IN ({$ph})";
+            $types .= str_repeat('i', count($officerIds));
+            $values = array_merge($values, $officerIds);
+        }
     }
 
     $teamIds = parseLeadFilterMultiValues($input['team_id'] ?? null, true);
     if (!empty($teamIds)) {
-        $ph = implode(', ', array_fill(0, count($teamIds), '?'));
-        $whereClauses[] = "COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID) IN ({$ph})";
-        $types .= str_repeat('i', count($teamIds));
-        $values = array_merge($values, $teamIds);
+        $link = $GLOBALS['link'] ?? null;
+        if ($link instanceof mysqli && !isSuperAdmin() && function_exists('getAuthorizedTeamIds')) {
+            $allowedTeams = getAuthorizedTeamIds($link, (int)USER_ID, (string)USER_ROLE, defined('USER_TEAM_ID') ? (int)USER_TEAM_ID : null);
+            $allowedTeams = array_values(array_unique(array_map('intval', $allowedTeams)));
+            $teamIds = array_values(array_intersect($teamIds, $allowedTeams));
+            if (empty($teamIds)) {
+                $whereClauses[] = '1 = 0';
+            }
+        }
+        if (!empty($teamIds)) {
+            $ph = implode(', ', array_fill(0, count($teamIds), '?'));
+            $whereClauses[] = "COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID) IN ({$ph})";
+            $types .= str_repeat('i', count($teamIds));
+            $values = array_merge($values, $teamIds);
+        }
     }
 
     $loanTypes = parseLeadFilterMultiValues($input['loan_type'] ?? null);

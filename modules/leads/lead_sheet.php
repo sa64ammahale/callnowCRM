@@ -79,12 +79,7 @@ $accessWhere = $accessCondition ? ('WHERE ' . $accessCondition) : '';
 $bankFilterOptions = indianBankOptions();
 
 $officerOptions = getLeadAssignableUsers($link);
-
-$teamOptions = [];
-$teamRes = mysqli_query($link, "SELECT ID, COALESCE(NULLIF(NAME, ''), NULLIF(TEAM_NAME, ''), '') AS TEAM_NAME FROM " . tn('TBL_TEAMS') . " ORDER BY TEAM_NAME");
-while ($teamRes && ($r = mysqli_fetch_assoc($teamRes))) {
-    $teamOptions[] = $r;
-}
+$teamOptions = getLeadAuthorizedTeamOptions($link);
 
 $loanTypeFilterOptions = loanTypeOptions();
 

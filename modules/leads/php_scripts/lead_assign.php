@@ -39,8 +39,13 @@ if (!canViewLead($link, $lead) || !canEditLead($lead)) {
 if ($toUserId > 0 && !canAssignLeadToUserId($link, $toUserId)) {
     api_error('Invalid or inaccessible target user', 403);
 }
-if ($toUserId <= 0 && !isAdmin() && !isSuperAdmin() && !userBelongsToTeam(USER_ID, $toTeamId)) {
-    api_error('Target team is outside your access', 403);
+if ($toUserId <= 0 && !isSuperAdmin()) {
+    $authTeams = function_exists('getAuthorizedTeamIds')
+        ? getAuthorizedTeamIds($link, (int)USER_ID, (string)USER_ROLE, defined('USER_TEAM_ID') ? (int)USER_TEAM_ID : null)
+        : [];
+    if (!in_array($toTeamId, array_map('intval', $authTeams), true)) {
+        api_error('Target team is outside your access', 403);
+    }
 }
 
 $fromUserId = (int)$lead['assigned_to'];
