@@ -5948,5 +5948,49 @@ table.dataTable .btn-link:focus {
     }
 }
 
+.metric-card,
+.stat-card {
+    border-radius: 12px;
+    border-left-width: 3px;
+}
+.metric-card-label,
+.metric-card-title,
+.stat-card-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+.metric-card-value,
+.stat-card-value {
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.12;
+}
+.metric-card:has(.text-primary),
+.metric-card.metric-primary,
+.metric-card.primary,
+.stat-card.primary { border-left: 3px solid #6d4aff !important; }
+.metric-card:has(.text-info),
+.metric-card.metric-info,
+.metric-card.info,
+.stat-card.info { border-left: 3px solid #0284c7 !important; }
+.metric-card:has(.text-success),
+.metric-card.metric-success,
+.metric-card.success,
+.stat-card.success { border-left: 3px solid #16a34a !important; }
+.metric-card:has(.text-warning),
+.metric-card.metric-warning,
+.metric-card.warning,
+.stat-card.warning { border-left: 3px solid #d97706 !important; }
+.metric-card:has(.text-danger),
+.metric-card.metric-danger,
+.metric-card.danger,
+.stat-card.danger { border-left: 3px solid #e11d48 !important; }
+.metric-card:has(.text-secondary),
+.metric-card:has(.text-dark),
+.metric-card.metric-neutral,
+.metric-card.metric-secondary { border-left: 3px solid #64748b !important; }
+
 
 

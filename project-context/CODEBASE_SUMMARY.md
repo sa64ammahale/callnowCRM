@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Lead KPI Cards
+- Login and sales sheet cards show the stage loan amount in bold above the lead count. Both figures use the same date-scoped summary as the selected period. Matching pastel cards on the leads dashboard, lead reports, and other metric strips use the same left accent and type scale.
+- Touched `modules/leads/lead_sheet.php`, `modules/leads/lead_sheet_service.php`, `modules/leads/leads_reports.php`, `assets/css/leads-natural.css`, `assets/css/app-theme.css`.
+
 ## Completed Fix (2026-12-08): Database Toolbar Layout
 - Main and temporary database workbars (`.dm-workbar`) put the date controls on the same row as search, status, and page size, and quiet the refresh/export buttons so Assign, Transfer, and Delete stay readable. Control ids and handlers are unchanged.
 

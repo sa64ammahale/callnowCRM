@@ -229,7 +229,7 @@ $pageTitle = $isCreateMode
     : ('Lead #' . $leadId . ' - ' . htmlspecialchars($lead['customer_name'] ?? 'Lead #' . $leadId, ENT_QUOTES, 'UTF-8'));
 include __DIR__ . '/../../php_scripts/header.php';
 ?>
-<link rel="stylesheet" href="<?= url('assets/css/leads-natural.css') ?>">
+<link rel="stylesheet" href="<?= url('assets/css/leads-natural.css') ?>?v=<?= file_exists(__DIR__ . '/../../assets/css/leads-natural.css') ? filemtime(__DIR__ . '/../../assets/css/leads-natural.css') : '1' ?>">
 
 <datalist id="loanTypeOptions">
     <?php foreach ($loanTypeOptions as $loanType): ?>

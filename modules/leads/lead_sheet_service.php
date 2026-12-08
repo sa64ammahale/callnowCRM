@@ -116,9 +116,29 @@ function formatLeadInrExact(float $amount): string
     return ($isNegative ? '-₹' : '₹') . $formatted;
 }
 
+function leadLoanAmountExpr(string $alias = 'l'): string
+{
+    $expr = "COALESCE({$alias}.loan_amount, '')";
+    foreach (['₹', ',', ' ', 'Rs.', 'RS.', 'rs.', 'Rs', 'RS', 'INR', 'inr'] as $token) {
+        $expr = "REPLACE({$expr}, '" . $token . "', '')";
+    }
+    return "COALESCE(CAST(NULLIF({$expr}, '') AS DECIMAL(18,2)), 0)";
+}
+
+function leadKpiWithVolumes(array $counts, array $row, array $volumeKeys): array
+{
+    foreach ($volumeKeys as $key) {
+        $vol = (float)($row[$key] ?? 0);
+        $counts[$key] = $vol;
+        $counts[$key . '_formatted'] = formatLeadInrExact($vol);
+    }
+    return $counts;
+}
+
 function fetchLeadSheetKpiSummaryFromWhere(mysqli $link, string $joins, string $baseSqlWhere, string $baseTypes, array $baseValues, string $mode = 'all'): array
 {
     $mode = strtolower(trim($mode));
+    $amt = leadLoanAmountExpr('l');
     if ($mode === 'sales') {
         $condNew = buildLeadSheetTabCondition('sales_new', 'sales');
         $condFollowup = buildLeadSheetTabCondition('sales_followup', 'sales');
@@ -130,43 +150,64 @@ function fetchLeadSheetKpiSummaryFromWhere(mysqli $link, string $joins, string $
             $link,
             "SELECT
                 COUNT(*) AS total_leads,
+                SUM({$amt}) AS total_volume,
                 SUM(CASE WHEN {$condNew} THEN 1 ELSE 0 END) AS sales_new,
+                SUM(CASE WHEN {$condNew} THEN {$amt} ELSE 0 END) AS sales_new_volume,
                 SUM(CASE WHEN {$condFollowup} THEN 1 ELSE 0 END) AS sales_followup,
+                SUM(CASE WHEN {$condFollowup} THEN {$amt} ELSE 0 END) AS sales_followup_volume,
                 SUM(CASE WHEN {$condDoc} THEN 1 ELSE 0 END) AS sales_doc_pickup,
+                SUM(CASE WHEN {$condDoc} THEN {$amt} ELSE 0 END) AS sales_doc_pickup_volume,
                 SUM(CASE WHEN {$condRework} THEN 1 ELSE 0 END) AS rework,
-                SUM(CASE WHEN {$condRej} THEN 1 ELSE 0 END) AS sales_rejected
+                SUM(CASE WHEN {$condRework} THEN {$amt} ELSE 0 END) AS rework_volume,
+                SUM(CASE WHEN {$condRej} THEN 1 ELSE 0 END) AS sales_rejected,
+                SUM(CASE WHEN {$condRej} THEN {$amt} ELSE 0 END) AS sales_rejected_volume
              {$joins}
              {$baseSqlWhere}",
             $baseTypes,
             $baseValues
         );
         $r = $rows[0] ?? [];
-        return [
+        return leadKpiWithVolumes([
             'total' => (int)($r['total_leads'] ?? 0),
             'sales_new' => (int)($r['sales_new'] ?? 0),
             'sales_followup' => (int)($r['sales_followup'] ?? 0),
             'sales_doc_pickup' => (int)($r['sales_doc_pickup'] ?? 0),
             'rework' => (int)($r['rework'] ?? 0),
             'sales_rejected' => (int)($r['sales_rejected'] ?? 0),
-        ];
+        ], $r, [
+            'total_volume',
+            'sales_new_volume',
+            'sales_followup_volume',
+            'sales_doc_pickup_volume',
+            'rework_volume',
+            'sales_rejected_volume',
+        ]);
     }
 
     $tabCondQueue = buildLeadSheetTabCondition('login_queue', $mode);
     $tabCondRework = buildLeadSheetTabCondition('rework', $mode);
     $tabCondDisb = buildLeadSheetTabCondition('disbursed', $mode);
     $tabCondRej = buildLeadSheetTabCondition('rejected', $mode);
+    $condUw = "l.login_case_status IN ('LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING')";
+    $condSanc = "l.login_case_status = 'SANCTIONED'";
 
     $rows = executePreparedLeadSheetQuery(
         $link,
         "SELECT
             COUNT(*) AS total_leads,
+            SUM({$amt}) AS total_volume,
             SUM(CASE WHEN {$tabCondQueue} THEN 1 ELSE 0 END) AS login_queue,
+            SUM(CASE WHEN {$tabCondQueue} THEN {$amt} ELSE 0 END) AS login_queue_volume,
             SUM(CASE WHEN {$tabCondRework} THEN 1 ELSE 0 END) AS rework,
-            SUM(CASE WHEN l.login_case_status IN ('LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING') THEN 1 ELSE 0 END) AS in_login_uw,
-            SUM(CASE WHEN l.login_case_status = 'SANCTIONED' THEN 1 ELSE 0 END) AS sanctioned,
+            SUM(CASE WHEN {$tabCondRework} THEN {$amt} ELSE 0 END) AS rework_volume,
+            SUM(CASE WHEN {$condUw} THEN 1 ELSE 0 END) AS in_login_uw,
+            SUM(CASE WHEN {$condUw} THEN {$amt} ELSE 0 END) AS in_login_uw_volume,
+            SUM(CASE WHEN {$condSanc} THEN 1 ELSE 0 END) AS sanctioned,
+            SUM(CASE WHEN {$condSanc} THEN {$amt} ELSE 0 END) AS sanctioned_volume,
             SUM(CASE WHEN {$tabCondDisb} THEN 1 ELSE 0 END) AS disbursed,
-            SUM(CASE WHEN {$tabCondDisb} THEN COALESCE(l.loan_amount, 0) ELSE 0 END) AS disbursed_volume,
-            SUM(CASE WHEN {$tabCondRej} THEN 1 ELSE 0 END) AS rejected
+            SUM(CASE WHEN {$tabCondDisb} THEN {$amt} ELSE 0 END) AS disbursed_volume,
+            SUM(CASE WHEN {$tabCondRej} THEN 1 ELSE 0 END) AS rejected,
+            SUM(CASE WHEN {$tabCondRej} THEN {$amt} ELSE 0 END) AS rejected_volume
          {$joins}
          {$baseSqlWhere}",
         $baseTypes,
@@ -174,19 +215,24 @@ function fetchLeadSheetKpiSummaryFromWhere(mysqli $link, string $joins, string $
     );
 
     $r = $rows[0] ?? [];
-    $disbursedVol = (float)($r['disbursed_volume'] ?? 0);
 
-    return [
+    return leadKpiWithVolumes([
         'total' => (int)($r['total_leads'] ?? 0),
         'login_queue' => (int)($r['login_queue'] ?? 0),
         'rework' => (int)($r['rework'] ?? 0),
         'in_login_uw' => (int)($r['in_login_uw'] ?? 0),
         'sanctioned' => (int)($r['sanctioned'] ?? 0),
         'disbursed' => (int)($r['disbursed'] ?? 0),
-        'disbursed_volume' => $disbursedVol,
-        'disbursed_volume_formatted' => formatLeadInrExact($disbursedVol),
         'rejected' => (int)($r['rejected'] ?? 0),
-    ];
+    ], $r, [
+        'total_volume',
+        'login_queue_volume',
+        'rework_volume',
+        'in_login_uw_volume',
+        'sanctioned_volume',
+        'disbursed_volume',
+        'rejected_volume',
+    ]);
 }
 
 function fetchLeadSheetKpiSummary(mysqli $link, string $range = 'all', string $from = '', string $to = ''): array

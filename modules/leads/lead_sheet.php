@@ -141,59 +141,96 @@ $pageTitle = $isSalesMode ? 'Sales Leads' : 'Login Entry Sheet';
 include __DIR__ . '/../../php_scripts/header.php';
 ?>
 <link rel="stylesheet" href="<?= url('assets/css/pipeline-premium.css') ?>">
-<link rel="stylesheet" href="<?= url('assets/css/leads-natural.css') ?>">
+<link rel="stylesheet" href="<?= url('assets/css/leads-natural.css') ?>?v=<?= file_exists(__DIR__ . '/../../assets/css/leads-natural.css') ? filemtime(__DIR__ . '/../../assets/css/leads-natural.css') : '1' ?>">
 
 <style>
+.ls-kpi-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0 0 0.4rem;
+}
+.ls-kpi-period {
+    font-size: 0.72rem;
+    font-weight: 650;
+    color: #5c6578;
+}
 .ls-kpi-bar {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 0.45rem;
-    margin-bottom: 0.55rem;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.55rem;
+    margin-bottom: 0.65rem;
 }
 .ls-kpi-bar.ls-kpi-bar-6 {
     grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 @media (max-width: 1199.98px) {
-    .ls-kpi-bar {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+    .ls-kpi-bar,
+    .ls-kpi-bar.ls-kpi-bar-6 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 @media (max-width: 575.98px) {
-    .ls-kpi-bar {
+    .ls-kpi-bar,
+    .ls-kpi-bar.ls-kpi-bar-6 {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
-.ls-kpi-card {
-    background: var(--surface, #fff);
-    border: 1px solid var(--border-color, #e2e8f0);
-    border-radius: 0.5rem;
-    padding: 0.45rem 0.65rem;
+.ls-kpi-bar .ls-kpi-card {
+    background: #f7f6fb !important;
+    border: 1px solid #e4e0ee !important;
+    border-left: 3px solid #6d4aff !important;
+    border-radius: 12px !important;
+    padding: 0.62rem 0.72rem 0.55rem !important;
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    gap: 0.08rem;
+    box-shadow: none !important;
+    min-width: 0;
+    container-type: inline-size;
 }
+.ls-kpi-bar .ls-kpi-card:nth-child(1) { background: #f4f1ff !important; border-color: #ddd6fe !important; border-left-color: #6d4aff !important; }
+.ls-kpi-bar .ls-kpi-card:nth-child(2) { background: #f0f8ff !important; border-color: #cfe6f8 !important; border-left-color: #0284c7 !important; }
+.ls-kpi-bar .ls-kpi-card:nth-child(3) { background: #f1faf4 !important; border-color: #c9e8d4 !important; border-left-color: #16a34a !important; }
+.ls-kpi-bar .ls-kpi-card:nth-child(4) { background: #fff8ee !important; border-color: #f3ddb4 !important; border-left-color: #d97706 !important; }
+.ls-kpi-bar .ls-kpi-card:nth-child(5) { background: #f4f7fb !important; border-color: #d7e0ea !important; border-left-color: #64748b !important; }
+.ls-kpi-bar .ls-kpi-card:nth-child(6) { background: #fff4f5 !important; border-color: #f3cfd3 !important; border-left-color: #e11d48 !important; }
+.ls-kpi-bar .ls-kpi-card:hover { transform: translateY(-1px); }
 .ls-kpi-label {
-    font-size: 0.66rem;
-    font-weight: 700;
+    font-size: 0.64rem !important;
+    font-weight: 700 !important;
     text-transform: uppercase;
-    letter-spacing: 0.03em;
-    color: var(--text-secondary, #64748b);
+    letter-spacing: 0.055em !important;
+    color: #5c6578 !important;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.ls-kpi-val {
-    font-size: 1.05rem;
-    font-weight: 700;
+.ls-kpi-amt {
+    font-size: clamp(0.72rem, 15cqi, 1.05rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
     line-height: 1.15;
-    color: var(--text-primary, #0f172a);
+    color: #171422 !important;
+    white-space: nowrap;
 }
-.ls-kpi-sub {
-    font-size: 0.68rem;
-    font-weight: 600;
-    color: #059669;
+.ls-kpi-val {
+    font-size: 0.74rem !important;
+    font-weight: 650 !important;
+    line-height: 1.2;
+    color: #4b5568 !important;
 }
+[data-bs-theme="dark"] .ls-kpi-period { color: #94a3b8; }
+[data-bs-theme="dark"] .ls-kpi-bar .ls-kpi-card:nth-child(1) { background: #241b3d !important; border-color: #3d3266 !important; border-left-color: #a78bfa !important; }
+[data-bs-theme="dark"] .ls-kpi-bar .ls-kpi-card:nth-child(2) { background: #132433 !important; border-color: #1e3a52 !important; border-left-color: #38bdf8 !important; }
+[data-bs-theme="dark"] .ls-kpi-bar .ls-kpi-card:nth-child(3) { background: #13261c !important; border-color: #1d3d2c !important; border-left-color: #4ade80 !important; }
+[data-bs-theme="dark"] .ls-kpi-bar .ls-kpi-card:nth-child(4) { background: #2a2114 !important; border-color: #43331c !important; border-left-color: #fbbf24 !important; }
+[data-bs-theme="dark"] .ls-kpi-bar .ls-kpi-card:nth-child(5) { background: #1a2130 !important; border-color: #2c384c !important; border-left-color: #94a3b8 !important; }
+[data-bs-theme="dark"] .ls-kpi-bar .ls-kpi-card:nth-child(6) { background: #2a1720 !important; border-color: #4a2430 !important; border-left-color: #fb7185 !important; }
+[data-bs-theme="dark"] .ls-kpi-label { color: #94a3b8 !important; }
+[data-bs-theme="dark"] .ls-kpi-amt { color: #f8fafc !important; }
+[data-bs-theme="dark"] .ls-kpi-val { color: #cbd5e1 !important; }
 .ls-tabs-wrap {
     display: flex;
     flex-wrap: wrap;
@@ -1290,60 +1327,78 @@ include __DIR__ . '/../../php_scripts/header.php';
     </div>
 </div>
 
-<!-- Compact KPI Summary Bar -->
+<?php
+$lsUnit = static function (array $summary, string $key): string {
+    return ((int)($summary[$key] ?? 0) === 1) ? 'lead' : 'leads';
+};
+?>
+<div class="ls-kpi-head">
+    <span class="ls-kpi-period" id="lsKpiPeriod">Amounts and lead counts · <?= htmlspecialchars((string)($leadDateFilter['label'] ?? 'This Month'), ENT_QUOTES, 'UTF-8') ?></span>
+</div>
 <?php if ($isSalesMode): ?>
 <div class="ls-kpi-bar ls-kpi-bar-6" id="lsKpiBar">
     <div class="ls-kpi-card">
         <span class="ls-kpi-label">Total Sales</span>
-        <span class="ls-kpi-val" id="kpiTotalLeads"><?= number_format((int)($kpiSummary['total'] ?? 0)) ?></span>
+        <span class="ls-kpi-amt" id="kpiTotalAmt"><?= htmlspecialchars((string)($kpiSummary['total_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiTotalLeads"><?= number_format((int)($kpiSummary['total'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'total') ?></span></span>
     </div>
     <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-primary"><?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?></span>
-        <span class="ls-kpi-val text-primary" id="kpiSalesNew"><?= number_format((int)($kpiSummary['sales_new'] ?? 0)) ?></span>
+        <span class="ls-kpi-label"><?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-amt" id="kpiSalesNewAmt"><?= htmlspecialchars((string)($kpiSummary['sales_new_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiSalesNew"><?= number_format((int)($kpiSummary['sales_new'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'sales_new') ?></span></span>
     </div>
     <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-info"><?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?></span>
-        <span class="ls-kpi-val text-info" id="kpiSalesFollowup"><?= number_format((int)($kpiSummary['sales_followup'] ?? 0)) ?></span>
+        <span class="ls-kpi-label"><?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-amt" id="kpiSalesFollowupAmt"><?= htmlspecialchars((string)($kpiSummary['sales_followup_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiSalesFollowup"><?= number_format((int)($kpiSummary['sales_followup'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'sales_followup') ?></span></span>
     </div>
     <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-warning"><?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?></span>
-        <span class="ls-kpi-val text-warning" id="kpiSalesDocPickup"><?= number_format((int)($kpiSummary['sales_doc_pickup'] ?? 0)) ?></span>
+        <span class="ls-kpi-label"><?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-amt" id="kpiSalesDocPickupAmt"><?= htmlspecialchars((string)($kpiSummary['sales_doc_pickup_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiSalesDocPickup"><?= number_format((int)($kpiSummary['sales_doc_pickup'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'sales_doc_pickup') ?></span></span>
     </div>
     <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-warning"><?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?></span>
-        <span class="ls-kpi-val text-warning" id="kpiRework"><?= number_format((int)($kpiSummary['rework'] ?? 0)) ?></span>
+        <span class="ls-kpi-label"><?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-amt" id="kpiReworkAmt"><?= htmlspecialchars((string)($kpiSummary['rework_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiRework"><?= number_format((int)($kpiSummary['rework'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'rework') ?></span></span>
     </div>
     <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-danger"><?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?></span>
-        <span class="ls-kpi-val text-danger" id="kpiSalesRejected"><?= number_format((int)($kpiSummary['sales_rejected'] ?? 0)) ?></span>
+        <span class="ls-kpi-label"><?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-amt" id="kpiSalesRejectedAmt"><?= htmlspecialchars((string)($kpiSummary['sales_rejected_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiSalesRejected"><?= number_format((int)($kpiSummary['sales_rejected'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'sales_rejected') ?></span></span>
     </div>
 </div>
 <?php else: ?>
-<div class="ls-kpi-bar" id="lsKpiBar">
+<div class="ls-kpi-bar ls-kpi-bar-6" id="lsKpiBar">
     <div class="ls-kpi-card">
         <span class="ls-kpi-label">Total Leads</span>
-        <span class="ls-kpi-val" id="kpiTotalLeads"><?= number_format((int)($kpiSummary['total'] ?? 0)) ?></span>
+        <span class="ls-kpi-amt" id="kpiTotalAmt"><?= htmlspecialchars((string)($kpiSummary['total_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiTotalLeads"><?= number_format((int)($kpiSummary['total'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'total') ?></span></span>
     </div>
     <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-primary">Login Queue</span>
-        <span class="ls-kpi-val text-primary" id="kpiLoginQueue"><?= number_format((int)($kpiSummary['login_queue'] ?? 0)) ?></span>
+        <span class="ls-kpi-label">Login Queue</span>
+        <span class="ls-kpi-amt" id="kpiLoginQueueAmt"><?= htmlspecialchars((string)($kpiSummary['login_queue_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiLoginQueue"><?= number_format((int)($kpiSummary['login_queue'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'login_queue') ?></span></span>
     </div>
     <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-info">In Login / Bank UW</span>
-        <span class="ls-kpi-val text-info" id="kpiInLoginUw"><?= number_format((int)($kpiSummary['in_login_uw'] ?? 0)) ?></span>
+        <span class="ls-kpi-label">In Login / Bank UW</span>
+        <span class="ls-kpi-amt" id="kpiInLoginUwAmt"><?= htmlspecialchars((string)($kpiSummary['in_login_uw_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiInLoginUw"><?= number_format((int)($kpiSummary['in_login_uw'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'in_login_uw') ?></span></span>
     </div>
     <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-success">Sanctioned</span>
-        <span class="ls-kpi-val text-success" id="kpiSanctioned"><?= number_format((int)($kpiSummary['sanctioned'] ?? 0)) ?></span>
+        <span class="ls-kpi-label">Sanctioned</span>
+        <span class="ls-kpi-amt" id="kpiSanctionedAmt"><?= htmlspecialchars((string)($kpiSummary['sanctioned_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiSanctioned"><?= number_format((int)($kpiSummary['sanctioned'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'sanctioned') ?></span></span>
     </div>
     <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-success">Disbursed</span>
-        <span class="ls-kpi-val text-success" id="kpiDisbursed"><?= number_format((int)($kpiSummary['disbursed'] ?? 0)) ?></span>
-        <span class="ls-kpi-sub" id="kpiDisbursedVol"><?= htmlspecialchars((string)($kpiSummary['disbursed_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-label">Disbursed</span>
+        <span class="ls-kpi-amt" id="kpiDisbursedAmt"><?= htmlspecialchars((string)($kpiSummary['disbursed_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiDisbursed"><?= number_format((int)($kpiSummary['disbursed'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'disbursed') ?></span></span>
     </div>
     <div class="ls-kpi-card">
-        <span class="ls-kpi-label text-danger">Rejected</span>
-        <span class="ls-kpi-val text-danger" id="kpiRejected"><?= number_format((int)($kpiSummary['rejected'] ?? 0)) ?></span>
+        <span class="ls-kpi-label">Rejected</span>
+        <span class="ls-kpi-amt" id="kpiRejectedAmt"><?= htmlspecialchars((string)($kpiSummary['rejected_volume_formatted'] ?? '₹0'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="ls-kpi-val"><span id="kpiRejected"><?= number_format((int)($kpiSummary['rejected'] ?? 0)) ?></span> <span class="ls-kpi-unit"><?= $lsUnit($kpiSummary, 'rejected') ?></span></span>
     </div>
 </div>
 <?php endif; ?>
@@ -2012,18 +2067,47 @@ include __DIR__ . '/../../php_scripts/header.php';
 
     function updateKpiBar(kpi) {
         if (!kpi) return;
-        if (kpi.total !== undefined) $('#kpiTotalLeads').text(Number(kpi.total).toLocaleString());
-        if (kpi.sales_new !== undefined) $('#kpiSalesNew').text(Number(kpi.sales_new).toLocaleString());
-        if (kpi.sales_followup !== undefined) $('#kpiSalesFollowup').text(Number(kpi.sales_followup).toLocaleString());
-        if (kpi.sales_doc_pickup !== undefined) $('#kpiSalesDocPickup').text(Number(kpi.sales_doc_pickup).toLocaleString());
-        if (kpi.sales_rejected !== undefined) $('#kpiSalesRejected').text(Number(kpi.sales_rejected).toLocaleString());
-        if (kpi.login_queue !== undefined) $('#kpiLoginQueue').text(Number(kpi.login_queue).toLocaleString());
-        if (kpi.rework !== undefined) $('#kpiRework').text(Number(kpi.rework).toLocaleString());
-        if (kpi.in_login_uw !== undefined) $('#kpiInLoginUw').text(Number(kpi.in_login_uw).toLocaleString());
-        if (kpi.sanctioned !== undefined) $('#kpiSanctioned').text(Number(kpi.sanctioned).toLocaleString());
-        if (kpi.disbursed !== undefined) $('#kpiDisbursed').text(Number(kpi.disbursed).toLocaleString());
-        if (kpi.disbursed_volume_formatted !== undefined) $('#kpiDisbursedVol').text(kpi.disbursed_volume_formatted);
-        if (kpi.rejected !== undefined) $('#kpiRejected').text(Number(kpi.rejected).toLocaleString());
+        var setCount = function (id, value) {
+            if (value === undefined) return;
+            var n = Number(value);
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.textContent = n.toLocaleString();
+            var unit = el.parentElement ? el.parentElement.querySelector('.ls-kpi-unit') : null;
+            if (unit) unit.textContent = (n === 1 ? 'lead' : 'leads');
+        };
+        var setAmt = function (id, value) {
+            if (value !== undefined && value !== null && value !== '') $('#' + id).text(value);
+        };
+        setCount('kpiTotalLeads', kpi.total);
+        setCount('kpiSalesNew', kpi.sales_new);
+        setCount('kpiSalesFollowup', kpi.sales_followup);
+        setCount('kpiSalesDocPickup', kpi.sales_doc_pickup);
+        setCount('kpiSalesRejected', kpi.sales_rejected);
+        setCount('kpiLoginQueue', kpi.login_queue);
+        setCount('kpiRework', kpi.rework);
+        setCount('kpiInLoginUw', kpi.in_login_uw);
+        setCount('kpiSanctioned', kpi.sanctioned);
+        setCount('kpiDisbursed', kpi.disbursed);
+        setCount('kpiRejected', kpi.rejected);
+        setAmt('kpiTotalAmt', kpi.total_volume_formatted);
+        setAmt('kpiSalesNewAmt', kpi.sales_new_volume_formatted);
+        setAmt('kpiSalesFollowupAmt', kpi.sales_followup_volume_formatted);
+        setAmt('kpiSalesDocPickupAmt', kpi.sales_doc_pickup_volume_formatted);
+        setAmt('kpiReworkAmt', kpi.rework_volume_formatted);
+        setAmt('kpiSalesRejectedAmt', kpi.sales_rejected_volume_formatted);
+        setAmt('kpiLoginQueueAmt', kpi.login_queue_volume_formatted);
+        setAmt('kpiInLoginUwAmt', kpi.in_login_uw_volume_formatted);
+        setAmt('kpiSanctionedAmt', kpi.sanctioned_volume_formatted);
+        setAmt('kpiDisbursedAmt', kpi.disbursed_volume_formatted);
+        setAmt('kpiRejectedAmt', kpi.rejected_volume_formatted);
+        var periodLabel = $('#lsPeriodPills .ls-period-pill.active span').first().text().trim();
+        if (($('#lsFilterRange').val() || '') === 'custom') {
+            var from = $('#lsFilterFrom').val() || '';
+            var to = $('#lsFilterTo').val() || '';
+            if (from || to) periodLabel = (from || '…') + ' – ' + (to || '…');
+        }
+        if (periodLabel) $('#lsKpiPeriod').text('Amounts and lead counts · ' + periodLabel);
     }
 
     var dtButtons = [];

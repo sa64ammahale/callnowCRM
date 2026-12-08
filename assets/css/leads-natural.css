@@ -15,34 +15,56 @@
 }
 .metric-card,
 .ls-kpi-card {
-    border-radius: 0.8rem !important;
-    border-color: #e0e6ef !important;
-    box-shadow: 0 4px 14px rgba(27, 43, 65, 0.07) !important;
-    transition: transform 0.16s ease, box-shadow 0.16s ease;
+    border-radius: 12px !important;
+    border-color: #e4e0ee !important;
+    border-left-width: 3px !important;
+    box-shadow: none !important;
+    transition: transform 0.16s ease;
 }
 .metric-card:hover,
 .ls-kpi-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 9px 20px rgba(27, 43, 65, 0.11) !important;
+    transform: translateY(-1px);
 }
 .metric-card.metric-primary,
-.ls-kpi-card:nth-child(1) { background: linear-gradient(135deg, #f2edff, #e9e2ff) !important; border-color: #d9ceff !important; }
+.ls-kpi-card:nth-child(1) { background: #f4f1ff !important; border-color: #ddd6fe !important; border-left-color: #6d4aff !important; }
 .metric-card.metric-info,
-.ls-kpi-card:nth-child(2) { background: linear-gradient(135deg, #e9f7ff, #dcefff) !important; border-color: #c5e2f5 !important; }
+.ls-kpi-card:nth-child(2) { background: #f0f8ff !important; border-color: #cfe6f8 !important; border-left-color: #0284c7 !important; }
 .metric-card.metric-success,
-.ls-kpi-card:nth-child(3) { background: linear-gradient(135deg, #eaf8ef, #dcf2e5) !important; border-color: #bee2cc !important; }
+.ls-kpi-card:nth-child(3) { background: #f1faf4 !important; border-color: #c9e8d4 !important; border-left-color: #16a34a !important; }
 .metric-card.metric-warning,
-.ls-kpi-card:nth-child(4) { background: linear-gradient(135deg, #fff7e8, #ffedcf) !important; border-color: #f0d4a2 !important; }
+.ls-kpi-card:nth-child(4) { background: #fff8ee !important; border-color: #f3ddb4 !important; border-left-color: #d97706 !important; }
 .metric-card.metric-neutral,
-.ls-kpi-card:nth-child(5) { background: linear-gradient(135deg, #f1f5f9, #e8eef5) !important; border-color: #d5dee9 !important; }
-.ls-kpi-card:nth-child(6) { background: linear-gradient(135deg, #fff0f1, #fee3e5) !important; border-color: #f1c5ca !important; }
-.ls-kpi-card:nth-child(7) { background: linear-gradient(135deg, #eef9f6, #ddf1eb) !important; border-color: #bde1d7 !important; }
+.ls-kpi-card:nth-child(5) { background: #f4f7fb !important; border-color: #d7e0ea !important; border-left-color: #64748b !important; }
+.metric-card.metric-danger,
+.ls-kpi-card:nth-child(6) { background: #fff4f5 !important; border-color: #f3cfd3 !important; border-left-color: #e11d48 !important; }
+.ls-kpi-card:nth-child(7) { background: #f1faf6 !important; border-color: #c9e6dc !important; border-left-color: #0f766e !important; }
 .metric-card-label,
 .ls-kpi-label,
 .metric-card-sub,
-.ls-kpi-sub { color: #556174 !important; }
+.ls-kpi-sub { color: #5c6578 !important; }
 .metric-card-value,
-.ls-kpi-value { color: #172033 !important; }
+.ls-kpi-amt,
+.ls-kpi-value {
+    color: #171422 !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.03em;
+}
+[data-bs-theme="dark"] .metric-card.metric-primary,
+[data-bs-theme="dark"] .ls-kpi-card:nth-child(1) { background: #241b3d !important; border-color: #3d3266 !important; border-left-color: #a78bfa !important; }
+[data-bs-theme="dark"] .metric-card.metric-info,
+[data-bs-theme="dark"] .ls-kpi-card:nth-child(2) { background: #132433 !important; border-color: #1e3a52 !important; border-left-color: #38bdf8 !important; }
+[data-bs-theme="dark"] .metric-card.metric-success,
+[data-bs-theme="dark"] .ls-kpi-card:nth-child(3) { background: #13261c !important; border-color: #1d3d2c !important; border-left-color: #4ade80 !important; }
+[data-bs-theme="dark"] .metric-card.metric-warning,
+[data-bs-theme="dark"] .ls-kpi-card:nth-child(4) { background: #2a2114 !important; border-color: #43331c !important; border-left-color: #fbbf24 !important; }
+[data-bs-theme="dark"] .metric-card.metric-neutral,
+[data-bs-theme="dark"] .ls-kpi-card:nth-child(5) { background: #1a2130 !important; border-color: #2c384c !important; border-left-color: #94a3b8 !important; }
+[data-bs-theme="dark"] .metric-card.metric-danger,
+[data-bs-theme="dark"] .ls-kpi-card:nth-child(6) { background: #2a1720 !important; border-color: #4a2430 !important; border-left-color: #fb7185 !important; }
+[data-bs-theme="dark"] .metric-card-value,
+[data-bs-theme="dark"] .ls-kpi-amt { color: #f8fafc !important; }
+[data-bs-theme="dark"] .metric-card-label,
+[data-bs-theme="dark"] .ls-kpi-label { color: #94a3b8 !important; }
 .ls-filter-bar,
 .lead-filter-toolbar {
     background: linear-gradient(100deg, #f8fbff, #fbfcf8) !important;

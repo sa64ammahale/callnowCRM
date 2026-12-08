@@ -384,7 +384,7 @@ $pageTitle = 'Leads Reports';
 include __DIR__ . '/../../php_scripts/header.php';
 ?>
 <link rel="stylesheet" href="<?= url('assets/css/pipeline-premium.css') ?>">
-<link rel="stylesheet" href="<?= url('assets/css/leads-natural.css') ?>">
+<link rel="stylesheet" href="<?= url('assets/css/leads-natural.css') ?>?v=<?= file_exists(__DIR__ . '/../../assets/css/leads-natural.css') ? filemtime(__DIR__ . '/../../assets/css/leads-natural.css') : '1' ?>">
 
 <style>
 .lr-kpi-grid {
@@ -404,27 +404,27 @@ include __DIR__ . '/../../php_scripts/header.php';
     }
 }
 .lr-kpi-card {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.55rem;
-    padding: 0.65rem 0.75rem;
+    background: #f7f6fb;
+    border: 1px solid #e4e0ee;
+    border-left-width: 3px;
+    border-radius: 12px;
+    padding: 0.7rem 0.75rem 0.62rem;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
-    transition: transform 0.16s ease, box-shadow 0.16s ease;
+    gap: 0.16rem;
+    box-shadow: none;
+    transition: transform 0.16s ease;
 }
 .lr-kpi-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.13);
+    transform: translateY(-1px);
 }
-.lr-kpi-total { background: linear-gradient(135deg, #f3efff 0%, #ebe5ff 100%); border-color: #d9ceff; }
-.lr-kpi-login { background: linear-gradient(135deg, #e9f7ff 0%, #ddf1ff 100%); border-color: #c4e5fb; }
-.lr-kpi-sanctioned { background: linear-gradient(135deg, #e9f8ef 0%, #ddf4e7 100%); border-color: #bce5cc; }
-.lr-kpi-disbursed { background: linear-gradient(135deg, #fff7e6 0%, #ffefd0 100%); border-color: #f4d9a4; }
-.lr-kpi-volume { background: linear-gradient(135deg, #e9f8f5 0%, #d8f1ec 100%); border-color: #b4e2d9; }
-.lr-kpi-rejected { background: linear-gradient(135deg, #fff0f0 0%, #fee4e5 100%); border-color: #f4c5c8; }
-.lr-kpi-rework { background: linear-gradient(135deg, #fff5e9 0%, #feead4 100%); border-color: #f1d1a5; }
+.lr-kpi-total { background: #f4f1ff; border-color: #ddd6fe; border-left-color: #6d4aff; }
+.lr-kpi-login { background: #f0f8ff; border-color: #cfe6f8; border-left-color: #0284c7; }
+.lr-kpi-sanctioned { background: #f1faf4; border-color: #c9e8d4; border-left-color: #16a34a; }
+.lr-kpi-disbursed { background: #fff8ee; border-color: #f3ddb4; border-left-color: #d97706; }
+.lr-kpi-volume { background: #f1faf6; border-color: #c9e6dc; border-left-color: #0f766e; }
+.lr-kpi-rejected { background: #fff4f5; border-color: #f3cfd3; border-left-color: #e11d48; }
+.lr-kpi-rework { background: #fff8ee; border-color: #f3ddb4; border-left-color: #d97706; }
 .lr-kpi-card .lr-growth-flat {
     background: rgba(71, 85, 105, 0.1);
     color: #475569;
@@ -447,15 +447,26 @@ include __DIR__ . '/../../php_scripts/header.php';
     text-overflow: ellipsis;
 }
 .lr-kpi-val {
-    font-size: 1.25rem;
-    font-weight: 700;
-    line-height: 1.2;
-    color: #172033;
+    font-size: 1.2rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    color: #171422;
 }
 .lr-kpi-prev {
     font-size: 0.69rem;
     color: #64748b;
 }
+[data-bs-theme="dark"] .lr-kpi-total { background: #241b3d; border-color: #3d3266; border-left-color: #a78bfa; }
+[data-bs-theme="dark"] .lr-kpi-login { background: #132433; border-color: #1e3a52; border-left-color: #38bdf8; }
+[data-bs-theme="dark"] .lr-kpi-sanctioned { background: #13261c; border-color: #1d3d2c; border-left-color: #4ade80; }
+[data-bs-theme="dark"] .lr-kpi-disbursed,
+[data-bs-theme="dark"] .lr-kpi-rework { background: #2a2114; border-color: #43331c; border-left-color: #fbbf24; }
+[data-bs-theme="dark"] .lr-kpi-volume { background: #132924; border-color: #1d3d36; border-left-color: #2dd4bf; }
+[data-bs-theme="dark"] .lr-kpi-rejected { background: #2a1720; border-color: #4a2430; border-left-color: #fb7185; }
+[data-bs-theme="dark"] .lr-kpi-val { color: #f8fafc; }
+[data-bs-theme="dark"] .lr-kpi-label,
+[data-bs-theme="dark"] .lr-kpi-prev { color: #94a3b8; }
 .lr-growth-badge {
     display: inline-flex;
     align-items: center;

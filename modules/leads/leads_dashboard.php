@@ -149,7 +149,7 @@ $pipelineMax = max(1, max(array_map(function($s) use ($statusCounts) { return $s
 $userName = $_SESSION['name'] ?? 'User';
 ?>
 <?php $pageTitle = 'Leads Analytics'; include __DIR__ . '/../../php_scripts/header.php'; ?>
-<link rel="stylesheet" href="<?= url('assets/css/leads-natural.css') ?>">
+<link rel="stylesheet" href="<?= url('assets/css/leads-natural.css') ?>?v=<?= file_exists(__DIR__ . '/../../assets/css/leads-natural.css') ? filemtime(__DIR__ . '/../../assets/css/leads-natural.css') : '1' ?>">
 
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb mb-2">
