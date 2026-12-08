@@ -248,25 +248,20 @@ include __DIR__ . '/../../php_scripts/header.php';
     background: var(--bg-surface, #ffffff);
     border: 1px solid var(--border, #e6e8f0);
     border-radius: 14px;
-    padding: 0.65rem 0.85rem;
+    padding: 0.7rem 0.85rem;
     margin-bottom: 0.85rem;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    box-shadow: none;
     display: flex;
+    flex-direction: column;
     align-items: stretch;
-    gap: 0.8rem;
+    gap: 0.55rem;
 }
 [data-bs-theme="dark"] .ls-filter-card-v4 {
     background: #131824 !important;
     border-color: #273043 !important;
 }
 .ls-filter-art {
-    flex: 0 0 88px;
-    border-radius: 11px;
-    background: linear-gradient(145deg, #f5f3ff 0%, #ede9fe 100%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.35rem;
+    display: none;
 }
 .ls-filter-art svg {
     width: 68px;
@@ -286,17 +281,20 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-filter-row {
     display: flex;
     flex-wrap: nowrap;
-    align-items: center;
-    gap: 0.35rem;
+    align-items: flex-start;
+    gap: 0.45rem;
 }
 .ls-filter-row-label {
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     font-weight: 700;
-    color: var(--text-primary, #1e293b);
-    margin-right: 0.1rem;
-    min-width: 78px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+    margin-right: 0.15rem;
+    min-width: 92px;
     flex-shrink: 0;
     white-space: nowrap;
+    padding-top: 0.45rem;
 }
 [data-bs-theme="dark"] .ls-filter-row-label {
     color: #e2e8f0;
@@ -306,53 +304,85 @@ include __DIR__ . '/../../php_scripts/header.php';
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.28rem;
+    gap: 2px;
     min-width: 0;
+    flex: 1 1 auto;
+    padding: 3px;
+    background: #eceaf1;
+    border-radius: 10px;
 }
 .ls-period-pill,
 .ls-filter-card-v4 .ls-tab-btn {
-    border: 1px solid #e2e8f0 !important;
-    background: #ffffff !important;
-    color: #334155 !important;
-    border-radius: 999px !important;
-    padding: 0.2rem 0.54rem !important;
-    font-size: 0.71rem !important;
-    font-weight: 600 !important;
-    line-height: 1.25 !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: #3f4756 !important;
+    border-radius: 8px !important;
+    min-height: 32px;
+    padding: 0 0.72rem !important;
+    font-size: 0.8rem !important;
+    font-weight: 650 !important;
+    line-height: 1.2 !important;
     display: inline-flex;
     align-items: center;
-    gap: 0.26rem;
+    gap: 0.35rem;
     cursor: pointer;
-    transition: all 0.14s ease;
+    box-shadow: none !important;
     white-space: nowrap;
 }
+.ls-period-pill > i.bi:not(.bi-chevron-down),
+.ls-filter-card-v4 .ls-tab-btn > i.bi {
+    display: none;
+}
 .ls-filter-card-v4 .ls-tab-badge {
-    font-size: 0.65rem !important;
-    padding: 0.08rem 0.36rem !important;
+    font-size: 0.68rem !important;
+    font-weight: 700;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.35rem !important;
+    background: #ffffff;
+    color: #312e81;
+    border-radius: 999px;
 }
 .ls-period-pill:hover,
 .ls-filter-card-v4 .ls-tab-btn:hover {
-    background: #f5f3ff !important;
-    border-color: #c4b5fd !important;
-    color: #5b37c9 !important;
+    background: rgba(255, 255, 255, 0.72) !important;
+    color: #241f33 !important;
 }
 .ls-period-pill.active,
 .ls-filter-card-v4 .ls-tab-btn.active {
-    background: linear-gradient(135deg, #6d45f9, #5c39c9) !important;
-    border-color: #6d45f9 !important;
+    background: #312e81 !important;
     color: #ffffff !important;
-    box-shadow: 0 3px 10px rgba(109, 69, 249, 0.24);
+    box-shadow: none !important;
+}
+.ls-filter-card-v4 .ls-tab-btn.active .ls-tab-badge {
+    background: rgba(255, 255, 255, 0.22);
+    color: #fff;
+}
+.ls-period-pill:focus-visible,
+.ls-filter-card-v4 .ls-tab-btn:focus-visible,
+.ls-ms-btn:focus-visible,
+.ls-search-btn:focus-visible,
+.ls-reset-btn:focus-visible {
+    outline: 2px solid #312e81;
+    outline-offset: 2px;
+}
+[data-bs-theme="dark"] .ls-period-pills,
+[data-bs-theme="dark"] .ls-filter-card-v4 .ls-tabs-wrap {
+    background: #121826;
 }
 [data-bs-theme="dark"] .ls-period-pill,
 [data-bs-theme="dark"] .ls-filter-card-v4 .ls-tab-btn {
-    background: #1b2232 !important;
-    border-color: #2f3850 !important;
+    background: transparent !important;
     color: #cbd5e1 !important;
+}
+[data-bs-theme="dark"] .ls-period-pill:hover,
+[data-bs-theme="dark"] .ls-filter-card-v4 .ls-tab-btn:hover {
+    background: #1e2638 !important;
+    color: #f8fafc !important;
 }
 [data-bs-theme="dark"] .ls-period-pill.active,
 [data-bs-theme="dark"] .ls-filter-card-v4 .ls-tab-btn.active {
-    background: linear-gradient(135deg, #6d45f9, #5c39c9) !important;
-    border-color: #6d45f9 !important;
+    background: #4f46e5 !important;
     color: #ffffff !important;
 }
 .ls-filter-dropdowns-row {
@@ -362,29 +392,36 @@ include __DIR__ . '/../../php_scripts/header.php';
     gap: 0.38rem;
 }
 .ls-filter-dropdowns-row .ls-ms-btn {
-    height: 30px !important;
-    min-height: 30px !important;
+    height: 34px !important;
+    min-height: 34px !important;
     line-height: 1 !important;
-    border-radius: 999px !important;
-    font-size: 0.72rem !important;
+    border-radius: 8px !important;
+    font-size: 0.8rem !important;
     font-weight: 600 !important;
-    padding: 0 0.72rem !important;
-    border: 1px solid #e2e8f0 !important;
+    padding: 0 0.75rem !important;
+    border: 1px solid #d5d1de !important;
     background: #ffffff !important;
-    color: #334155 !important;
+    color: #241f33 !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 0.35rem !important;
+    max-width: 210px;
 }
 .ls-filter-dropdowns-row .ls-ms-btn.active {
-    background: var(--primary, #6d45f9) !important;
-    border-color: var(--primary, #6d45f9) !important;
-    color: #ffffff !important;
+    background: #eef2ff !important;
+    border-color: #4f46e5 !important;
+    color: #312e81 !important;
 }
 [data-bs-theme="dark"] .ls-filter-dropdowns-row .ls-ms-btn {
     background: #1b2232 !important;
     border-color: #2f3850 !important;
     color: #cbd5e1 !important;
+}
+[data-bs-theme="dark"] .ls-filter-dropdowns-row .ls-ms-btn.active,
+[data-bs-theme="dark"] .ls-ms-btn.active {
+    background: #1e1b4b !important;
+    border-color: #818cf8 !important;
+    color: #e0e7ff !important;
 }
 .ls-inline-search-wrap {
     position: relative;
@@ -402,20 +439,21 @@ include __DIR__ . '/../../php_scripts/header.php';
     pointer-events: none;
 }
 .ls-inline-search-wrap .form-control {
-    height: 30px;
+    height: 34px;
     padding-left: 1.95rem;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    border-color: #e2e8f0;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    border-color: #d5d1de;
 }
 .ls-filter-actions {
-    flex: 0 0 auto;
     display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 0.42rem;
-    padding-left: 0.9rem;
-    border-left: 1px solid #eef1f6;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.4rem;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
 }
 [data-bs-theme="dark"] .ls-filter-actions {
     border-left-color: #273043;
@@ -424,10 +462,10 @@ include __DIR__ . '/../../php_scripts/header.php';
     height: 34px;
     min-width: 96px;
     padding: 0 0.95rem;
-    border-radius: 10px !important;
-    font-size: 0.78rem;
-    font-weight: 600;
-    background: linear-gradient(135deg, #6d45f9, #5c39c9);
+    border-radius: 8px !important;
+    font-size: 0.8rem;
+    font-weight: 650;
+    background: #312e81;
     border: none;
     color: #fff !important;
     display: inline-flex;
@@ -435,22 +473,22 @@ include __DIR__ . '/../../php_scripts/header.php';
     justify-content: center;
     gap: 0.35rem;
     white-space: nowrap;
-    box-shadow: 0 3px 10px rgba(109, 69, 249, 0.25);
+    box-shadow: none;
 }
 .ls-search-btn:hover {
-    background: linear-gradient(135deg, #5e37ec, #4e2eb8);
+    background: #28256a;
     color: #fff !important;
 }
 .ls-reset-btn {
-    height: 32px;
+    height: 34px;
     min-width: 96px;
     padding: 0 0.85rem;
-    border-radius: 10px !important;
-    font-size: 0.76rem;
-    font-weight: 600;
-    border: 1px solid #e2e8f0 !important;
+    border-radius: 8px !important;
+    font-size: 0.8rem;
+    font-weight: 650;
+    border: 1px solid #d5d1de !important;
     background: #ffffff;
-    color: #334155;
+    color: #3f4756;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -468,6 +506,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 @media (max-width: 991.98px) {
     .ls-filter-card-v4 {
         flex-direction: column;
+        align-items: stretch;
         gap: 0.65rem;
     }
     .ls-filter-art {
@@ -480,9 +519,9 @@ include __DIR__ . '/../../php_scripts/header.php';
         flex-direction: row;
         justify-content: flex-end;
         padding-left: 0;
-        padding-top: 0.55rem;
+        padding-top: 0.45rem;
         border-left: none;
-        border-top: 1px dashed #e2e8f0;
+        border-top: 1px solid #eceaf1;
     }
 }
 #leadSheetTableCard {
@@ -794,8 +833,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     }
     .ls-period-pills,
     .ls-tabs-wrap {
-        flex-wrap: nowrap !important;
-        white-space: nowrap;
+        flex-wrap: wrap !important;
     }
     .ls-filter-dropdowns-row {
         gap: 0.35rem;
@@ -808,6 +846,15 @@ include __DIR__ . '/../../php_scripts/header.php';
         justify-content: space-between;
         display: flex;
         align-items: center;
+    }
+    .ls-filter-actions {
+        width: 100%;
+        border-top: 0;
+        padding-top: 0.15rem;
+    }
+    .ls-filter-actions .ls-search-btn,
+    .ls-filter-actions .ls-reset-btn {
+        flex: 1 1 0;
     }
     .ls-sort-select {
         width: 100%;
@@ -896,28 +943,30 @@ include __DIR__ . '/../../php_scripts/header.php';
     position: relative;
 }
 .ls-ms-btn {
-    height: 25px;
-    font-size: 0.72rem;
-    padding: 0.1rem 0.45rem;
+    height: 34px;
+    min-height: 34px;
+    font-size: 0.8rem;
+    padding: 0 0.7rem;
     background: var(--surface, #fff);
-    border: 1px solid var(--border-color, #cbd5e1);
-    color: var(--text-primary, #1e293b);
+    border: 1px solid #d5d1de;
+    color: #241f33;
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    max-width: 170px;
+    gap: 0.35rem;
+    max-width: 210px;
+    border-radius: 8px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 .ls-ms-btn:hover {
-    border-color: var(--primary, #6d45f9);
+    border-color: #4f46e5;
 }
 .ls-ms-btn.active {
-    background: var(--primary, #6d45f9);
-    border-color: var(--primary, #6d45f9);
-    color: #fff;
-    font-weight: 600;
+    background: #eef2ff;
+    border-color: #4f46e5;
+    color: #312e81;
+    font-weight: 650;
 }
 .ls-ms-menu {
     min-width: 245px;
@@ -1342,10 +1391,10 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <?php endforeach; ?>
             </div>
             <div class="<?= $leadDateFilter['range'] === 'custom' ? 'd-inline-flex' : 'd-none' ?> align-items-center gap-1" id="lsCustomDateFromWrap">
-                <input type="date" id="lsFilterFrom" class="form-control form-control-sm" style="height:28px;font-size:0.74rem;border-radius:999px;" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
+                <input type="date" id="lsFilterFrom" class="form-control form-control-sm" style="height:34px;font-size:0.8rem;border-radius:8px;" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
             </div>
             <div class="<?= $leadDateFilter['range'] === 'custom' ? 'd-inline-flex' : 'd-none' ?> align-items-center gap-1" id="lsCustomDateToWrap">
-                <input type="date" id="lsFilterTo" class="form-control form-control-sm" style="height:28px;font-size:0.74rem;border-radius:999px;" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
+                <input type="date" id="lsFilterTo" class="form-control form-control-sm" style="height:34px;font-size:0.8rem;border-radius:8px;" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
             </div>
         </div>
 
@@ -1469,17 +1518,15 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <i class="bi bi-search"></i>
                 <input type="text" id="lsFilterSearch" class="form-control" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search name, mobile, ID...">
             </div>
+            <div class="ls-filter-actions">
+                <button type="button" id="lsSearchBtn" class="btn ls-search-btn">
+                    <i class="bi bi-search"></i> Search
+                </button>
+                <button type="button" id="lsResetFiltersBtn" class="btn ls-reset-btn">
+                    <i class="bi bi-arrow-clockwise"></i> Reset
+                </button>
+            </div>
         </div>
-    </div>
-
-    <!-- Right Action Column -->
-    <div class="ls-filter-actions">
-        <button type="button" id="lsSearchBtn" class="btn ls-search-btn">
-            <i class="bi bi-search"></i> Search
-        </button>
-        <button type="button" id="lsResetFiltersBtn" class="btn ls-reset-btn">
-            <i class="bi bi-arrow-clockwise"></i> Reset
-        </button>
     </div>
 </div>
 

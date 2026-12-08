@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Filter Control UX
+- Filter choice buttons (period pills, queue tabs, report quick options, pivot metrics) now sit in a single segmented track: 32px hit area, no per-option icon, flat selected state. Facet dropdowns that have a selection stay a tinted control instead of turning into another selected tab. Apply, Filter, Search, and Reset inside filter bars share one 34px action size. Query parameters, persistence, and click handlers are unchanged.
+- Touched `assets/css/app-theme.css`, `modules/leads/lead_sheet.php`, `modules/leads/leads_reports.php`. Shared `.crm-filter-*` bars (reports, call history, activity, main database) and the leads dashboard date form pick up the same action-button sizing.
+
 ## Completed Fix (2026-12-08): Leads & Pipeline Card-Based UI, 80%-Scale Density & Mobile Optimization
 - **`assets/css/app-theme.css`**: Scaled global layout tokens to ~80% zoom density at 100% browser zoom (`--sidebar-width: 218px`, `--sidebar-width-collapsed: 64px`, `--topbar-height: 52px`, `html, body { font-size: 12px; }`, tighter `.app-content` padding) and added mobile-viewport rules (`<=767.98px`) for module headers, topbar, cards, and modals.
 - **`modules/leads/lead_sheet.php`** (also backing `sales_leads.php`): Replaced the `#leadSheetTable` DataTable with a single-column stacked card layout (`#leadCardsList`, `.ls-lead-card`) with alternating card backgrounds (`#ffffff` / `#f6f4ff` in light mode; `#151b28` / `#1c2235` in dark mode), compact action buttons positioned at the end of each card (`.ls-card-actions`), removed `APP #`/`LD-` code badges, streamlined the filter bar (removed redundant Date dropdown in favor of Period pills + custom date inputs, single-line Search + Reset row, horizontal-scrollable mobile pills, 2-column mobile filter dropdowns), and pagination capped at 50 leads per page (`10`, `25`, `50`). No backend or internal logic modified.

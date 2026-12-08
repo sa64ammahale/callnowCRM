@@ -484,37 +484,46 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-tabs-wrap {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem;
-    margin-bottom: 0.55rem;
-    padding: 0.22rem;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.55rem;
+    gap: 2px;
+    margin: 0;
+    padding: 3px;
+    background: #eceaf1;
+    border: none;
+    border-radius: 10px;
 }
 .ls-tab-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.28rem;
-    padding: 0.25rem 0.65rem;
-    border-radius: 0.42rem;
-    border: 1px solid transparent;
+    gap: 0.35rem;
+    min-height: 32px;
+    padding: 0 0.75rem;
+    border-radius: 8px;
+    border: 0;
     background: transparent;
-    color: #475569;
-    font-size: 0.73rem;
-    font-weight: 600;
+    color: #3f4756;
+    font-size: 0.8rem;
+    font-weight: 650;
     cursor: pointer;
-    transition: all 0.15s ease;
+    box-shadow: none;
+}
+.ls-tab-btn > i {
+    display: none;
 }
 .ls-tab-btn:hover {
-    background: #ffffff;
-    border-color: #cbd5e1;
-    color: #1e293b;
+    background: rgba(255, 255, 255, 0.72);
+    border-color: transparent;
+    color: #241f33;
 }
 .ls-tab-btn.active {
-    background: #4f46e5;
-    border-color: #4f46e5;
+    background: #312e81;
+    border-color: transparent;
     color: #ffffff;
-    box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+    box-shadow: none;
+}
+.ls-tab-btn:focus-visible,
+.ls-ms-btn:focus-visible {
+    outline: 2px solid #312e81;
+    outline-offset: 2px;
 }
 .lr-filter-card {
     background: #ffffff;
@@ -527,10 +536,10 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-filter-bar .form-select-sm,
 .ls-filter-bar .form-control-sm,
 .ls-filter-bar .btn-sm {
-    height: 26px;
-    font-size: 0.73rem;
-    padding-top: 0.12rem;
-    padding-bottom: 0.12rem;
+    height: 34px;
+    min-height: 34px;
+    font-size: 0.8rem;
+    border-radius: 8px;
 }
 .ls-filter-bar .form-select-sm,
 .ls-filter-bar .form-control-sm {
@@ -551,22 +560,25 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 .ls-filter-bar .form-select-sm {
     width: auto;
-    max-width: 165px;
+    min-width: 148px;
+    max-width: 220px;
 }
 .ls-ms-filter {
     position: relative;
 }
 .ls-ms-btn {
-    height: 26px;
-    font-size: 0.73rem;
-    padding: 0.12rem 0.5rem;
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
-    color: #1e293b;
+    height: 34px;
+    min-height: 34px;
+    font-size: 0.8rem;
+    padding: 0 0.7rem;
+    background: #ffffff;
+    border: 1px solid #d5d1de;
+    border-radius: 8px;
+    color: #241f33;
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    max-width: 175px;
+    max-width: 210px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1387,7 +1399,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                     <span class="text-secondary" style="font-size:0.74rem;">Metric:</span>
                     <div class="btn-group btn-group-sm" role="group" aria-label="Pivot Metric">
                         <?php foreach ($pivotMetricOptions as $mKey => $mLbl): ?>
-                            <button type="button" class="btn lr-pivot-metric-btn <?= $pivotMetric === $mKey ? 'btn-primary active' : 'btn-outline-secondary' ?>" data-metric="<?= htmlspecialchars($mKey, ENT_QUOTES, 'UTF-8') ?>" style="font-size:0.73rem;">
+                            <button type="button" class="btn lr-pivot-metric-btn <?= $pivotMetric === $mKey ? 'btn-primary active' : 'btn-outline-secondary' ?>" data-metric="<?= htmlspecialchars($mKey, ENT_QUOTES, 'UTF-8') ?>">
                                 <?= htmlspecialchars($mLbl, ENT_QUOTES, 'UTF-8') ?>
                             </button>
                         <?php endforeach; ?>
