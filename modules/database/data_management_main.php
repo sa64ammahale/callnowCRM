@@ -35,6 +35,14 @@ while ($u = mysqli_fetch_assoc($TBL_USERS_result)) {
     $telecallers[$u['ID']] = $u['NAME'];
 }
 
+$savedDmFilters = getUserPageFilterPreference($link, (int)USER_ID, 'data_management_main_filters');
+$dmDateType = in_array(($savedDmFilters['dateType'] ?? 'upload'), ['upload', 'dialed'], true) ? (string)$savedDmFilters['dateType'] : 'upload';
+$dmDateFrom = trim((string)($savedDmFilters['dateFrom'] ?? ''));
+$dmDateTo = trim((string)($savedDmFilters['dateTo'] ?? ''));
+$dmSearchQ = trim((string)($savedDmFilters['searchQ'] ?? ''));
+$dmStatus = trim((string)($savedDmFilters['status'] ?? ''));
+$dmPerPage = in_array((int)($savedDmFilters['perPage'] ?? 250), [100, 250, 500, 1000], true) ? (int)$savedDmFilters['perPage'] : 250;
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         header('Content-Type: application/json');
@@ -221,42 +229,44 @@ include __DIR__ . '/../../php_scripts/header.php';
                     <?php endif; ?>
                 </div>
             </div>
-            <!-- Primary Parent Date Filter Row -->
-            <div class="d-flex flex-wrap align-items-center gap-1 mt-1 pt-1 border-top">
-                <span class="text-muted fs-xs fw-semibold"><i class="bi bi-calendar3 me-1"></i>Date:</span>
-                <select id="dateType" class="form-select form-select-sm" style="width: auto; min-width: 130px; height: 26px; font-size: 0.74rem;" title="Choose date field to filter">
-                    <option value="upload" selected>Uploaded Date</option>
-                    <option value="dialed">Last Dialed Date</option>
-                </select>
-                <div class="d-flex align-items-center gap-1">
-                    <input type="date" id="dateFrom" class="form-control form-control-sm" style="width: 125px; height: 26px; font-size: 0.74rem;" title="Date From">
-                    <span class="text-muted fs-xs">to</span>
-                    <input type="date" id="dateTo" class="form-control form-control-sm" style="width: 125px; height: 26px; font-size: 0.74rem;" title="Date To">
-                </div>
-            </div>
-            <!-- Subsequent Filters Strip -->
-            <div class="d-flex flex-wrap align-items-center gap-1 mt-1 pt-1 border-top">
-                <div class="input-group input-group-sm" style="max-width: 280px; flex: 1 1 200px;">
-                    <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                    <input type="text" id="searchQ" class="form-control border-start-0 ps-0" placeholder="Search name, mobile, company, package...">
-                </div>
-                <select id="status" class="form-select form-select-sm" style="width: auto; min-width: 130px;">
-                    <option value="">All Statuses</option>
-                    <?php foreach ($statusOptions as $statusOption): ?>
-                        <option value="<?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <button type="button" id="clearFiltersBtn" class="btn btn-link btn-sm text-decoration-none text-muted p-0 px-1" title="Clear all filters">
-                    <i class="bi bi-x-circle me-1"></i>Reset
-                </button>
-                <div class="ms-auto d-flex align-items-center gap-1">
-                    <span class="text-muted fs-xs">Show:</span>
-                    <select id="perPage" class="form-select form-select-sm" style="width: auto; min-width: 80px;">
-                        <option value="100">100</option>
-                        <option value="250" selected>250</option>
-                        <option value="500">500</option>
-                        <option value="1000">1000</option>
+            <!-- Standardized Filter Grid: Column 1 = Dedicated Date | Column 2+ = 2x2 Filters Grid -->
+            <div class="crm-filter-shell mt-2 pt-2 border-top">
+                <div class="crm-filter-date-col">
+                    <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
+                    <select id="dateType" class="form-select form-select-sm" title="Choose date field to filter">
+                        <option value="upload" <?= $dmDateType === 'upload' ? 'selected' : '' ?>>Uploaded Date</option>
+                        <option value="dialed" <?= $dmDateType === 'dialed' ? 'selected' : '' ?>>Last Dialed Date</option>
                     </select>
+                    <input type="date" id="dateFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateFrom, ENT_QUOTES, 'UTF-8') ?>" title="Date From">
+                    <input type="date" id="dateTo" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateTo, ENT_QUOTES, 'UTF-8') ?>" title="Date To">
+                </div>
+                <div class="crm-filter-main-col">
+                    <div class="crm-filters-box">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <span class="crm-filter-section-hdr"><i class="bi bi-funnel-fill"></i> Filters</span>
+                            <button type="button" id="clearFiltersBtn" class="btn btn-outline-secondary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;" title="Clear all filters">
+                                <i class="bi bi-arrow-counterclockwise"></i> Reset
+                            </button>
+                        </div>
+                        <div class="crm-filter-2x2">
+                            <div class="input-group input-group-sm" style="grid-column: 1 / -1;">
+                                <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                                <input type="text" id="searchQ" class="form-control border-start-0 ps-0" value="<?= htmlspecialchars($dmSearchQ, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search name, mobile, company, package...">
+                            </div>
+                            <select id="status" class="form-select form-select-sm">
+                                <option value="">All Statuses</option>
+                                <?php foreach ($statusOptions as $statusOption): ?>
+                                    <option value="<?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?>" <?= $dmStatus === $statusOption ? 'selected' : '' ?>><?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <select id="perPage" class="form-select form-select-sm" title="Rows per page">
+                                <option value="100" <?= $dmPerPage === 100 ? 'selected' : '' ?>>Show: 100</option>
+                                <option value="250" <?= $dmPerPage === 250 ? 'selected' : '' ?>>Show: 250</option>
+                                <option value="500" <?= $dmPerPage === 500 ? 'selected' : '' ?>>Show: 500</option>
+                                <option value="1000" <?= $dmPerPage === 1000 ? 'selected' : '' ?>>Show: 1000</option>
+                            </select>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -631,13 +641,34 @@ $(document).ready(function() {
         form.remove();
     });
 
+    function saveDmFilterState(clearFlag) {
+        fetch((typeof APP_BASE !== 'undefined' ? APP_BASE : '') + 'php_scripts/filter_state_ajax.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                csrf_token: (typeof APP_CSRF !== 'undefined' ? APP_CSRF : ''),
+                page_key: 'data_management_main_filters',
+                clear: !!clearFlag,
+                state: {
+                    dateType: $('#dateType').val() || 'upload',
+                    dateFrom: $('#dateFrom').val() || '',
+                    dateTo: $('#dateTo').val() || '',
+                    searchQ: $('#searchQ').val() || '',
+                    status: $('#status').val() || '',
+                    perPage: $('#perPage').val() || '250'
+                }
+            })
+        }).catch(function () {});
+    }
+
     let searchTimer = null;
     $('#searchQ').on('input', function() {
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(function() { table.ajax.reload(); }, 350);
+        searchTimer = setTimeout(function() { saveDmFilterState(false); table.ajax.reload(); }, 350);
     });
 
     $('#status, #dateType, #dateFrom, #dateTo').on('change', function() {
+        saveDmFilterState(false);
         table.ajax.reload();
     });
 
@@ -647,10 +678,12 @@ $(document).ready(function() {
         $('#dateType').val('upload');
         $('#dateFrom').val('');
         $('#dateTo').val('');
+        saveDmFilterState(true);
         table.ajax.reload();
     });
 
     $('#perPage').on('change', function() {
+        saveDmFilterState(false);
         table.page.len(parseInt($(this).val(), 10)).draw();
     });
 });

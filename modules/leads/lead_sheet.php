@@ -27,7 +27,7 @@ if (!in_array($activeTab, $validTabs, true)) {
 $activeView = strtolower(trim((string)($_GET['view'] ?? 'sheet'))) === 'kanban' ? 'kanban' : 'sheet';
 
 $filterPrefPageKey = 'lead_sheet_filters_' . $sheetMode;
-$filterKeys = ['range', 'from', 'to', 'bank', 'status', 'officer_id', 'assigned_to', 'team_id', 'loan_type', 'q'];
+$filterKeys = ['tab', 'range', 'from', 'to', 'bank', 'status', 'officer_id', 'assigned_to', 'team_id', 'loan_type', 'q'];
 $hasExplicitFilters = false;
 foreach ($filterKeys as $filterKey) {
     if (array_key_exists($filterKey, $_GET)) {
@@ -39,6 +39,15 @@ $savedFilterPref = $hasExplicitFilters ? [] : getUserPageFilterPreference($link,
 $filterValue = static function (string $key, $fallback = '') use ($savedFilterPref) {
     return $savedFilterPref[$key] ?? $fallback;
 };
+if (!array_key_exists('tab', $_GET) && !empty($savedFilterPref['tab'])) {
+    $savedTab = strtolower(trim((string)$savedFilterPref['tab']));
+    $allowedSavedTabs = $isSalesMode
+        ? ['sales_all', 'sales_new', 'sales_followup', 'sales_doc_pickup', 'rework', 'sales_rejected']
+        : ['login_all', 'login_queue', 'login_cases', 'hold_abnd', 'sanctioned', 'disbursed', 'rejected'];
+    if (in_array($savedTab, $allowedSavedTabs, true)) {
+        $activeTab = $savedTab;
+    }
+}
 
 $prefillSearch = trim((string)($_GET['q'] ?? $filterValue('q')));
 $prefillBanks = parseLeadFilterMultiValues($_GET['bank'] ?? $filterValue('bank', []));
@@ -880,12 +889,13 @@ include __DIR__ . '/../../php_scripts/header.php';
 </div>
 <?php endif; ?>
 
-<!-- Compact Unified Filter Hierarchy (Date -> Queue Tabs -> Subsequent Filters) -->
-<div class="card mb-2 shadow-sm">
-    <div class="card-body ls-filter-bar">
-        <div class="d-flex flex-wrap align-items-center gap-1 pb-1 mb-1 border-bottom">
-            <span class="text-muted fw-semibold" style="font-size:0.72rem;"><i class="bi bi-calendar3 me-1"></i>Date:</span>
-            <select id="lsFilterRange" class="form-select form-select-sm" title="Date Window">
+<!-- Standardized Filter Grid: Column 1 = Dedicated Date | Column 2+ = Quick Options & 2x2 Filters Grid -->
+<div class="crm-filter-card ls-filter-bar">
+    <div class="crm-filter-shell">
+        <!-- Column 1: Dedicated Date Filter -->
+        <div class="crm-filter-date-col">
+            <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
+            <select id="lsFilterRange" class="form-select form-select-sm w-100" title="Date Window">
                 <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>Date: All Time</option>
                 <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
                 <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
@@ -896,130 +906,141 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
             </select>
             <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateFromWrap">
-                <input type="date" id="lsFilterFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
+                <input type="date" id="lsFilterFrom" class="form-control form-control-sm w-100" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
             </div>
             <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateToWrap">
-                <input type="date" id="lsFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
+                <input type="date" id="lsFilterTo" class="form-control form-control-sm w-100" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
             </div>
         </div>
 
-        <div class="ls-tabs-wrap" id="lsQueueTabs">
-        <?php if ($isSalesMode): ?>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_all' ? 'active' : '' ?>" data-tab="sales_all">
-                <i class="bi bi-grid"></i> All Sales <span class="ls-tab-badge" id="tabCount_sales_all">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_new' ? 'active' : '' ?>" data-tab="sales_new">
-                <i class="bi bi-person-badge"></i> <?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_new">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_followup' ? 'active' : '' ?>" data-tab="sales_followup">
-                <i class="bi bi-arrow-repeat"></i> <?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_followup">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_doc_pickup' ? 'active' : '' ?>" data-tab="sales_doc_pickup">
-                <i class="bi bi-file-earmark-check"></i> <?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_doc_pickup">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'rework' ? 'active' : '' ?>" data-tab="rework">
-                <i class="bi bi-arrow-counterclockwise"></i> <?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_rework">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_rejected' ? 'active' : '' ?>" data-tab="sales_rejected">
-                <i class="bi bi-x-octagon"></i> <?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_rejected">0</span>
-            </button>
-        <?php else: ?>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_all' ? 'active' : '' ?>" data-tab="login_all">
-                <i class="bi bi-grid"></i> All Cases <span class="ls-tab-badge" id="tabCount_login_all">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_queue' ? 'active' : '' ?>" data-tab="login_queue">
-                <i class="bi bi-inbox"></i> Login Queue <span class="ls-tab-badge" id="tabCount_login_queue">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_cases' ? 'active' : '' ?>" data-tab="login_cases">
-                <i class="bi bi-bank"></i> Login &amp; Cases <span class="ls-tab-badge" id="tabCount_login_cases">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'hold_abnd' ? 'active' : '' ?>" data-tab="hold_abnd">
-                <i class="bi bi-pause-circle"></i> Hold (A.B.N.D) <span class="ls-tab-badge" id="tabCount_hold_abnd">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sanctioned' ? 'active' : '' ?>" data-tab="sanctioned">
-                <i class="bi bi-patch-check"></i> Sanctioned <span class="ls-tab-badge" id="tabCount_sanctioned">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'disbursed' ? 'active' : '' ?>" data-tab="disbursed">
-                <i class="bi bi-cash-coin"></i> Disbursed <span class="ls-tab-badge" id="tabCount_disbursed">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'rejected' ? 'active' : '' ?>" data-tab="rejected">
-                <i class="bi bi-x-octagon"></i> Rejected <span class="ls-tab-badge" id="tabCount_rejected">0</span>
-            </button>
-        <?php endif; ?>
-        </div>
+        <!-- Column 2+: Quick Options & 2x2 Filters Grid -->
+        <div class="crm-filter-main-col">
+            <div class="crm-quick-options-box">
+                <span class="crm-filter-section-hdr"><i class="bi bi-lightning-charge-fill"></i> Quick Options</span>
+                <div class="ls-tabs-wrap mb-0" id="lsQueueTabs">
+                <?php if ($isSalesMode): ?>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_all' ? 'active' : '' ?>" data-tab="sales_all">
+                        <i class="bi bi-grid"></i> All Sales <span class="ls-tab-badge" id="tabCount_sales_all">0</span>
+                    </button>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_new' ? 'active' : '' ?>" data-tab="sales_new">
+                        <i class="bi bi-person-badge"></i> <?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_new">0</span>
+                    </button>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_followup' ? 'active' : '' ?>" data-tab="sales_followup">
+                        <i class="bi bi-arrow-repeat"></i> <?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_followup">0</span>
+                    </button>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_doc_pickup' ? 'active' : '' ?>" data-tab="sales_doc_pickup">
+                        <i class="bi bi-file-earmark-check"></i> <?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_doc_pickup">0</span>
+                    </button>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'rework' ? 'active' : '' ?>" data-tab="rework">
+                        <i class="bi bi-arrow-counterclockwise"></i> <?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_rework">0</span>
+                    </button>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_rejected' ? 'active' : '' ?>" data-tab="sales_rejected">
+                        <i class="bi bi-x-octagon"></i> <?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_rejected">0</span>
+                    </button>
+                <?php else: ?>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'login_all' ? 'active' : '' ?>" data-tab="login_all">
+                        <i class="bi bi-grid"></i> All Cases <span class="ls-tab-badge" id="tabCount_login_all">0</span>
+                    </button>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'login_queue' ? 'active' : '' ?>" data-tab="login_queue">
+                        <i class="bi bi-inbox"></i> Login Queue <span class="ls-tab-badge" id="tabCount_login_queue">0</span>
+                    </button>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'login_cases' ? 'active' : '' ?>" data-tab="login_cases">
+                        <i class="bi bi-bank"></i> Login &amp; Cases <span class="ls-tab-badge" id="tabCount_login_cases">0</span>
+                    </button>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'hold_abnd' ? 'active' : '' ?>" data-tab="hold_abnd">
+                        <i class="bi bi-pause-circle"></i> Hold (A.B.N.D) <span class="ls-tab-badge" id="tabCount_hold_abnd">0</span>
+                    </button>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sanctioned' ? 'active' : '' ?>" data-tab="sanctioned">
+                        <i class="bi bi-patch-check"></i> Sanctioned <span class="ls-tab-badge" id="tabCount_sanctioned">0</span>
+                    </button>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'disbursed' ? 'active' : '' ?>" data-tab="disbursed">
+                        <i class="bi bi-cash-coin"></i> Disbursed <span class="ls-tab-badge" id="tabCount_disbursed">0</span>
+                    </button>
+                    <button type="button" class="ls-tab-btn <?= $activeTab === 'rejected' ? 'active' : '' ?>" data-tab="rejected">
+                        <i class="bi bi-x-octagon"></i> Rejected <span class="ls-tab-badge" id="tabCount_rejected">0</span>
+                    </button>
+                <?php endif; ?>
+                </div>
+            </div>
 
-        <div class="d-flex flex-wrap align-items-center gap-1">
-            <?php
-            $renderMsFilter = static function (string $key, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
-                $cnt = count($selectedValues);
-                $btnLabel = $cnt > 0 ? ($countLabel . ' (' . $cnt . ')') : $defaultLabel;
-                $activeCls = $cnt > 0 ? ' active' : '';
-            ?>
-            <div class="dropdown ls-ms-filter" data-filter-key="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>" data-default-label="<?= htmlspecialchars($defaultLabel, ENT_QUOTES, 'UTF-8') ?>" data-count-label="<?= htmlspecialchars($countLabel, ENT_QUOTES, 'UTF-8') ?>">
-                <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-                    <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
-                </button>
-                <div class="dropdown-menu ls-ms-menu shadow-lg p-2">
-                    <input type="text" class="form-control form-control-sm ls-ms-search mb-1" placeholder="Search...">
-                    <div class="d-flex justify-content-between gap-1 mb-1 px-1">
-                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ls-ms-select-all" style="font-size:0.72rem;">Select All</button>
-                        <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none ls-ms-clear" style="font-size:0.72rem;">Clear</button>
+            <div class="crm-filters-box">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <span class="crm-filter-section-hdr"><i class="bi bi-funnel-fill"></i> Filters</span>
+                    <button type="button" id="lsResetFiltersBtn" class="btn btn-outline-secondary btn-sm py-0 px-2" style="height:22px;font-size:0.68rem;">
+                        <i class="bi bi-arrow-counterclockwise"></i> Reset
+                    </button>
+                </div>
+                <div class="crm-filter-2x2">
+                    <?php
+                    $renderMsFilter = static function (string $key, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
+                        $cnt = count($selectedValues);
+                        $btnLabel = $cnt > 0 ? ($countLabel . ' (' . $cnt . ')') : $defaultLabel;
+                        $activeCls = $cnt > 0 ? ' active' : '';
+                    ?>
+                    <div class="dropdown ls-ms-filter" data-filter-key="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>" data-default-label="<?= htmlspecialchars($defaultLabel, ENT_QUOTES, 'UTF-8') ?>" data-count-label="<?= htmlspecialchars($countLabel, ENT_QUOTES, 'UTF-8') ?>">
+                        <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                            <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
+                        </button>
+                        <div class="dropdown-menu ls-ms-menu shadow-lg p-2">
+                            <input type="text" class="form-control form-control-sm ls-ms-search mb-1" placeholder="Search...">
+                            <div class="d-flex justify-content-between gap-1 mb-1 px-1">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ls-ms-select-all" style="font-size:0.72rem;">Select All</button>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none ls-ms-clear" style="font-size:0.72rem;">Clear</button>
+                            </div>
+                            <div class="ls-ms-list">
+                                <?php foreach ($items as $item): ?>
+                                    <?php if (!empty($item['group'])): ?>
+                                        <div class="ls-ms-group-hdr"><?= htmlspecialchars((string)$item['group'], ENT_QUOTES, 'UTF-8') ?></div>
+                                        <?php continue; ?>
+                                    <?php endif; ?>
+                                    <?php
+                                    $val = (string)($item['value'] ?? '');
+                                    $lbl = (string)($item['label'] ?? $val);
+                                    $isChk = in_array($item['cmp'] ?? $val, $selectedValues, true);
+                                    ?>
+                                    <label class="ls-ms-item" data-search="<?= htmlspecialchars(strtolower($lbl), ENT_QUOTES, 'UTF-8') ?>">
+                                        <input type="checkbox" class="form-check-input ls-ms-cb" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>"<?= $isChk ? ' checked' : '' ?>>
+                                        <span class="text-truncate"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
                     </div>
-                    <div class="ls-ms-list">
-                        <?php foreach ($items as $item): ?>
-                            <?php if (!empty($item['group'])): ?>
-                                <div class="ls-ms-group-hdr"><?= htmlspecialchars((string)$item['group'], ENT_QUOTES, 'UTF-8') ?></div>
-                                <?php continue; ?>
-                            <?php endif; ?>
-                            <?php
-                            $val = (string)($item['value'] ?? '');
-                            $lbl = (string)($item['label'] ?? $val);
-                            $isChk = in_array($item['cmp'] ?? $val, $selectedValues, true);
-                            ?>
-                            <label class="ls-ms-item" data-search="<?= htmlspecialchars(strtolower($lbl), ENT_QUOTES, 'UTF-8') ?>">
-                                <input type="checkbox" class="form-check-input ls-ms-cb" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>"<?= $isChk ? ' checked' : '' ?>>
-                                <span class="text-truncate"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
-                            </label>
-                        <?php endforeach; ?>
+                    <?php
+                    };
+
+                    $bankItems = array_map(static fn (string $bn): array => ['value' => $bn, 'label' => $bn], $bankFilterOptions);
+                    $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $prefillBanks);
+
+                    $statusItems = [];
+                    if ($isSalesMode) {
+                        $statusItems[] = ['group' => 'Sales Stage'];
+                        foreach ($salesStageOptions as $sg) {
+                            $statusItems[] = ['value' => $sg, 'cmp' => strtoupper($sg), 'label' => (string)($salesStageMeta[$sg]['label'] ?? $sg)];
+                        }
+                    } else {
+                        $statusItems[] = ['group' => 'Login / Case Status'];
+                        foreach ($caseStatusOptions as $st) {
+                            $statusItems[] = ['value' => $st, 'cmp' => strtoupper($st), 'label' => (string)($caseStatusMeta[$st]['label'] ?? $st)];
+                        }
+                    }
+                    $renderMsFilter('status', 'All Statuses', 'Status', $statusItems, $prefillStatuses);
+
+                    $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
+                    $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $prefillOfficerIds);
+
+                    $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
+                    $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $prefillTeamIds);
+
+                    $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
+                    $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $prefillLoanTypes);
+                    ?>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text" id="lsFilterSearch" class="form-control form-control-sm" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search customer, mobile, bank, app...">
                     </div>
                 </div>
             </div>
-            <?php
-            };
-
-            $bankItems = array_map(static fn (string $bn): array => ['value' => $bn, 'label' => $bn], $bankFilterOptions);
-            $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $prefillBanks);
-
-            $statusItems = [];
-            if ($isSalesMode) {
-                $statusItems[] = ['group' => 'Sales Stage'];
-                foreach ($salesStageOptions as $sg) {
-                    $statusItems[] = ['value' => $sg, 'cmp' => strtoupper($sg), 'label' => (string)($salesStageMeta[$sg]['label'] ?? $sg)];
-                }
-            } else {
-                $statusItems[] = ['group' => 'Login / Case Status'];
-                foreach ($caseStatusOptions as $st) {
-                    $statusItems[] = ['value' => $st, 'cmp' => strtoupper($st), 'label' => (string)($caseStatusMeta[$st]['label'] ?? $st)];
-                }
-            }
-            $renderMsFilter('status', 'All Statuses', 'Status', $statusItems, $prefillStatuses);
-
-            $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
-            $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $prefillOfficerIds);
-
-            $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
-            $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $prefillTeamIds);
-
-            $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
-            $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $prefillLoanTypes);
-            ?>
-            <div class="input-group input-group-sm ls-filter-search-wrap">
-                <span class="input-group-text"><i class="bi bi-search"></i></span>
-                <input type="text" id="lsFilterSearch" class="form-control form-control-sm" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search customer, mobile, bank, app...">
-            </div>
-            <button type="button" id="lsResetFiltersBtn" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-arrow-counterclockwise"></i> Reset
-            </button>
         </div>
     </div>
 </div>
@@ -2129,6 +2150,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 
     function getActiveFilterPayload() {
         return {
+            tab: activeTab,
             range: $('#lsFilterRange').val() || 'this_month',
             from: $('#lsFilterFrom').val() || '',
             to: $('#lsFilterTo').val() || '',
@@ -2249,6 +2271,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         $('#lsQueueTabs .ls-tab-btn').removeClass('active');
         $(this).addClass('active');
         activeTab = $(this).data('tab');
+        saveActiveFilterPreferences();
         if (activeView === 'kanban') {
             setActiveView('sheet');
         } else {

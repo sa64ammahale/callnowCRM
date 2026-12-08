@@ -1,5 +1,10 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Standardized 2x2 Filter Grid Architecture & Global State Persistence
+- **Grid Architecture (`assets/css/app-theme.css`)**: Added `.crm-filter-card`, `.crm-filter-shell` (Column 1 dedicated to Date, Column 2+ for Quick Options + Filters), `.crm-quick-options-box`, `.crm-filters-box`, and `.crm-filter-2x2` (2x2 grid for subsequent filter controls), applied across `lead_sheet.php`, `leads_reports.php`, `call_history.php`, `manage_activity.php`, `Reports.php`, and `data_management_main.php`.
+- **Global Per-User Filter Persistence (`php_scripts/filter_helpers.php`, `php_scripts/filter_state_ajax.php`)**: Promoted `user_page_filters` helpers (`resolvePersistedGetFilters()`, `getUserPageFilterPreference()`, `saveUserPageFilterPreference()`, `clearUserPageFilterPreference()`) into `auth.php` so all filter selections (including Quick Option tabs) persist across page reloads and re-logins.
+- **Validation**: Verified via `tests/test_filter_architecture.php` and `tests/test_lead_data_isolation.php` (all assertions pass).
+
 ## Completed Fix (2026-12-08): Primary Date Filter Hierarchy & Login Sheet Quick Filters
 - **Primary Date Filter Hierarchy**: Positioned the Date filter at the top as the primary parent filter with all subsequent filters below it across `modules/leads/lead_sheet.php` (above Queue Tabs & secondary filter bar), `modules/leads/leads_reports.php`, `modules/logs/call_history.php`, `modules/logs/manage_activity.php`, and `modules/database/data_management_main.php`.
 - **Login Entry Sheet Quick Filters**: Added `Sanctioned` (`sanctioned`) and `Hold (A.B.N.D)` (`hold_abnd`) quick filter tabs after `Rejected` in `modules/leads/lead_sheet.php` and `modules/leads/lead_sheet_service.php`.

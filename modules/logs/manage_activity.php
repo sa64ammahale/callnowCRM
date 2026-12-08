@@ -81,12 +81,19 @@ $perPage = 15;
 $page = max(1, intval($_GET['page'] ?? 1));
 $offset = ($page - 1) * $perPage;
 
-$filter_user = $_GET['filter_user'] ?? '';
-$filter_action = $_GET['filter_action'] ?? '';
-$filter_table = $_GET['filter_table'] ?? '';
-$q = trim($_GET['q'] ?? '');
-$date_from = $_GET['date_from'] ?? '';
-$date_to = $_GET['date_to'] ?? '';
+$persistedMa = resolvePersistedGetFilters(
+    $link,
+    (int)USER_ID,
+    'manage_activity_filters',
+    ['filter_user', 'filter_action', 'filter_table', 'q', 'date_from', 'date_to'],
+    ['filter_user' => '', 'filter_action' => '', 'filter_table' => '', 'q' => '', 'date_from' => '', 'date_to' => '']
+);
+$filter_user = (string)($persistedMa['filter_user'] ?? '');
+$filter_action = (string)($persistedMa['filter_action'] ?? '');
+$filter_table = (string)($persistedMa['filter_table'] ?? '');
+$q = trim((string)($persistedMa['q'] ?? ''));
+$date_from = (string)($persistedMa['date_from'] ?? '');
+$date_to = (string)($persistedMa['date_to'] ?? '');
 
 $where = [];
 $types = '';
@@ -327,63 +334,56 @@ $baseQuery = $_GET;
         </div>
     </div>
 
-    <!-- Filter Toolbar -->
-    <div class="crm-card mb-2 p-2">
+    <!-- Standardized Filter Grid: Column 1 = Dedicated Date | Column 2+ = 2x2 Filters Grid -->
+    <div class="crm-filter-card">
         <form method="GET">
-            <div class="row g-1 align-items-end pb-1 mb-1 border-bottom">
-                <div class="col-6 col-sm-3 col-md-2">
-                    <label class="form-label small text-muted mb-1"><i class="bi bi-calendar3 me-1"></i>From Date</label>
-                    <input type="date" name="date_from" class="form-control form-control-sm" value="<?= htmlspecialchars($date_from); ?>">
+            <div class="crm-filter-shell">
+                <div class="crm-filter-date-col">
+                    <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
+                    <input type="date" name="date_from" class="form-control form-control-sm" value="<?= htmlspecialchars($date_from); ?>" title="From Date">
+                    <input type="date" name="date_to" class="form-control form-control-sm" value="<?= htmlspecialchars($date_to); ?>" title="To Date">
                 </div>
-
-                <div class="col-6 col-sm-3 col-md-2">
-                    <label class="form-label small text-muted mb-1">To Date</label>
-                    <input type="date" name="date_to" class="form-control form-control-sm" value="<?= htmlspecialchars($date_to); ?>">
-                </div>
-            </div>
-
-            <div class="row g-1 align-items-end">
-                <div class="col-12 col-sm-6 col-md-3">
-                    <label class="form-label small text-muted mb-1">User</label>
-                    <select name="filter_user" class="form-select form-select-sm" <?= isBackOffice() ? 'disabled' : '' ?>>
-                        <option value=""><?= isBackOffice() ? 'My Activity Only' : 'All Users' ?></option>
-                        <?php foreach ($TBL_USERSList as $uid => $uname): ?>
-                            <option value="<?= (int)$uid; ?>" <?= (string)$uid === (string)$filter_user ? 'selected' : '' ?>><?= htmlspecialchars($uname); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <?php if (isBackOffice()): ?>
-                        <input type="hidden" name="filter_user" value="<?= (int)USER_ID ?>">
-                    <?php endif; ?>
-                </div>
-
-                <div class="col-6 col-sm-3 col-md-3">
-                    <label class="form-label small text-muted mb-1">Action Type</label>
-                    <select name="filter_action" class="form-select form-select-sm">
-                        <option value="">All Actions</option>
-                        <?php foreach ($actionTypes as $a): ?>
-                            <option value="<?= htmlspecialchars($a); ?>" <?= $a === $filter_action ? 'selected' : '' ?>><?= htmlspecialchars($a); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="col-6 col-sm-3 col-md-3">
-                    <label class="form-label small text-muted mb-1">Target Table</label>
-                    <select name="filter_table" class="form-select form-select-sm">
-                        <option value="">All Tables</option>
-                        <?php foreach ($targetTables as $t): ?>
-                            <option value="<?= htmlspecialchars($t); ?>" <?= $t === $filter_table ? 'selected' : '' ?>><?= htmlspecialchars($t); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="col-12 col-md-3">
-                    <label class="form-label small text-muted mb-1">Search Details</label>
-                    <div class="input-group input-group-sm">
-                        <input type="text" name="q" class="form-control" placeholder="Search keywords..." value="<?= htmlspecialchars($q); ?>">
-                        <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i></button>
-                        <?php if ($filter_user !== '' || $filter_action !== '' || $filter_table !== '' || $date_from !== '' || $date_to !== '' || $q !== ''): ?>
-                            <a href="manage_activity.php" class="btn btn-outline-secondary" title="Reset Filters"><i class="bi bi-x-lg"></i></a>
-                        <?php endif; ?>
+                <div class="crm-filter-main-col">
+                    <div class="crm-filters-box">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <span class="crm-filter-section-hdr"><i class="bi bi-funnel-fill"></i> Filters</span>
+                            <div class="d-flex align-items-center gap-1">
+                                <button class="btn btn-primary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;" type="submit">
+                                    <i class="bi bi-search me-1"></i>Apply
+                                </button>
+                                <?php if ($filter_user !== '' || $filter_action !== '' || $filter_table !== '' || $date_from !== '' || $date_to !== '' || $q !== ''): ?>
+                                    <a href="manage_activity.php?reset_filters=1" class="btn btn-outline-secondary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;" title="Reset Filters">
+                                        <i class="bi bi-arrow-counterclockwise"></i> Reset
+                                    </a>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <div class="crm-filter-2x2">
+                            <div>
+                                <select name="filter_user" class="form-select form-select-sm" <?= isBackOffice() ? 'disabled' : '' ?> title="User">
+                                    <option value=""><?= isBackOffice() ? 'My Activity Only' : 'All Users' ?></option>
+                                    <?php foreach ($TBL_USERSList as $uid => $uname): ?>
+                                        <option value="<?= (int)$uid; ?>" <?= (string)$uid === (string)$filter_user ? 'selected' : '' ?>><?= htmlspecialchars($uname); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <?php if (isBackOffice()): ?>
+                                    <input type="hidden" name="filter_user" value="<?= (int)USER_ID ?>">
+                                <?php endif; ?>
+                            </div>
+                            <select name="filter_action" class="form-select form-select-sm" title="Action Type">
+                                <option value="">All Actions</option>
+                                <?php foreach ($actionTypes as $a): ?>
+                                    <option value="<?= htmlspecialchars($a); ?>" <?= $a === $filter_action ? 'selected' : '' ?>><?= htmlspecialchars($a); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <select name="filter_table" class="form-select form-select-sm" title="Target Table">
+                                <option value="">All Tables</option>
+                                <?php foreach ($targetTables as $t): ?>
+                                    <option value="<?= htmlspecialchars($t); ?>" <?= $t === $filter_table ? 'selected' : '' ?>><?= htmlspecialchars($t); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <input type="text" name="q" class="form-control form-control-sm" placeholder="Search details..." value="<?= htmlspecialchars($q); ?>">
+                        </div>
                     </div>
                 </div>
             </div>

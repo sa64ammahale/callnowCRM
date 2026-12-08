@@ -54,11 +54,18 @@ if (!function_exists('ensureCallHistorySchema')) {
 }
 ensureCallHistorySchema($link);
 
-$sourceFilter = $_GET['source'] ?? 'all';
-$statusFilter = $_GET['status'] ?? '';
-$dateFrom = $_GET['from'] ?? '';
-$dateTo = $_GET['to'] ?? '';
-$search = trim($_GET['search'] ?? '');
+$persistedCh = resolvePersistedGetFilters(
+    $link,
+    (int)USER_ID,
+    'call_history_filters',
+    ['source', 'status', 'from', 'to', 'search'],
+    ['source' => 'all', 'status' => '', 'from' => '', 'to' => '', 'search' => '']
+);
+$sourceFilter = (string)($persistedCh['source'] ?? 'all');
+$statusFilter = (string)($persistedCh['status'] ?? '');
+$dateFrom = (string)($persistedCh['from'] ?? '');
+$dateTo = (string)($persistedCh['to'] ?? '');
+$search = trim((string)($persistedCh['search'] ?? ''));
 $page = max(1, (int)($_GET['page'] ?? 1));
 $limit = min(100, max(10, (int)($_GET['limit'] ?? 25)));
 $offset = ($page - 1) * $limit;
@@ -294,58 +301,49 @@ include __DIR__ . '/../../php_scripts/header.php';
         </div>
     </div>
 
-    <!-- Filter Card -->
-    <div class="crm-card mb-2">
-        <div class="crm-card-body py-1 px-2">
-            <form method="GET">
-                <div class="row g-1 align-items-center pb-1 mb-1 border-bottom">
-                    <div class="col-md-2 col-6">
-                        <label class="form-label fs-xs mb-1" for="from"><i class="bi bi-calendar3 me-1"></i>From Date</label>
-                        <input type="date" name="from" id="from" class="form-control form-control-sm" value="<?= htmlspecialchars($dateFrom) ?>">
-                    </div>
-                    <div class="col-md-2 col-6">
-                        <label class="form-label fs-xs mb-1" for="to">To Date</label>
-                        <input type="date" name="to" id="to" class="form-control form-control-sm" value="<?= htmlspecialchars($dateTo) ?>">
-                    </div>
+    <!-- Standardized Filter Grid: Column 1 = Dedicated Date | Column 2+ = 2x2 Filters Grid -->
+    <div class="crm-filter-card">
+        <form method="GET">
+            <div class="crm-filter-shell">
+                <div class="crm-filter-date-col">
+                    <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
+                    <input type="date" name="from" id="from" class="form-control form-control-sm" value="<?= htmlspecialchars($dateFrom) ?>" title="From Date">
+                    <input type="date" name="to" id="to" class="form-control form-control-sm" value="<?= htmlspecialchars($dateTo) ?>" title="To Date">
                 </div>
-                <div class="row g-1 align-items-end">
-                    <div class="col-md-2 col-6">
-                        <label class="form-label fs-xs mb-1" for="source">Source DB</label>
-                        <select name="source" id="source" class="form-select form-select-sm">
-                            <option value="all" <?= $sourceFilter==='all'?'selected':'' ?>>All Sources</option>
-                            <option value="TEMP" <?= $sourceFilter==='TEMP'?'selected':'' ?>>Temporary DB</option>
-                            <option value="MAIN" <?= $sourceFilter==='MAIN'?'selected':'' ?>>Main DB</option>
-                            <option value="LEADS" <?= $sourceFilter==='LEADS'?'selected':'' ?>>Leads</option>
-                        </select>
-                    </div>
-                    <div class="col-md-3 col-6">
-                        <label class="form-label fs-xs mb-1" for="status">Call Status</label>
-                        <select name="status" id="status" class="form-select form-select-sm">
-                            <option value="">All Statuses</option>
-                            <?php foreach ($statusesList as $s): ?>
-                                <option value="<?= htmlspecialchars($s) ?>" <?= $statusFilter===$s?'selected':'' ?>><?= htmlspecialchars($s) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-md-5 col-12">
-                        <label class="form-label fs-xs mb-1" for="search">Customer / Notes</label>
-                        <input type="text" name="search" id="search" class="form-control form-control-sm" placeholder="Name, mobile, or note..." value="<?= htmlspecialchars($search) ?>">
-                    </div>
-                    <div class="col-md-1 col-6">
-                        <button type="submit" class="btn btn-primary btn-sm w-100">
-                            <i class="bi bi-funnel me-1"></i> Filter
-                        </button>
-                    </div>
-                    <?php if ($sourceFilter !== 'all' || $statusFilter !== '' || $dateFrom || $dateTo || $search): ?>
-                        <div class="col-md-1 col-6">
-                            <a href="<?= htmlspecialchars($_SERVER['PHP_SELF']) ?>" class="btn btn-secondary btn-sm w-100" title="Reset Filters">
-                                <i class="bi bi-arrow-counterclockwise"></i>
-                            </a>
+                <div class="crm-filter-main-col">
+                    <div class="crm-filters-box">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <span class="crm-filter-section-hdr"><i class="bi bi-funnel-fill"></i> Filters</span>
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="submit" class="btn btn-primary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;">
+                                    <i class="bi bi-funnel me-1"></i>Filter
+                                </button>
+                                <?php if ($sourceFilter !== 'all' || $statusFilter !== '' || $dateFrom || $dateTo || $search): ?>
+                                    <a href="<?= htmlspecialchars($_SERVER['PHP_SELF'] . '?reset_filters=1') ?>" class="btn btn-outline-secondary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;" title="Reset Filters">
+                                        <i class="bi bi-arrow-counterclockwise"></i> Reset
+                                    </a>
+                                <?php endif; ?>
+                            </div>
                         </div>
-                    <?php endif; ?>
+                        <div class="crm-filter-2x2">
+                            <select name="source" id="source" class="form-select form-select-sm" title="Source DB">
+                                <option value="all" <?= $sourceFilter==='all'?'selected':'' ?>>All Sources</option>
+                                <option value="TEMP" <?= $sourceFilter==='TEMP'?'selected':'' ?>>Temporary DB</option>
+                                <option value="MAIN" <?= $sourceFilter==='MAIN'?'selected':'' ?>>Main DB</option>
+                                <option value="LEADS" <?= $sourceFilter==='LEADS'?'selected':'' ?>>Leads</option>
+                            </select>
+                            <select name="status" id="status" class="form-select form-select-sm" title="Call Status">
+                                <option value="">All Statuses</option>
+                                <?php foreach ($statusesList as $s): ?>
+                                    <option value="<?= htmlspecialchars($s) ?>" <?= $statusFilter===$s?'selected':'' ?>><?= htmlspecialchars($s) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <input type="text" name="search" id="search" class="form-control form-control-sm" style="grid-column: 1 / -1;" placeholder="Search customer name, mobile, or note..." value="<?= htmlspecialchars($search) ?>">
+                        </div>
+                    </div>
                 </div>
-            </form>
-        </div>
+            </div>
+        </form>
     </div>
 
     <!-- Table Card -->

@@ -48,14 +48,30 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['save_targets'
 }
 
 // Date range (default: Today) + presets
-$range            = $_GET['range'] ?? 'today';
-$from             = $_GET['from'] ?? '';
-$to               = $_GET['to']   ?? '';
-$team_filter      = $_GET['team'] ?? '';
-$manager_filter   = $_GET['manager'] ?? '';
-$supervisor_filter= $_GET['supervisor'] ?? '';
-$loan_type_filter = $_GET['loan_type'] ?? '';
-$active_tab       = $_GET['tab'] ?? ($selected_user_id ? 'drilldown' : 'overview');
+$persistedCr = resolvePersistedGetFilters(
+    $link,
+    (int)USER_ID,
+    'call_reports_filters',
+    ['range', 'from', 'to', 'team', 'manager', 'supervisor', 'loan_type', 'tab'],
+    [
+        'range' => 'today',
+        'from' => '',
+        'to' => '',
+        'team' => '',
+        'manager' => '',
+        'supervisor' => '',
+        'loan_type' => '',
+        'tab' => $selected_user_id ? 'drilldown' : 'overview',
+    ]
+);
+$range            = (string)($persistedCr['range'] ?? 'today');
+$from             = (string)($persistedCr['from'] ?? '');
+$to               = (string)($persistedCr['to'] ?? '');
+$team_filter      = (string)($persistedCr['team'] ?? '');
+$manager_filter   = (string)($persistedCr['manager'] ?? '');
+$supervisor_filter= (string)($persistedCr['supervisor'] ?? '');
+$loan_type_filter = (string)($persistedCr['loan_type'] ?? '');
+$active_tab       = (string)($persistedCr['tab'] ?? ($selected_user_id ? 'drilldown' : 'overview'));
 
 $rangeLabels = [
     'today'        => 'Today',
@@ -686,14 +702,17 @@ include __DIR__ . '/../../php_scripts/header.php';
     <?php endif; ?>
 
     <!-- Advanced Filter Toolbar -->
-    <div class="crm-card mb-3">
-        <div class="crm-card-body py-2">
-            <form method="GET" class="row g-2 align-items-end" id="reportFilterForm">
-                <input type="hidden" name="tab" id="activeTabInput" value="<?= htmlspecialchars($active_tab) ?>">
+    <div class="crm-filter-card">
+        <form method="GET" id="reportFilterForm">
+            <input type="hidden" name="tab" id="activeTabInput" value="<?= htmlspecialchars($active_tab) ?>">
+            <?php if ($selected_user_id && !$isOfficer): ?>
+                <input type="hidden" name="user" value="<?= (int)$selected_user_id ?>">
+            <?php endif; ?>
 
-                <div class="col-md-2 col-sm-6">
-                    <label class="form-label fs-xs mb-1" for="rangeSelect">Time Window</label>
-                    <select name="range" class="form-select form-select-sm" id="rangeSelect">
+            <div class="crm-filter-shell">
+                <div class="crm-filter-date-col">
+                    <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
+                    <select name="range" class="form-select form-select-sm" id="rangeSelect" title="Time Window">
                         <option value="today"        <?= $range==='today'?'selected':'' ?>>Today</option>
                         <option value="yesterday"    <?= $range==='yesterday'?'selected':'' ?>>Yesterday</option>
                         <option value="last7"        <?= $range==='last7'?'selected':'' ?>>Last 7 Days</option>
@@ -706,77 +725,65 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <option value="current_year" <?= $range==='current_year'?'selected':'' ?>>Current Year</option>
                         <option value="custom"       <?= $range==='custom'?'selected':'' ?>>Custom Date Range</option>
                     </select>
-                </div>
-
-                <div id="customDateRange" class="col-md-3 col-sm-6 <?= $range === 'custom' ? 'd-flex' : 'd-none' ?> gap-2">
-                    <div class="w-50">
-                        <label class="form-label fs-xs mb-1">From Date</label>
-                        <input type="date" name="from" class="form-control form-control-sm" value="<?= htmlspecialchars($from) ?>">
-                    </div>
-                    <div class="w-50">
-                        <label class="form-label fs-xs mb-1">To Date</label>
-                        <input type="date" name="to" class="form-control form-control-sm" value="<?= htmlspecialchars($to) ?>">
+                    <div id="customDateRange" class="<?= $range === 'custom' ? 'd-flex flex-column' : 'd-none' ?> gap-1">
+                        <input type="date" name="from" class="form-control form-control-sm" value="<?= htmlspecialchars($from) ?>" title="From Date">
+                        <input type="date" name="to" class="form-control form-control-sm" value="<?= htmlspecialchars($to) ?>" title="To Date">
                     </div>
                 </div>
 
-                <?php if (($isSuperAdmin || $isAdmin) && !empty($allManagers)): ?>
-                    <div class="col-md-2 col-sm-6">
-                        <label class="form-label fs-xs mb-1">Manager</label>
-                        <select name="manager" class="form-select form-select-sm" onchange="this.form.submit()">
-                            <option value="">All Managers</option>
-                            <?php foreach($allManagers as $m): ?>
-                                <option value="<?= $m['ID'] ?>" <?= $manager_filter == $m['ID'] ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($m['NAME']) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                <div class="crm-filter-main-col">
+                    <div class="crm-filters-box">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <span class="crm-filter-section-hdr"><i class="bi bi-funnel-fill"></i> Filters</span>
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="submit" class="btn btn-primary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;">
+                                    <i class="bi bi-funnel me-1"></i>Apply
+                                </button>
+                                <?php if ($team_filter !== '' || $manager_filter !== '' || $supervisor_filter !== '' || ($selected_user_id && !$isOfficer) || $range !== 'today'): ?>
+                                    <a href="<?= $self ?>?reset_filters=1" class="btn btn-outline-secondary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;" title="Reset Filters">
+                                        <i class="bi bi-arrow-counterclockwise"></i> Reset
+                                    </a>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <div class="crm-filter-2x2">
+                            <?php if (($isSuperAdmin || $isAdmin) && !empty($allManagers)): ?>
+                                <select name="manager" class="form-select form-select-sm" onchange="this.form.submit()" title="Manager">
+                                    <option value="">All Managers</option>
+                                    <?php foreach($allManagers as $m): ?>
+                                        <option value="<?= $m['ID'] ?>" <?= $manager_filter == $m['ID'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($m['NAME']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php endif; ?>
+
+                            <?php if ($isSuperAdmin || $isAdmin || !empty($isManager) || ($isSupervisor && count($TBL_TEAMS) > 1)): ?>
+                                <select name="team" class="form-select form-select-sm" onchange="this.form.submit()" title="Team">
+                                    <option value="">All Teams</option>
+                                    <?php foreach($TBL_TEAMS as $t): ?>
+                                        <option value="<?= $t['ID'] ?>" <?= $team_filter == $t['ID'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($t['NAME']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php endif; ?>
+
+                            <?php if (($isSuperAdmin || $isAdmin || !empty($isManager)) && !empty($allSupervisors)): ?>
+                                <select name="supervisor" class="form-select form-select-sm" onchange="this.form.submit()" title="Supervisor">
+                                    <option value="">All Supervisors</option>
+                                    <?php foreach($allSupervisors as $s): ?>
+                                        <option value="<?= $s['ID'] ?>" <?= $supervisor_filter == $s['ID'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($s['NAME']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php endif; ?>
+                        </div>
                     </div>
-                <?php endif; ?>
-
-                <?php if ($isSuperAdmin || $isAdmin || !empty($isManager) || ($isSupervisor && count($TBL_TEAMS) > 1)): ?>
-                    <div class="col-md-2 col-sm-6">
-                        <label class="form-label fs-xs mb-1">Team Filter</label>
-                        <select name="team" class="form-select form-select-sm" onchange="this.form.submit()">
-                            <option value="">All Teams</option>
-                            <?php foreach($TBL_TEAMS as $t): ?>
-                                <option value="<?= $t['ID'] ?>" <?= $team_filter == $t['ID'] ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($t['NAME']) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                <?php endif; ?>
-
-                <?php if (($isSuperAdmin || $isAdmin || !empty($isManager)) && !empty($allSupervisors)): ?>
-                    <div class="col-md-2 col-sm-6">
-                        <label class="form-label fs-xs mb-1">Supervisor</label>
-                        <select name="supervisor" class="form-select form-select-sm" onchange="this.form.submit()">
-                            <option value="">All Supervisors</option>
-                            <?php foreach($allSupervisors as $s): ?>
-                                <option value="<?= $s['ID'] ?>" <?= $supervisor_filter == $s['ID'] ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($s['NAME']) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                <?php endif; ?>
-
-                <?php if ($selected_user_id && !$isOfficer): ?>
-                    <input type="hidden" name="user" value="<?= (int)$selected_user_id ?>">
-                <?php endif; ?>
-
-                <div class="col-auto ms-auto d-flex gap-2">
-                    <button type="submit" class="btn btn-primary btn-sm">
-                        <i class="bi bi-funnel me-1"></i> Apply Filter
-                    </button>
-                    <?php if ($team_filter !== '' || $supervisor_filter !== '' || ($selected_user_id && !$isOfficer) || $range !== 'today'): ?>
-                        <a href="<?= $self ?>" class="btn btn-secondary btn-sm" title="Reset Filters">
-                            <i class="bi bi-arrow-counterclockwise"></i> Reset
-                        </a>
-                    <?php endif; ?>
                 </div>
-            </form>
-        </div>
+            </div>
+        </form>
     </div>
 
     <!-- Reports Navigation Directory -->

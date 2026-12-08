@@ -951,86 +951,27 @@ function escapeLikeValue(mysqli $link, string $value): string
     );
 }
 
+if (!function_exists('ensureLeadFilterPreferenceSchema')) {
 function ensureLeadFilterPreferenceSchema(mysqli $link): void
 {
-    static $done = false;
-    if ($done) {
-        return;
+    if (function_exists('ensureUserPageFilterSchema')) {
+        ensureUserPageFilterSchema($link);
     }
-    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_filter_schema_ready_20261203')) {
-        $done = true;
-        return;
-    }
-
-    mysqli_query(
-        $link,
-        "CREATE TABLE IF NOT EXISTS " . tn('TBL_USER_PAGE_FILTERS') . " (
-            preference_id INT AUTO_INCREMENT PRIMARY KEY,
-            user_id INT NOT NULL,
-            page_key VARCHAR(100) NOT NULL,
-            filter_json LONGTEXT NOT NULL,
-            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY uniq_user_page (user_id, page_key),
-            KEY idx_page_key (page_key)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-    );
-
-    if (function_exists('crmMarkSchema')) {
-        crmMarkSchema($link, 'lead_filter_schema_ready_20261203');
-    }
-    $done = true;
+}
 }
 
+if (!function_exists('getUserPageFilterPreference')) {
 function getUserPageFilterPreference(mysqli $link, int $userId, string $pageKey): array
 {
-    ensureLeadFilterPreferenceSchema($link);
-
-    $stmt = mysqli_prepare(
-        $link,
-        "SELECT filter_json
-         FROM " . tn('TBL_USER_PAGE_FILTERS') . "
-         WHERE user_id = ? AND page_key = ?
-         LIMIT 1"
-    );
-    mysqli_stmt_bind_param($stmt, 'is', $userId, $pageKey);
-    mysqli_stmt_execute($stmt);
-    $result = mysqli_stmt_get_result($stmt);
-    $row = $result ? mysqli_fetch_assoc($result) : null;
-    mysqli_stmt_close($stmt);
-
-    if (!$row || !isset($row['filter_json'])) {
-        return [];
-    }
-
-    $decoded = json_decode((string)$row['filter_json'], true);
-    return is_array($decoded) ? $decoded : [];
+    return [];
+}
 }
 
+if (!function_exists('saveUserPageFilterPreference')) {
 function saveUserPageFilterPreference(mysqli $link, int $userId, string $pageKey, array $state): bool
 {
-    ensureLeadFilterPreferenceSchema($link);
-
-    $json = json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if ($json === false) {
-        return false;
-    }
-
-    $stmt = mysqli_prepare(
-        $link,
-        "INSERT INTO " . tn('TBL_USER_PAGE_FILTERS') . " (user_id, page_key, filter_json)
-         VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-             filter_json = VALUES(filter_json),
-             updated_at = CURRENT_TIMESTAMP"
-    );
-    if (!$stmt) {
-        return false;
-    }
-    mysqli_stmt_bind_param($stmt, 'iss', $userId, $pageKey, $json);
-    $ok = mysqli_stmt_execute($stmt);
-    mysqli_stmt_close($stmt);
-    return $ok;
+    return false;
+}
 }
 
 function renderPipelineCard(array $lead, string $currentStage, bool $canMoveStage): string

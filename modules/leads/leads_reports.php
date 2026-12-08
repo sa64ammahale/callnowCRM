@@ -8,25 +8,44 @@ ensureLeadModuleSchema($link);
 mysqli_set_charset($link, 'utf8mb4');
 logBackOfficeLeadAccess($link, 'Leads Reports');
 
+$persistedLr = resolvePersistedGetFilters(
+    $link,
+    (int)USER_ID,
+    'leads_reports_filters',
+    ['tab', 'range', 'from', 'to', 'bank', 'team_id', 'officer_id', 'loan_type', 'pivot_axis', 'pivot_metric'],
+    [
+        'tab' => 'overview',
+        'range' => 'this_month',
+        'from' => '',
+        'to' => '',
+        'bank' => [],
+        'team_id' => [],
+        'officer_id' => [],
+        'loan_type' => [],
+        'pivot_axis' => 'officer',
+        'pivot_metric' => 'both',
+    ]
+);
+
 $validTabs = ['overview', 'stages', 'users', 'teams', 'pivot'];
-$activeTab = strtolower(trim((string)($_GET['tab'] ?? 'overview')));
+$activeTab = strtolower(trim((string)($persistedLr['tab'] ?? 'overview')));
 if (!in_array($activeTab, $validTabs, true)) {
     $activeTab = 'overview';
 }
 
 $validRanges = ['this_month', 'last_month', 'today', 'yesterday', 'last7', 'last30', 'all', 'custom'];
-$range = strtolower(trim((string)($_GET['range'] ?? 'this_month')));
+$range = strtolower(trim((string)($persistedLr['range'] ?? 'this_month')));
 if (!in_array($range, $validRanges, true)) {
     $range = 'this_month';
 }
-$from = trim((string)($_GET['from'] ?? ''));
-$to = trim((string)($_GET['to'] ?? ''));
+$from = trim((string)($persistedLr['from'] ?? ''));
+$to = trim((string)($persistedLr['to'] ?? ''));
 $leadDateFilter = getLeadDateFilterConfig($range, $from, $to);
 
-$selectedBanks = parseLeadFilterMultiValues($_GET['bank'] ?? null);
-$selectedTeamIds = parseLeadFilterMultiValues($_GET['team_id'] ?? null, true);
-$selectedOfficerIds = parseLeadFilterMultiValues($_GET['officer_id'] ?? null, true);
-$selectedLoanTypes = parseLeadFilterMultiValues($_GET['loan_type'] ?? null);
+$selectedBanks = parseLeadFilterMultiValues($persistedLr['bank'] ?? null);
+$selectedTeamIds = parseLeadFilterMultiValues($persistedLr['team_id'] ?? null, true);
+$selectedOfficerIds = parseLeadFilterMultiValues($persistedLr['officer_id'] ?? null, true);
+$selectedLoanTypes = parseLeadFilterMultiValues($persistedLr['loan_type'] ?? null);
 
 $pivotAxisOptions = [
     'officer' => 'Officer / TSA',
@@ -37,7 +56,7 @@ $pivotAxisOptions = [
     'location' => 'Location',
     'dsa' => 'DSA',
 ];
-$pivotAxis = strtolower(trim((string)($_GET['pivot_axis'] ?? 'officer')));
+$pivotAxis = strtolower(trim((string)($persistedLr['pivot_axis'] ?? 'officer')));
 if (!array_key_exists($pivotAxis, $pivotAxisOptions)) {
     $pivotAxis = 'officer';
 }
@@ -47,7 +66,7 @@ $pivotMetricOptions = [
     'amount' => 'Amount ₹',
     'both' => 'Both',
 ];
-$pivotMetric = strtolower(trim((string)($_GET['pivot_metric'] ?? 'both')));
+$pivotMetric = strtolower(trim((string)($persistedLr['pivot_metric'] ?? 'both')));
 if (!array_key_exists($pivotMetric, $pivotMetricOptions)) {
     $pivotMetric = 'both';
 }
@@ -869,17 +888,18 @@ include __DIR__ . '/../../php_scripts/header.php';
     </div>
 </div>
 
-<!-- Compact Multi-Select Filter Bar -->
-<div class="card mb-2 shadow-sm lr-filter-card">
-    <div class="card-body ls-filter-bar">
-        <form method="get" action="<?= htmlspecialchars($reportsBaseUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrFilterForm">
-            <input type="hidden" name="tab" id="lrActiveTabInput" value="<?= htmlspecialchars($activeTab, ENT_QUOTES, 'UTF-8') ?>">
-            <input type="hidden" name="pivot_axis" id="lrPivotAxisInput" value="<?= htmlspecialchars($pivotAxis, ENT_QUOTES, 'UTF-8') ?>">
-            <input type="hidden" name="pivot_metric" id="lrPivotMetricInput" value="<?= htmlspecialchars($pivotMetric, ENT_QUOTES, 'UTF-8') ?>">
+<!-- Standardized Filter Grid: Column 1 = Dedicated Date | Column 2+ = Quick Options & 2x2 Filters Grid -->
+<div class="crm-filter-card lr-filter-card ls-filter-bar">
+    <form method="get" action="<?= htmlspecialchars($reportsBaseUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrFilterForm">
+        <input type="hidden" name="tab" id="lrActiveTabInput" value="<?= htmlspecialchars($activeTab, ENT_QUOTES, 'UTF-8') ?>">
+        <input type="hidden" name="pivot_axis" id="lrPivotAxisInput" value="<?= htmlspecialchars($pivotAxis, ENT_QUOTES, 'UTF-8') ?>">
+        <input type="hidden" name="pivot_metric" id="lrPivotMetricInput" value="<?= htmlspecialchars($pivotMetric, ENT_QUOTES, 'UTF-8') ?>">
 
-            <div class="d-flex flex-wrap align-items-center gap-1 pb-1 mb-1 border-bottom">
-                <span class="fw-semibold text-muted" style="font-size:0.73rem;"><i class="bi bi-calendar3 me-1"></i>Date:</span>
-                <select name="range" id="lrFilterRange" class="form-select form-select-sm" title="Date Window">
+        <div class="crm-filter-shell">
+            <!-- Column 1: Dedicated Date Filter -->
+            <div class="crm-filter-date-col">
+                <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
+                <select name="range" id="lrFilterRange" class="form-select form-select-sm w-100" title="Date Window">
                     <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
                     <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
                     <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
@@ -888,103 +908,109 @@ include __DIR__ . '/../../php_scripts/header.php';
                     <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>All Time</option>
                     <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
                 </select>
-
                 <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lrCustomFromWrap">
-                    <input type="date" name="from" id="lrFilterFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
+                    <input type="date" name="from" id="lrFilterFrom" class="form-control form-control-sm w-100" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
                 </div>
                 <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lrCustomToWrap">
-                    <input type="date" name="to" id="lrFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
+                    <input type="date" name="to" id="lrFilterTo" class="form-control form-control-sm w-100" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
                 </div>
             </div>
 
-            <div class="d-flex flex-wrap align-items-center gap-1">
-
-            <?php
-            $renderMsFilter = static function (string $inputName, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
-                $cnt = count($selectedValues);
-                $btnLabel = $cnt > 0 ? ($countLabel . ' (' . $cnt . ')') : $defaultLabel;
-                $activeCls = $cnt > 0 ? ' active' : '';
-            ?>
-            <div class="dropdown ls-ms-filter" data-default-label="<?= htmlspecialchars($defaultLabel, ENT_QUOTES, 'UTF-8') ?>" data-count-label="<?= htmlspecialchars($countLabel, ENT_QUOTES, 'UTF-8') ?>">
-                <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-                    <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
-                </button>
-                <div class="dropdown-menu ls-ms-menu shadow-lg p-2">
-                    <input type="text" class="form-control form-control-sm ls-ms-search mb-1" placeholder="Search...">
-                    <div class="d-flex justify-content-between gap-1 mb-1 px-1">
-                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ls-ms-select-all" style="font-size:0.72rem;">Select All</button>
-                        <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none ls-ms-clear" style="font-size:0.72rem;">Clear</button>
+            <!-- Column 2+: Quick Options & 2x2 Filters Grid -->
+            <div class="crm-filter-main-col">
+                <div class="crm-quick-options-box">
+                    <span class="crm-filter-section-hdr"><i class="bi bi-lightning-charge-fill"></i> Quick Options</span>
+                    <div class="ls-tabs-wrap mb-0 p-0 border-0 bg-transparent" id="lrReportTabs" role="tablist">
+                        <button type="button" class="ls-tab-btn <?= $activeTab === 'overview' ? 'active' : '' ?>" data-tab="overview">
+                            <i class="bi bi-graph-up-arrow"></i> Overview &amp; MoM Growth
+                        </button>
+                        <button type="button" class="ls-tab-btn <?= $activeTab === 'stages' ? 'active' : '' ?>" data-tab="stages">
+                            <i class="bi bi-kanban"></i> Kanban Stage Cards
+                        </button>
+                        <button type="button" class="ls-tab-btn <?= $activeTab === 'users' ? 'active' : '' ?>" data-tab="users">
+                            <i class="bi bi-people"></i> User-Wise &amp; Role-Based
+                        </button>
+                        <button type="button" class="ls-tab-btn <?= $activeTab === 'teams' ? 'active' : '' ?>" data-tab="teams">
+                            <i class="bi bi-diagram-3"></i> Team &amp; Manager-Wise
+                        </button>
+                        <button type="button" class="ls-tab-btn <?= $activeTab === 'pivot' ? 'active' : '' ?>" data-tab="pivot">
+                            <i class="bi bi-table"></i> Excel-Like Pivot Table
+                        </button>
                     </div>
-                    <div class="ls-ms-list">
-                        <?php foreach ($items as $item): ?>
-                            <?php
-                            $val = (string)($item['value'] ?? '');
-                            $lbl = (string)($item['label'] ?? $val);
-                            $isChk = in_array($item['cmp'] ?? $val, $selectedValues, true);
-                            ?>
-                            <label class="ls-ms-item" data-search="<?= htmlspecialchars(strtolower($lbl), ENT_QUOTES, 'UTF-8') ?>">
-                                <input type="checkbox" name="<?= htmlspecialchars($inputName, ENT_QUOTES, 'UTF-8') ?>[]" class="form-check-input ls-ms-cb" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>"<?= $isChk ? ' checked' : '' ?>>
-                                <span class="text-truncate"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
-                            </label>
-                        <?php endforeach; ?>
+                </div>
+
+                <div class="crm-filters-box">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span class="crm-filter-section-hdr"><i class="bi bi-funnel-fill"></i> Filters</span>
+                        <div class="d-flex flex-wrap align-items-center gap-1">
+                            <button type="submit" class="btn btn-primary btn-sm">
+                                <i class="bi bi-funnel"></i> Apply
+                            </button>
+                            <a href="<?= htmlspecialchars($reportsBaseUrl . '?reset_filters=1&tab=' . urlencode($activeTab), ENT_QUOTES, 'UTF-8') ?>" id="lrResetBtn" class="btn btn-outline-secondary btn-sm">
+                                <i class="bi bi-arrow-counterclockwise"></i> Reset
+                            </a>
+                            <?php if ($canExport): ?>
+                                <a href="<?= htmlspecialchars($exportXlsUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportXlsBtn" class="btn btn-success btn-sm">
+                                    <i class="bi bi-file-earmark-excel"></i> Excel
+                                </a>
+                                <a href="<?= htmlspecialchars($exportCsvUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportCsvBtn" class="btn btn-outline-primary btn-sm">
+                                    <i class="bi bi-filetype-csv"></i> CSV
+                                </a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <div class="crm-filter-2x2">
+                        <?php
+                        $renderMsFilter = static function (string $inputName, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
+                            $cnt = count($selectedValues);
+                            $btnLabel = $cnt > 0 ? ($countLabel . ' (' . $cnt . ')') : $defaultLabel;
+                            $activeCls = $cnt > 0 ? ' active' : '';
+                        ?>
+                        <div class="dropdown ls-ms-filter" data-default-label="<?= htmlspecialchars($defaultLabel, ENT_QUOTES, 'UTF-8') ?>" data-count-label="<?= htmlspecialchars($countLabel, ENT_QUOTES, 'UTF-8') ?>">
+                            <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
+                            </button>
+                            <div class="dropdown-menu ls-ms-menu shadow-lg p-2">
+                                <input type="text" class="form-control form-control-sm ls-ms-search mb-1" placeholder="Search...">
+                                <div class="d-flex justify-content-between gap-1 mb-1 px-1">
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ls-ms-select-all" style="font-size:0.72rem;">Select All</button>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none ls-ms-clear" style="font-size:0.72rem;">Clear</button>
+                                </div>
+                                <div class="ls-ms-list">
+                                    <?php foreach ($items as $item): ?>
+                                        <?php
+                                        $val = (string)($item['value'] ?? '');
+                                        $lbl = (string)($item['label'] ?? $val);
+                                        $isChk = in_array($item['cmp'] ?? $val, $selectedValues, true);
+                                        ?>
+                                        <label class="ls-ms-item" data-search="<?= htmlspecialchars(strtolower($lbl), ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="checkbox" name="<?= htmlspecialchars($inputName, ENT_QUOTES, 'UTF-8') ?>[]" class="form-check-input ls-ms-cb" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>"<?= $isChk ? ' checked' : '' ?>>
+                                            <span class="text-truncate"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </div>
+                        <?php
+                        };
+
+                        $bankItems = array_map(static fn (string $bn): array => ['value' => $bn, 'label' => $bn], $bankFilterOptions);
+                        $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $selectedBanks);
+
+                        $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
+                        $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $selectedTeamIds);
+
+                        $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
+                        $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $selectedOfficerIds);
+
+                        $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
+                        $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $selectedLoanTypes);
+                        ?>
                     </div>
                 </div>
             </div>
-            <?php
-            };
-
-            $bankItems = array_map(static fn (string $bn): array => ['value' => $bn, 'label' => $bn], $bankFilterOptions);
-            $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $selectedBanks);
-
-            $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
-            $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $selectedTeamIds);
-
-            $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
-            $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $selectedOfficerIds);
-
-            $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
-            $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $selectedLoanTypes);
-            ?>
-
-            <button type="submit" class="btn btn-primary btn-sm">
-                <i class="bi bi-funnel"></i> Apply
-            </button>
-            <a href="<?= htmlspecialchars($reportsBaseUrl . '?tab=' . urlencode($activeTab), ENT_QUOTES, 'UTF-8') ?>" id="lrResetBtn" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-arrow-counterclockwise"></i> Reset
-            </a>
-
-            <?php if ($canExport): ?>
-            <div class="ms-auto d-flex align-items-center gap-1">
-                <a href="<?= htmlspecialchars($exportXlsUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportXlsBtn" class="btn btn-success btn-sm">
-                    <i class="bi bi-file-earmark-excel"></i> Download Excel (.xls)
-                </a>
-                <a href="<?= htmlspecialchars($exportCsvUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportCsvBtn" class="btn btn-outline-primary btn-sm">
-                    <i class="bi bi-filetype-csv"></i> Download CSV
-                </a>
-            </div>
-            <?php endif; ?>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- 5 Report Tabs -->
-<div class="ls-tabs-wrap" id="lrReportTabs" role="tablist">
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'overview' ? 'active' : '' ?>" data-tab="overview">
-        <i class="bi bi-graph-up-arrow"></i> Overview &amp; MoM Growth
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'stages' ? 'active' : '' ?>" data-tab="stages">
-        <i class="bi bi-kanban"></i> Kanban Stage Cards
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'users' ? 'active' : '' ?>" data-tab="users">
-        <i class="bi bi-people"></i> User-Wise &amp; Role-Based
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'teams' ? 'active' : '' ?>" data-tab="teams">
-        <i class="bi bi-diagram-3"></i> Team &amp; Manager-Wise
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'pivot' ? 'active' : '' ?>" data-tab="pivot">
-        <i class="bi bi-table"></i> Excel-Like Pivot Table
-    </button>
+        </div>
+    </form>
 </div>
 
 <!-- Tab 1: Overview & MoM Growth -->
