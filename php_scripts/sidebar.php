@@ -31,13 +31,8 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             <span class="brand-mark"><img src="<?= htmlspecialchars($appLogoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Logo" class="brand-logo-img"></span>
         <?php else: ?>
             <span class="brand-mark" aria-hidden="true">
-                <svg class="brand-call-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                    <path class="brand-ring-wave brand-ring-wave-2" d="M15.8 8.1c.7 1 1 2.1 1 3.4" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
-                    <path class="brand-ring-wave brand-ring-wave-1" d="M14.2 6.6c1.2 1.4 1.9 3.1 1.9 5.1" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
-                    <g class="brand-call-handset">
-                        <path d="M9.1 5.2c.35-.6 1.2-.8 1.8-.45l1 .6c.55.35.75 1 .5 1.55l-.45.8c-.15.28-.08.62.15.84 1.1 1.05 2.15 2.1 3.2 3.15.18.18.48.24.74.16l.74-.42c.55-.28 1.22-.08 1.55.48l.6 1c.35.6.14 1.35-.48 1.68l-.84.47c-.68.34-1.52.2-2.1-.28-1.55-1.28-3.05-2.78-4.32-4.32-.52-.64-.6-1.5-.26-2.18l.49-.92Z" fill="currentColor"/>
-                    </g>
-                </svg>
+                <span class="brand-call-ring" aria-hidden="true"></span>
+                <i class="bi bi-telephone-fill brand-call-glyph" aria-hidden="true"></i>
             </span>
         <?php endif; ?>
         <div class="brand-title-wrap">

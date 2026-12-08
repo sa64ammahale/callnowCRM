@@ -1523,32 +1523,25 @@ body[data-sidebar="collapsed"] .app-sidebar {
     position: relative;
 }
 
-.brand-call-icon {
-    width: 20px;
-    height: 20px;
+.brand-call-glyph {
+    position: relative;
+    z-index: 1;
+    font-size: 1.05rem;
+    line-height: 1;
+    color: #ffffff;
     display: block;
-    overflow: visible;
-    flex: 0 0 auto;
-}
-
-.brand-call-handset {
-    transform-box: fill-box;
-    transform-origin: 42% 58%;
+    transform-origin: center center;
     animation: brandCallRing 0.9s ease-in-out infinite;
 }
 
-.brand-ring-wave {
+.brand-call-ring {
+    position: absolute;
+    inset: 5px;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 50%;
     opacity: 0;
-    transform-box: fill-box;
-    transform-origin: 42% 58%;
-}
-
-.brand-ring-wave-1 {
-    animation: brandCallWave 1.7s ease-out infinite;
-}
-
-.brand-ring-wave-2 {
-    animation: brandCallWave 1.7s ease-out infinite 0.55s;
+    pointer-events: none;
+    animation: brandCallWave 1.8s ease-out infinite;
 }
 
 @keyframes brandCallRing {
@@ -1567,11 +1560,11 @@ body[data-sidebar="collapsed"] .app-sidebar {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .brand-call-handset,
-    .brand-ring-wave {
+    .brand-call-glyph,
+    .brand-call-ring {
         animation: none !important;
     }
-    .brand-ring-wave {
+    .brand-call-ring {
         opacity: 0.45;
     }
 }
