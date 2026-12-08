@@ -137,6 +137,32 @@ if (empty($kanbanStages)) {
     }
 }
 
+$leadExpandSteps = [];
+$salesStageMetaForExpand = leadSalesStageMeta();
+foreach (['NEW', 'FOLLOWUP', 'DOC_PICKUP'] as $salesStepKey) {
+    if (!isset($salesStageMetaForExpand[$salesStepKey])) {
+        continue;
+    }
+    $sm = $salesStageMetaForExpand[$salesStepKey];
+    $leadExpandSteps[] = [
+        'key' => $salesStepKey,
+        'label' => (string)($sm['label'] ?? $salesStepKey),
+        'icon' => (string)($sm['icon'] ?? 'bi-circle'),
+    ];
+}
+$loginStageMetaForExpand = loginCaseStatusMeta();
+foreach (loginCaseStatusOptions() as $loginStepKey) {
+    if (!isset($loginStageMetaForExpand[$loginStepKey])) {
+        continue;
+    }
+    $lm = $loginStageMetaForExpand[$loginStepKey];
+    $leadExpandSteps[] = [
+        'key' => $loginStepKey,
+        'label' => (string)($lm['label'] ?? $loginStepKey),
+        'icon' => (string)($lm['icon'] ?? 'bi-circle'),
+    ];
+}
+
 $pageTitle = $isSalesMode ? 'Sales Leads' : 'Login Entry Sheet';
 include __DIR__ . '/../../php_scripts/header.php';
 ?>
@@ -998,6 +1024,154 @@ include __DIR__ . '/../../php_scripts/header.php';
 [data-bs-theme="dark"] .ls-card-actions .btn[data-tooltip]::after {
     background: #f8fafc;
     color: #0f172a;
+}
+.ls-lead-card-wrap {
+    display: flex;
+    flex-direction: column;
+}
+.ls-lead-card.is-expand-open {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    box-shadow: inset 0 0 0 1px var(--ls-accent, #6366f1);
+}
+.ls-lead-expand {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-top: none;
+    border-radius: 0 0 12px 12px;
+    padding: 1rem 1.1rem 0.85rem;
+    margin-bottom: 0.65rem;
+    box-shadow: inset 0 3px 10px rgba(15, 23, 42, 0.04);
+}
+[data-bs-theme="dark"] .ls-lead-expand {
+    background: #0f172a;
+    border-color: #334155;
+    box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.25);
+}
+.ls-stage-rail {
+    overflow-x: auto;
+    padding-bottom: 0.65rem;
+    margin-bottom: 0.85rem;
+    border-bottom: 1px solid #e2e8f0;
+    -webkit-overflow-scrolling: touch;
+}
+[data-bs-theme="dark"] .ls-stage-rail {
+    border-bottom-color: #334155;
+}
+.ls-stage-track {
+    display: flex;
+    align-items: flex-start;
+    gap: 0;
+    min-width: min-content;
+    padding-bottom: 0.15rem;
+}
+.ls-stage-item {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    width: 8.25rem;
+}
+.ls-stage-node {
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.82rem;
+    border: 2px solid #cbd5e1;
+    background: #f8fafc;
+    color: #94a3b8;
+}
+.ls-stage-item.is-done .ls-stage-node {
+    border-color: #22c55e;
+    background: #22c55e;
+    color: #fff;
+}
+.ls-stage-item.is-active .ls-stage-node {
+    border-color: #3b82f6;
+    background: #eff6ff;
+    color: #2563eb;
+}
+.ls-stage-item.is-closed .ls-stage-node {
+    border-color: #ef4444;
+    background: #fef2f2;
+    color: #dc2626;
+}
+.ls-stage-connector {
+    flex: 0 0 22px;
+    height: 2px;
+    background: #e2e8f0;
+    margin-top: 14px;
+}
+.ls-stage-connector.is-filled {
+    background: #22c55e;
+}
+.ls-stage-body {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.ls-stage-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.25;
+}
+[data-bs-theme="dark"] .ls-stage-label {
+    color: #f1f5f9;
+}
+.ls-stage-cap {
+    font-size: 0.62rem;
+    color: #64748b;
+    margin-top: 0.1rem;
+}
+.ls-stage-date {
+    font-size: 0.6rem;
+    color: #94a3b8;
+    margin-top: 0.2rem;
+    line-height: 1.2;
+}
+.ls-expand-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem 1.25rem;
+}
+.ls-expand-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+.ls-expand-lbl {
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #64748b;
+}
+.ls-expand-val {
+    font-size: 0.8rem;
+    color: #0f172a;
+    word-break: break-word;
+}
+[data-bs-theme="dark"] .ls-expand-val {
+    color: #e2e8f0;
+}
+.ls-expand-footer {
+    margin-top: 0.85rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: flex-end;
+}
+[data-bs-theme="dark"] .ls-expand-footer {
+    border-top-color: #334155;
+}
+@media (max-width: 767.98px) {
+    .ls-expand-grid {
+        grid-template-columns: 1fr;
+    }
 }
 @media (max-width: 991.98px) {
     .ls-lead-card {
@@ -2203,10 +2377,12 @@ $lsUnit = static function (array $summary, string $key): string {
     var CAN_MOVE_STAGE = <?= $canMoveStage ? 'true' : 'false' ?>;
     var CAN_VIEW_FULL_PHONE = <?= $canViewFullPhone ? 'true' : 'false' ?>;
     var KANBAN_STAGES = <?= json_encode(array_values(array_filter(array_map(static fn ($r) => strtoupper(trim((string)($r['stage_key'] ?? ''))), $kanbanStages)))) ?>;
+    var LEAD_EXPAND_STEPS = <?= json_encode($leadExpandSteps, JSON_UNESCAPED_UNICODE) ?>;
 
     var activeTab = <?= json_encode($activeTab) ?>;
     var activeView = <?= json_encode($activeView) ?>;
     var rowCache = {};
+    var expandedLeadId = null;
     var pendingFinalCallback = null;
     var pendingReworkCallback = null;
 
@@ -2503,6 +2679,174 @@ $lsUnit = static function (array $summary, string $key): string {
         return 'bi-record-circle';
     }
 
+    function formatLeadExpandDateTime(val) {
+        if (!val) return '';
+        var raw = String(val).trim();
+        var d = new Date(raw.replace(' ', 'T'));
+        if (isNaN(d.getTime())) return esc(raw);
+        var pad = function (n) { return n < 10 ? '0' + n : String(n); };
+        var hours = d.getHours();
+        var h12 = hours % 12 || 12;
+        var ampm = hours >= 12 ? 'PM' : 'AM';
+        return pad(d.getDate()) + '-' + pad(d.getMonth() + 1) + '-' + d.getFullYear() + ' ' + pad(h12) + ':' + pad(d.getMinutes()) + ' ' + ampm;
+    }
+
+    function getActiveStageKey(row) {
+        var cs = String(row.login_case_status || '').trim().toUpperCase();
+        if (cs) return cs;
+        var st = String(row.lead_stage_new || 'NEW').trim().toUpperCase();
+        return st || 'NEW';
+    }
+
+    function getActiveStageIndex(row) {
+        var key = getActiveStageKey(row);
+        for (var si = 0; si < LEAD_EXPAND_STEPS.length; si++) {
+            if (LEAD_EXPAND_STEPS[si].key === key) return si;
+        }
+        return 0;
+    }
+
+    function leadExpandStepState(stepIndex, activeIndex, activeKey) {
+        if (activeKey === 'DISBURSED') {
+            return stepIndex <= activeIndex ? 'done' : 'pending';
+        }
+        if (activeKey === 'REJECT') {
+            if (stepIndex < activeIndex) return 'done';
+            if (stepIndex === activeIndex) return 'closed';
+            return 'pending';
+        }
+        if (stepIndex < activeIndex) return 'done';
+        if (stepIndex === activeIndex) return 'active';
+        return 'pending';
+    }
+
+    function leadExpandStepCaption(state) {
+        if (state === 'done') return 'Completed';
+        if (state === 'active') return 'In progress';
+        if (state === 'closed') return 'Closed';
+        return 'Pending';
+    }
+
+    function renderExpandPhoneHtml(row) {
+        var rid = Number(row.lead_id);
+        if (row.can_view_phone && row.mobile) {
+            return '<a href="tel:' + esc(row.mobile) + '" class="text-decoration-none">' + esc(row.mobile) + '</a>';
+        }
+        if (row.mobile_display && row.mobile_display !== 'N/A') {
+            return '<span class="ls-card-phone-wrap"><span class="phone-masked">' + esc(row.mobile_display) + '</span> ' +
+                '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 phone-reveal-btn" data-record-id="' + rid + '" data-source="LEADS" data-table="' + esc(row.lead_table) + '" title="Reveal"><i class="bi bi-eye"></i></button></span>';
+        }
+        return '—';
+    }
+
+    function renderExpandField(label, valueHtml) {
+        return '<div class="ls-expand-field"><div class="ls-expand-lbl">' + esc(label) + '</div><div class="ls-expand-val">' + (valueHtml || '—') + '</div></div>';
+    }
+
+    function truncateExpandText(str, maxLen) {
+        var s = String(str || '').trim();
+        if (!s) return '—';
+        if (s.length <= maxLen) return esc(s);
+        return esc(s.slice(0, maxLen)) + '…';
+    }
+
+    function renderLeadExpandPanel(row) {
+        var activeKey = getActiveStageKey(row);
+        var activeIndex = getActiveStageIndex(row);
+        var updatedFmt = formatLeadExpandDateTime(row.updated_at);
+        var railHtml = '<div class="ls-stage-rail"><div class="ls-stage-track" role="list">';
+        LEAD_EXPAND_STEPS.forEach(function (step, i) {
+            var state = leadExpandStepState(i, activeIndex, activeKey);
+            var iconCls = state === 'done' ? 'bi-check-lg' : String(step.icon || 'bi-circle');
+            if (i > 0) {
+                var prevState = leadExpandStepState(i - 1, activeIndex, activeKey);
+                railHtml += '<span class="ls-stage-connector' + (prevState === 'done' ? ' is-filled' : '') + '" aria-hidden="true"></span>';
+            }
+            railHtml += '<div class="ls-stage-item is-' + state + '" role="listitem">';
+            railHtml += '<div class="ls-stage-node"><i class="bi ' + esc(iconCls) + '"></i></div>';
+            railHtml += '<div class="ls-stage-body">';
+            railHtml += '<div class="ls-stage-label">' + esc(step.label) + '</div>';
+            railHtml += '<div class="ls-stage-cap">' + leadExpandStepCaption(state) + '</div>';
+            if (i === activeIndex && updatedFmt) {
+                railHtml += '<div class="ls-stage-date">' + updatedFmt + '</div>';
+            }
+            railHtml += '</div></div>';
+        });
+        railHtml += '</div></div>';
+
+        var noteParts = [row.remarks, row.bt_details, row.other_info, row.other_info_2].filter(Boolean);
+        var noteText = noteParts.join(' · ');
+        var reworkVal = row.rework_flag ? (row.rework_reason || 'Rework flagged') : '—';
+
+        var colA = '<div class="ls-expand-col">' +
+            renderExpandField('Customer', esc(row.customer_name || '—')) +
+            renderExpandField('Mobile', renderExpandPhoneHtml(row)) +
+            renderExpandField('Company', esc(row.company_name || '—')) +
+            renderExpandField('Location', esc(row.login_location || '—')) +
+            renderExpandField('Login date', esc(row.login_date || '—')) +
+            renderExpandField('Sheet date', esc(row.sheet_date || '—')) +
+            '</div>';
+
+        var colB = '<div class="ls-expand-col">' +
+            renderExpandField('Loan amount', esc(row.loan_amount || '—')) +
+            renderExpandField('Tenure', esc(row.loan_tenure || '—')) +
+            renderExpandField('Net salary', esc(row.net_salary || '—')) +
+            renderExpandField('Loan type', esc(row.loan_type || '—')) +
+            renderExpandField('App no.', esc(row.loan_app_no || '—')) +
+            renderExpandField('Promo', esc(row.promo_code || '—')) +
+            renderExpandField('Remarks / notes', truncateExpandText(noteText, 160)) +
+            '</div>';
+
+        var colC = '<div class="ls-expand-col">' +
+            renderExpandField('Bank', esc(row.bank_name || '—')) +
+            renderExpandField('Login mode', esc(String(row.login_mode || '—'))) +
+            renderExpandField('RM', esc(row.bank_rm_name || '—')) +
+            renderExpandField('Assigned officer', esc(row.officer_name || '—')) +
+            renderExpandField('Team', esc(row.team_name || '—')) +
+            renderExpandField('TSA', esc(row.tsa_display || '—')) +
+            renderExpandField('Rework', esc(reworkVal)) +
+            '</div>';
+
+        var editId = Number(row.lead_id);
+        return railHtml +
+            '<div class="ls-expand-grid">' + colA + colB + colC + '</div>' +
+            '<div class="ls-expand-footer"><a href="' + VIEW_BASE_URL + '?id=' + editId + '" class="btn btn-primary btn-sm"><i class="bi bi-pencil-square me-1"></i>Edit</a></div>';
+    }
+
+    function setLeadExpandOpen(leadId, open) {
+        var id = leadId ? Number(leadId) : null;
+        $('#leadCardsList .ls-lead-card-wrap').each(function () {
+            var $wrap = $(this);
+            var wrapId = Number($wrap.data('lead-id'));
+            var isTarget = Boolean(open && id && wrapId === id);
+            var $panel = $wrap.find('.ls-lead-expand');
+            var $card = $wrap.find('.ls-lead-card').first();
+            $panel.toggleClass('d-none', !isTarget);
+            $panel.attr('aria-hidden', isTarget ? 'false' : 'true');
+            $card.toggleClass('is-expand-open', isTarget);
+            $wrap.find('.ls-btn-view-details').attr('aria-expanded', isTarget ? 'true' : 'false');
+        });
+        expandedLeadId = open && id ? id : null;
+    }
+
+    function toggleLeadExpand(leadId) {
+        var id = Number(leadId);
+        var row = rowCache[id];
+        if (!row) return;
+        if (expandedLeadId === id) {
+            setLeadExpandOpen(null, false);
+            return;
+        }
+        var $wrap = $('#leadCardsList .ls-lead-card-wrap[data-lead-id="' + id + '"]');
+        if (!$wrap.length) return;
+        $wrap.find('.ls-lead-expand').html(renderLeadExpandPanel(row));
+        setLeadExpandOpen(id, true);
+        var panelEl = $wrap.find('.ls-lead-expand')[0];
+        if (panelEl && panelEl.scrollIntoView) {
+            panelEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }
+
     function renderLeadCardActions(row) {
         var id = Number(row.lead_id);
         var cs = (row.login_case_status || '').toUpperCase();
@@ -2510,7 +2854,7 @@ $lsUnit = static function (array $summary, string $key): string {
         var canEdit = Boolean(row.can_edit);
         var canBO = Boolean(row.can_back_office_queue);
         var html = '<div class="ls-card-actions">';
-        html += '<a href="' + VIEW_BASE_URL + '?id=' + id + '" class="btn btn-outline-secondary btn-sm" data-tooltip="View Details" aria-label="View Details"><i class="bi bi-eye"></i></a>';
+        html += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-view-details" data-id="' + id + '" data-tooltip="View Details" aria-label="View Details" aria-expanded="false"><i class="bi bi-eye"></i></button>';
         html += '<button type="button" class="btn btn-outline-primary btn-sm ls-btn-edit" data-id="' + id + '" data-tooltip="Quick Edit" aria-label="Quick Edit"><i class="bi bi-pencil-square"></i></button>';
         if (canEdit && (!locked || CAN_OVERRIDE_FINAL)) {
             if (cs === '' || cs === 'REWORK') {
@@ -2579,7 +2923,8 @@ $lsUnit = static function (array $summary, string $key): string {
         }
 
         var altClass = (Number(cardIndex) % 2 === 1) ? ' is-alt' : '';
-        var html = '<div class="ls-lead-card' + altClass + '" data-lead-id="' + id + '" style="--ls-accent:' + accent + ';">';
+        var html = '<div class="ls-lead-card-wrap" data-lead-id="' + id + '">';
+        html += '<div class="ls-lead-card' + altClass + '" data-lead-id="' + id + '" style="--ls-accent:' + accent + ';">';
         html += '  <div class="ls-card-identity">';
         html += '    <div class="ls-card-top-badges">';
         html += '      <span class="ls-card-status-pill" style="background:' + leadPastel(accent) + ';color:' + accent + ';"><i class="bi ' + leadStatusIcon(statusLabel) + '"></i>' + esc(statusLabel) + lockIcon + '</span>';
@@ -2609,6 +2954,8 @@ $lsUnit = static function (array $summary, string $key): string {
         html += '  </div>';
 
         html += renderLeadCardActions(row);
+        html += '</div>';
+        html += '<div class="ls-lead-expand d-none" id="lsLeadExpand_' + id + '" aria-hidden="true"></div>';
         html += '</div>';
         return html;
     }
@@ -2695,6 +3042,7 @@ $lsUnit = static function (array $summary, string $key): string {
         }).done(function (json) {
             if (drawId !== cardsDrawSeq) return;
             $('#lsCardsLoading').addClass('d-none');
+            var prevExpandedLeadId = expandedLeadId;
             rowCache = {};
             if (json && json.tabCounts) updateTabBadges(json.tabCounts);
             if (json && json.kpiSummary) updateKpiBar(json.kpiSummary);
@@ -2702,6 +3050,7 @@ $lsUnit = static function (array $summary, string $key): string {
             var rows = (json && Array.isArray(json.data)) ? json.data : [];
             if (!rows.length) {
                 $('#leadCardsList').html('');
+                expandedLeadId = null;
                 $('#lsCardsEmpty').removeClass('d-none');
                 renderPagination();
                 return;
@@ -2712,6 +3061,17 @@ $lsUnit = static function (array $summary, string $key): string {
                 cardsHtml += renderLeadCard(r, idx);
             });
             $('#leadCardsList').html(cardsHtml);
+            if (prevExpandedLeadId && rowCache[prevExpandedLeadId]) {
+                var $openWrap = $('#leadCardsList .ls-lead-card-wrap[data-lead-id="' + prevExpandedLeadId + '"]');
+                if ($openWrap.length) {
+                    $openWrap.find('.ls-lead-expand').html(renderLeadExpandPanel(rowCache[prevExpandedLeadId]));
+                    setLeadExpandOpen(prevExpandedLeadId, true);
+                } else {
+                    expandedLeadId = null;
+                }
+            } else {
+                expandedLeadId = null;
+            }
             renderPagination();
         }).fail(function () {
             if (drawId !== cardsDrawSeq) return;
@@ -3832,6 +4192,12 @@ $lsUnit = static function (array $summary, string $key): string {
     });
 
     // Row & Modal Action Delegations
+    $(document).on('click', '#leadCardsList .ls-btn-view-details', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleLeadExpand(Number($(this).data('id')));
+    });
+
     $(document).on('click', '.ls-btn-edit', function () {
         openQuickEdit(Number($(this).data('id')));
     });
