@@ -36,7 +36,7 @@ foreach ($pages as $relPath => $requiredClasses) {
 
 // 2. CSS Grid Architecture Checks
 $css = file_get_contents(__DIR__ . '/../assets/css/app-theme.css');
-assertOk($css !== false && str_contains($css, '.crm-filter-shell') && str_contains($css, 'repeat(2, minmax(0, 1fr))'), 'app-theme.css defines 2-col shell and 2x2 grid');
+assertOk($css !== false && str_contains($css, '.crm-filter-shell') && str_contains($css, '.crm-filter-2x2'), 'app-theme.css defines 2-col shell and compact inline filter row');
 
 // 3. Server-Side Filter State Persistence Checks (transaction rolled back)
 mysqli_begin_transaction($link);

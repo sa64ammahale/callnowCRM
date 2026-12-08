@@ -732,58 +732,53 @@ include __DIR__ . '/../../php_scripts/header.php';
                 </div>
 
                 <div class="crm-filter-main-col">
-                    <div class="crm-filters-box">
-                        <div class="d-flex align-items-center justify-content-between gap-2">
-                            <span class="crm-filter-section-hdr"><i class="bi bi-funnel-fill"></i> Filters</span>
-                            <div class="d-flex align-items-center gap-1">
-                                <button type="submit" class="btn btn-primary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;">
+                                            <div class="crm-filters-box">
+                            <div class="crm-filter-2x2">
+                                <?php if (($isSuperAdmin || $isAdmin) && !empty($allManagers)): ?>
+                                    <select name="manager" class="form-select form-select-sm" onchange="this.form.submit()" title="Manager">
+                                        <option value="">All Managers</option>
+                                        <?php foreach($allManagers as $m): ?>
+                                            <option value="<?= $m['ID'] ?>" <?= $manager_filter == $m['ID'] ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars($m['NAME']) ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                <?php endif; ?>
+
+                                <?php if ($isSuperAdmin || $isAdmin || !empty($isManager) || ($isSupervisor && count($TBL_TEAMS) > 1)): ?>
+                                    <select name="team" class="form-select form-select-sm" onchange="this.form.submit()" title="Team">
+                                        <option value="">All Teams</option>
+                                        <?php foreach($TBL_TEAMS as $t): ?>
+                                            <option value="<?= $t['ID'] ?>" <?= $team_filter == $t['ID'] ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars($t['NAME']) ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                <?php endif; ?>
+
+                                <?php if (($isSuperAdmin || $isAdmin || !empty($isManager)) && !empty($allSupervisors)): ?>
+                                    <select name="supervisor" class="form-select form-select-sm" onchange="this.form.submit()" title="Supervisor">
+                                        <option value="">All Supervisors</option>
+                                        <?php foreach($allSupervisors as $s): ?>
+                                            <option value="<?= $s['ID'] ?>" <?= $supervisor_filter == $s['ID'] ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars($s['NAME']) ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                <?php endif; ?>
+                                <button type="submit" class="btn btn-primary btn-sm">
                                     <i class="bi bi-funnel me-1"></i>Apply
                                 </button>
                                 <?php if ($team_filter !== '' || $manager_filter !== '' || $supervisor_filter !== '' || ($selected_user_id && !$isOfficer) || $range !== 'today'): ?>
-                                    <a href="<?= $self ?>?reset_filters=1" class="btn btn-outline-secondary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;" title="Reset Filters">
+                                    <a href="<?= $self ?>?reset_filters=1" class="btn btn-outline-secondary btn-sm" title="Reset Filters">
                                         <i class="bi bi-arrow-counterclockwise"></i> Reset
                                     </a>
                                 <?php endif; ?>
                             </div>
                         </div>
-                        <div class="crm-filter-2x2">
-                            <?php if (($isSuperAdmin || $isAdmin) && !empty($allManagers)): ?>
-                                <select name="manager" class="form-select form-select-sm" onchange="this.form.submit()" title="Manager">
-                                    <option value="">All Managers</option>
-                                    <?php foreach($allManagers as $m): ?>
-                                        <option value="<?= $m['ID'] ?>" <?= $manager_filter == $m['ID'] ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($m['NAME']) ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            <?php endif; ?>
-
-                            <?php if ($isSuperAdmin || $isAdmin || !empty($isManager) || ($isSupervisor && count($TBL_TEAMS) > 1)): ?>
-                                <select name="team" class="form-select form-select-sm" onchange="this.form.submit()" title="Team">
-                                    <option value="">All Teams</option>
-                                    <?php foreach($TBL_TEAMS as $t): ?>
-                                        <option value="<?= $t['ID'] ?>" <?= $team_filter == $t['ID'] ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($t['NAME']) ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            <?php endif; ?>
-
-                            <?php if (($isSuperAdmin || $isAdmin || !empty($isManager)) && !empty($allSupervisors)): ?>
-                                <select name="supervisor" class="form-select form-select-sm" onchange="this.form.submit()" title="Supervisor">
-                                    <option value="">All Supervisors</option>
-                                    <?php foreach($allSupervisors as $s): ?>
-                                        <option value="<?= $s['ID'] ?>" <?= $supervisor_filter == $s['ID'] ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($s['NAME']) ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            <?php endif; ?>
-                        </div>
                     </div>
                 </div>
-            </div>
-        </form>
+            </form>
     </div>
 
     <!-- Reports Navigation Directory -->

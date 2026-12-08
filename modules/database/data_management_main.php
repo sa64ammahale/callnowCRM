@@ -242,14 +242,8 @@ include __DIR__ . '/../../php_scripts/header.php';
                 </div>
                 <div class="crm-filter-main-col">
                     <div class="crm-filters-box">
-                        <div class="d-flex align-items-center justify-content-between gap-2">
-                            <span class="crm-filter-section-hdr"><i class="bi bi-funnel-fill"></i> Filters</span>
-                            <button type="button" id="clearFiltersBtn" class="btn btn-outline-secondary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;" title="Clear all filters">
-                                <i class="bi bi-arrow-counterclockwise"></i> Reset
-                            </button>
-                        </div>
                         <div class="crm-filter-2x2">
-                            <div class="input-group input-group-sm" style="grid-column: 1 / -1;">
+                            <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
                                 <input type="text" id="searchQ" class="form-control border-start-0 ps-0" value="<?= htmlspecialchars($dmSearchQ, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search name, mobile, company, package...">
                             </div>
@@ -265,6 +259,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <option value="500" <?= $dmPerPage === 500 ? 'selected' : '' ?>>Show: 500</option>
                                 <option value="1000" <?= $dmPerPage === 1000 ? 'selected' : '' ?>>Show: 1000</option>
                             </select>
+                            <button type="button" id="clearFiltersBtn" class="btn btn-outline-secondary btn-sm" title="Clear all filters">
+                                <i class="bi bi-arrow-counterclockwise"></i> Reset
+                            </button>
                         </div>
                     </div>
                 </div>

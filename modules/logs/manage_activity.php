@@ -345,19 +345,6 @@ $baseQuery = $_GET;
                 </div>
                 <div class="crm-filter-main-col">
                     <div class="crm-filters-box">
-                        <div class="d-flex align-items-center justify-content-between gap-2">
-                            <span class="crm-filter-section-hdr"><i class="bi bi-funnel-fill"></i> Filters</span>
-                            <div class="d-flex align-items-center gap-1">
-                                <button class="btn btn-primary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;" type="submit">
-                                    <i class="bi bi-search me-1"></i>Apply
-                                </button>
-                                <?php if ($filter_user !== '' || $filter_action !== '' || $filter_table !== '' || $date_from !== '' || $date_to !== '' || $q !== ''): ?>
-                                    <a href="manage_activity.php?reset_filters=1" class="btn btn-outline-secondary btn-sm py-0 px-2" style="height:22px;font-size:0.7rem;" title="Reset Filters">
-                                        <i class="bi bi-arrow-counterclockwise"></i> Reset
-                                    </a>
-                                <?php endif; ?>
-                            </div>
-                        </div>
                         <div class="crm-filter-2x2">
                             <div>
                                 <select name="filter_user" class="form-select form-select-sm" <?= isBackOffice() ? 'disabled' : '' ?> title="User">
@@ -382,7 +369,18 @@ $baseQuery = $_GET;
                                     <option value="<?= htmlspecialchars($t); ?>" <?= $t === $filter_table ? 'selected' : '' ?>><?= htmlspecialchars($t); ?></option>
                                 <?php endforeach; ?>
                             </select>
-                            <input type="text" name="q" class="form-control form-control-sm" placeholder="Search details..." value="<?= htmlspecialchars($q); ?>">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                                <input type="text" name="q" class="form-control form-control-sm" placeholder="Search details..." value="<?= htmlspecialchars($q); ?>">
+                            </div>
+                            <button class="btn btn-primary btn-sm" type="submit">
+                                <i class="bi bi-funnel me-1"></i>Apply
+                            </button>
+                            <?php if ($filter_user !== '' || $filter_action !== '' || $filter_table !== '' || $date_from !== '' || $date_to !== '' || $q !== ''): ?>
+                                <a href="manage_activity.php?reset_filters=1" class="btn btn-outline-secondary btn-sm" title="Reset Filters">
+                                    <i class="bi bi-arrow-counterclockwise"></i> Reset
+                                </a>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>

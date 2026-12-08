@@ -5415,19 +5415,19 @@ table.dataTable .btn-link:focus {
     color: #c4b5fd !important;
 }
 
-/* Standardized Filter Grid Architecture: Column 1 = Dedicated Date, Column 2+ = Quick Options & 2x2 Filters Grid */
+/* Standardized Compact Filter Architecture: Column 1 = Dedicated Date, Column 2 = Compact Quick Options + Inline Filters */
 .crm-filter-card {
     background: var(--surface, #ffffff);
     border: 1px solid var(--border-color, #e2e8f0);
-    border-radius: 0.6rem;
-    padding: 0.5rem 0.65rem;
-    margin-bottom: 0.6rem;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    border-radius: 0.5rem;
+    padding: 0.32rem 0.45rem;
+    margin-bottom: 0.45rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .crm-filter-shell {
     display: grid;
-    grid-template-columns: 205px minmax(0, 1fr);
-    gap: 0.65rem;
+    grid-template-columns: 165px minmax(0, 1fr);
+    gap: 0.45rem;
     align-items: stretch;
 }
 @media (max-width: 991.98px) {
@@ -5436,75 +5436,97 @@ table.dataTable .btn-link:focus {
     }
 }
 .crm-filter-date-col {
-    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    background: #f8fafc;
     border: 1px solid #cbd5e1;
-    border-radius: 0.5rem;
-    padding: 0.45rem 0.55rem;
+    border-radius: 0.42rem;
+    padding: 0.28rem 0.4rem;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 0.35rem;
+    gap: 0.25rem;
 }
 .crm-filter-section-hdr {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    font-size: 0.66rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #4338ca;
+    display: none;
 }
 .crm-filter-main-col {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    justify-content: center;
+    gap: 0.3rem;
     min-width: 0;
 }
 .crm-quick-options-box {
-    background: linear-gradient(90deg, #eef2ff 0%, #f8fafc 100%);
-    border: 1px solid #c7d2fe;
-    border-left: 3px solid #4f46e5;
-    border-radius: 0.5rem;
-    padding: 0.38rem 0.55rem;
+    background: transparent;
+    border: none;
+    padding: 0;
     display: flex;
-    flex-direction: column;
-    gap: 0.28rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
 }
 .crm-filters-box {
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-left: 3px solid #0ea5e9;
-    border-radius: 0.5rem;
-    padding: 0.4rem 0.55rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.32rem;
-}
-.crm-filter-2x2 {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.35rem;
-    align-items: center;
-}
-@media (max-width: 575.98px) {
-    .crm-filter-2x2 {
-        grid-template-columns: 1fr;
-    }
-}
-.crm-filter-2x2 .ls-ms-filter,
-.crm-filter-2x2 .ls-ms-btn,
-.crm-filter-2x2 .form-select,
-.crm-filter-2x2 .form-control {
-    width: 100%;
-    max-width: 100% !important;
-}
-.crm-filter-actions-row {
+    border-radius: 0.42rem;
+    padding: 0.26rem 0.4rem;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem;
-    margin-top: 0.1rem;
+    gap: 0.3rem;
+}
+.crm-filter-2x2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+    width: 100%;
+}
+.crm-filter-2x2 .ls-ms-filter,
+.crm-filter-2x2 .form-select,
+.crm-filter-2x2 .btn {
+    width: auto !important;
+    max-width: 170px;
+    height: 26px;
+    font-size: 0.72rem;
+    padding-top: 0.1rem;
+    padding-bottom: 0.1rem;
+}
+.crm-filter-2x2 .ls-ms-btn {
+    width: auto !important;
+    max-width: 165px;
+    height: 26px;
+    font-size: 0.72rem;
+    padding: 0.1rem 0.45rem;
+}
+.crm-filter-2x2 .form-control,
+.crm-filter-2x2 .input-group {
+    height: 26px;
+    font-size: 0.72rem;
+}
+.crm-filter-2x2 .input-group {
+    flex: 1 1 170px;
+    min-width: 150px;
+    max-width: 260px;
+}
+.crm-filter-2x2 .input-group .form-control,
+.crm-filter-2x2 .input-group .input-group-text {
+    height: 26px;
+    font-size: 0.72rem;
+    padding-top: 0.1rem;
+    padding-bottom: 0.1rem;
+}
+.crm-filter-date-col .form-select,
+.crm-filter-date-col .form-control {
+    height: 26px;
+    font-size: 0.72rem;
+    padding-top: 0.1rem;
+    padding-bottom: 0.1rem;
+}
+.crm-filter-actions-row {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
 }
 [data-bs-theme="dark"] .crm-filter-card {
     background: #111827;

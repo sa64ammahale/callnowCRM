@@ -940,25 +940,6 @@ include __DIR__ . '/../../php_scripts/header.php';
                 </div>
 
                 <div class="crm-filters-box">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                        <span class="crm-filter-section-hdr"><i class="bi bi-funnel-fill"></i> Filters</span>
-                        <div class="d-flex flex-wrap align-items-center gap-1">
-                            <button type="submit" class="btn btn-primary btn-sm">
-                                <i class="bi bi-funnel"></i> Apply
-                            </button>
-                            <a href="<?= htmlspecialchars($reportsBaseUrl . '?reset_filters=1&tab=' . urlencode($activeTab), ENT_QUOTES, 'UTF-8') ?>" id="lrResetBtn" class="btn btn-outline-secondary btn-sm">
-                                <i class="bi bi-arrow-counterclockwise"></i> Reset
-                            </a>
-                            <?php if ($canExport): ?>
-                                <a href="<?= htmlspecialchars($exportXlsUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportXlsBtn" class="btn btn-success btn-sm">
-                                    <i class="bi bi-file-earmark-excel"></i> Excel
-                                </a>
-                                <a href="<?= htmlspecialchars($exportCsvUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportCsvBtn" class="btn btn-outline-primary btn-sm">
-                                    <i class="bi bi-filetype-csv"></i> CSV
-                                </a>
-                            <?php endif; ?>
-                        </div>
-                    </div>
                     <div class="crm-filter-2x2">
                         <?php
                         $renderMsFilter = static function (string $inputName, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
@@ -1006,6 +987,22 @@ include __DIR__ . '/../../php_scripts/header.php';
                         $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
                         $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $selectedLoanTypes);
                         ?>
+                        <button type="submit" class="btn btn-primary btn-sm">
+                            <i class="bi bi-funnel"></i> Apply
+                        </button>
+                        <a href="<?= htmlspecialchars($reportsBaseUrl . '?reset_filters=1&tab=' . urlencode($activeTab), ENT_QUOTES, 'UTF-8') ?>" id="lrResetBtn" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-arrow-counterclockwise"></i> Reset
+                        </a>
+                        <?php if ($canExport): ?>
+                            <div class="ms-auto d-flex align-items-center gap-1">
+                                <a href="<?= htmlspecialchars($exportXlsUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportXlsBtn" class="btn btn-success btn-sm">
+                                    <i class="bi bi-file-earmark-excel"></i> Excel
+                                </a>
+                                <a href="<?= htmlspecialchars($exportCsvUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportCsvBtn" class="btn btn-outline-primary btn-sm">
+                                    <i class="bi bi-filetype-csv"></i> CSV
+                                </a>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>

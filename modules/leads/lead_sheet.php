@@ -964,12 +964,6 @@ include __DIR__ . '/../../php_scripts/header.php';
             </div>
 
             <div class="crm-filters-box">
-                <div class="d-flex align-items-center justify-content-between gap-2">
-                    <span class="crm-filter-section-hdr"><i class="bi bi-funnel-fill"></i> Filters</span>
-                    <button type="button" id="lsResetFiltersBtn" class="btn btn-outline-secondary btn-sm py-0 px-2" style="height:22px;font-size:0.68rem;">
-                        <i class="bi bi-arrow-counterclockwise"></i> Reset
-                    </button>
-                </div>
                 <div class="crm-filter-2x2">
                     <?php
                     $renderMsFilter = static function (string $key, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
@@ -1039,6 +1033,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <span class="input-group-text"><i class="bi bi-search"></i></span>
                         <input type="text" id="lsFilterSearch" class="form-control form-control-sm" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search customer, mobile, bank, app...">
                     </div>
+                    <button type="button" id="lsResetFiltersBtn" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-arrow-counterclockwise"></i> Reset
+                    </button>
                 </div>
             </div>
         </div>
