@@ -541,6 +541,87 @@ include __DIR__ . '/../../php_scripts/header.php';
     border: 1px solid #e2e8f0;
     border-radius: 0.65rem;
 }
+.lr-filter-card .crm-filter-shell {
+    display: block;
+}
+.lr-report-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+.lr-filter-card .crm-quick-options-box {
+    align-items: center;
+    gap: 0.55rem;
+}
+.lr-filter-card .crm-quick-options-box > .crm-filter-section-hdr {
+    flex: 0 0 auto;
+    margin: 0;
+}
+.lr-filter-card .crm-quick-options-box .ls-tabs-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.lr-report-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+}
+.lr-filter-card .crm-filter-date-col {
+    flex: 0 1 auto;
+    flex-direction: row;
+    align-items: center;
+    width: auto;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    gap: 0.4rem;
+}
+.lr-filter-card .crm-filter-date-col .crm-filter-section-hdr {
+    margin: 0;
+    white-space: nowrap;
+}
+.lr-filter-card .crm-filter-date-col .form-select,
+.lr-filter-card .crm-filter-date-col .form-control {
+    width: 168px !important;
+    min-width: 148px;
+    max-width: 190px;
+}
+.lr-filter-card .crm-filters-box {
+    flex: 1 1 280px;
+    min-width: 0;
+}
+.lr-filter-card .lr-export-group {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+@media (max-width: 767.98px) {
+    .lr-filter-card .crm-quick-options-box {
+        align-items: stretch;
+    }
+    .lr-report-controls,
+    .lr-filter-card .crm-filter-date-col {
+        align-items: stretch;
+        flex-direction: column;
+    }
+    .lr-filter-card .crm-filter-date-col .form-select,
+    .lr-filter-card .crm-filter-date-col .form-control {
+        width: 100% !important;
+        max-width: none;
+    }
+    .lr-filter-card .crm-filter-2x2 .btn {
+        flex: 0 1 auto;
+    }
+    .lr-filter-card .lr-export-group {
+        margin-left: 0;
+        width: 100%;
+    }
+    .lr-filter-card .lr-export-group .btn {
+        flex: 1 1 0;
+    }
+}
 .ls-filter-bar {
     padding: 0.38rem 0.55rem;
 }
@@ -985,31 +1066,10 @@ include __DIR__ . '/../../php_scripts/header.php';
         <input type="hidden" name="pivot_metric" id="lrPivotMetricInput" value="<?= htmlspecialchars($pivotMetric, ENT_QUOTES, 'UTF-8') ?>">
 
         <div class="crm-filter-shell">
-            <!-- Column 1: Dedicated Date Filter -->
-            <div class="crm-filter-date-col">
-                <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
-                <select name="range" id="lrFilterRange" class="form-select form-select-sm w-100" title="Date Window">
-                    <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
-                    <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
-                    <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
-                    <option value="last7" <?= $leadDateFilter['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
-                    <option value="last30" <?= $leadDateFilter['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
-                    <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>All Time</option>
-                    <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
-                </select>
-                <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lrCustomFromWrap">
-                    <input type="date" name="from" id="lrFilterFrom" class="form-control form-control-sm w-100" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
-                </div>
-                <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lrCustomToWrap">
-                    <input type="date" name="to" id="lrFilterTo" class="form-control form-control-sm w-100" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
-                </div>
-            </div>
-
-            <!-- Column 2+: Quick Options & 2x2 Filters Grid -->
-            <div class="crm-filter-main-col">
+            <div class="lr-report-toolbar">
                 <div class="crm-quick-options-box">
                     <span class="crm-filter-section-hdr"><i class="bi bi-lightning-charge-fill"></i> Quick Options</span>
-                    <div class="ls-tabs-wrap mb-0 p-0 border-0 bg-transparent" id="lrReportTabs" role="tablist">
+                    <div class="ls-tabs-wrap" id="lrReportTabs" role="tablist">
                         <button type="button" class="ls-tab-btn <?= $activeTab === 'overview' ? 'active' : '' ?>" data-tab="overview">
                             <i class="bi bi-graph-up-arrow"></i> Overview &amp; MoM Growth
                         </button>
@@ -1028,7 +1088,26 @@ include __DIR__ . '/../../php_scripts/header.php';
                     </div>
                 </div>
 
-                <div class="crm-filters-box">
+                <div class="lr-report-controls">
+                    <div class="crm-filter-date-col">
+                        <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
+                        <select name="range" id="lrFilterRange" class="form-select form-select-sm" title="Date Window">
+                            <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
+                            <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
+                            <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
+                            <option value="last7" <?= $leadDateFilter['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
+                            <option value="last30" <?= $leadDateFilter['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
+                            <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>All Time</option>
+                            <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
+                        </select>
+                        <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lrCustomFromWrap">
+                            <input type="date" name="from" id="lrFilterFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
+                        </div>
+                        <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lrCustomToWrap">
+                            <input type="date" name="to" id="lrFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
+                        </div>
+                    </div>
+                    <div class="crm-filters-box">
                     <div class="crm-filter-2x2">
                         <?php
                         $renderMsFilter = static function (string $inputName, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
@@ -1084,7 +1163,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <i class="bi bi-arrow-counterclockwise"></i> Reset
                         </a>
                         <?php if ($canExport): ?>
-                            <div class="ms-auto d-flex align-items-center gap-1">
+                            <div class="lr-export-group">
                                 <a href="<?= htmlspecialchars($exportXlsUrl, ENT_QUOTES, 'UTF-8') ?>" id="lrExportXlsBtn" class="btn btn-success btn-sm">
                                     <i class="bi bi-file-earmark-excel"></i> Excel
                                 </a>
@@ -1093,6 +1172,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 </a>
                             </div>
                         <?php endif; ?>
+                    </div>
                     </div>
                 </div>
             </div>

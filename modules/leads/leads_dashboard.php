@@ -186,8 +186,8 @@ $userName = $_SESSION['name'] ?? 'User';
 </div>
 
 <!-- Date-wise Filter Toolbar (Defaults to Current Month) -->
-<div class="card mb-3 shadow-sm border-0">
-    <div class="card-body p-2 bg-white rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 border">
+<div class="crm-filter-card mb-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <form method="GET" class="d-flex align-items-center flex-wrap gap-2 m-0" id="ldDateFilterForm">
             <div class="d-flex align-items-center gap-1 text-secondary small fw-bold">
                 <i class="bi bi-calendar3 text-primary"></i>

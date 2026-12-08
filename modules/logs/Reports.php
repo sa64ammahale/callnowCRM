@@ -725,7 +725,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <option value="current_year" <?= $range==='current_year'?'selected':'' ?>>Current Year</option>
                         <option value="custom"       <?= $range==='custom'?'selected':'' ?>>Custom Date Range</option>
                     </select>
-                    <div id="customDateRange" class="<?= $range === 'custom' ? 'd-flex flex-column' : 'd-none' ?> gap-1">
+                    <div id="customDateRange" class="<?= $range === 'custom' ? 'd-inline-flex align-items-center' : 'd-none' ?> gap-1">
                         <input type="date" name="from" class="form-control form-control-sm" value="<?= htmlspecialchars($from) ?>" title="From Date">
                         <input type="date" name="to" class="form-control form-control-sm" value="<?= htmlspecialchars($to) ?>" title="To Date">
                     </div>
@@ -1918,10 +1918,10 @@ document.getElementById('rangeSelect').addEventListener('change', function() {
     var el = document.getElementById('customDateRange');
     if (this.value === 'custom') {
         el.classList.remove('d-none');
-        el.classList.add('d-flex');
+        el.classList.add('d-inline-flex', 'align-items-center');
     } else {
         el.classList.add('d-none');
-        el.classList.remove('d-flex');
+        el.classList.remove('d-flex', 'd-inline-flex');
         this.form.submit();
     }
 });

@@ -395,6 +395,13 @@ include __DIR__ . '/../../php_scripts/header.php';
     background: rgba(255, 255, 255, 0.22);
     color: #fff;
 }
+.ls-date-input {
+    width: 158px;
+    height: 34px;
+    min-height: 34px;
+    font-size: 0.8rem;
+    border-radius: 8px;
+}
 .ls-period-pill:focus-visible,
 .ls-filter-card-v4 .ls-tab-btn:focus-visible,
 .ls-ms-btn:focus-visible,
@@ -588,43 +595,41 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-cards-list {
     display: flex;
     flex-direction: column;
-    gap: 0.7rem;
+    gap: 0.85rem;
 }
 .ls-lead-card {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1.25rem;
-    padding: 1rem 1.2rem;
-    border-radius: 12px;
-    border: 1px solid #e4e7f0;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
-    transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+    gap: 1.35rem;
+    padding: 0.95rem 1.05rem 0.95rem 1.2rem;
+    border-radius: 16px;
+    border: 1px solid #eceaf3;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(79, 70, 229, 0.04);
 }
-.ls-lead-card:nth-child(odd) {
-    background-color: #ffffff;
-    border-color: #e4e7f0;
-}
-.ls-lead-card:nth-child(even) {
-    background-color: #f6f4ff;
-    border-color: #e2dcfb;
+.ls-lead-card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 14px;
+    bottom: 14px;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: var(--ls-accent, #94a3b8);
 }
 .ls-lead-card:hover {
-    border-color: #b9a7fb;
-    box-shadow: 0 6px 18px rgba(109, 69, 249, 0.09);
-    transform: translateY(-1px);
+    border-color: #ddd9f0;
+    box-shadow: 0 10px 28px rgba(79, 70, 229, 0.08);
 }
-[data-bs-theme="dark"] .ls-lead-card:nth-child(odd) {
-    background-color: #151b28;
-    border-color: #273043;
-}
-[data-bs-theme="dark"] .ls-lead-card:nth-child(even) {
-    background-color: #1c2235;
-    border-color: #303a56;
+[data-bs-theme="dark"] .ls-lead-card {
+    background: #151b28;
+    border-color: #2a3348;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 [data-bs-theme="dark"] .ls-lead-card:hover {
-    border-color: #6d45f9;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    border-color: #3b4666;
 }
 .ls-card-identity {
     flex: 1.25 1 240px;
@@ -645,30 +650,39 @@ include __DIR__ . '/../../php_scripts/header.php';
     letter-spacing: 0.02em;
 }
 .ls-card-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
     font-size: 0.7rem;
-    font-weight: 600;
-    padding: 0.18rem 0.55rem;
+    font-weight: 700;
+    padding: 0.2rem 0.55rem;
     border-radius: 999px;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+}
+.ls-card-status-pill i {
+    font-size: 0.78rem;
 }
 .ls-card-type-pill {
-    font-size: 0.69rem;
-    font-weight: 600;
-    padding: 0.14rem 0.5rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.18rem 0.55rem;
     border-radius: 999px;
-    background: var(--primary-soft, #f0ecff);
-    color: var(--primary, #6d45f9);
+    background: #efeaff;
+    color: #6d45f9;
 }
 [data-bs-theme="dark"] .ls-card-type-pill {
     background: rgba(109, 69, 249, 0.22);
     color: #c4b5fd;
 }
 .ls-card-customer {
-    font-size: 0.96rem;
+    font-size: 0.98rem;
     font-weight: 700;
-    color: var(--text-primary, #0f172a);
+    letter-spacing: -0.02em;
+    color: #111827;
     text-decoration: none;
     display: inline-block;
-    margin-bottom: 0.18rem;
+    margin-bottom: 0.16rem;
 }
 .ls-card-customer:hover {
     color: var(--primary, #6d45f9);
@@ -679,22 +693,39 @@ include __DIR__ . '/../../php_scripts/header.php';
     color: #f8fafc;
 }
 .ls-card-sub {
-    font-size: 0.78rem;
-    color: var(--text-secondary, #475569);
+    font-size: 0.76rem;
+    font-weight: 500;
+    color: #64748b;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.4rem;
 }
-.ls-card-meta {
-    font-size: 0.72rem;
-    color: var(--text-muted, #64748b);
-    margin-top: 0.22rem;
+.ls-card-sub a {
+    color: #64748b;
+    font-weight: 500;
 }
-[data-bs-theme="dark"] .ls-card-sub {
-    color: #cbd5e1;
+.ls-card-sub a:hover {
+    color: #4338ca;
 }
-[data-bs-theme="dark"] .ls-card-meta {
+.ls-card-place {
+    display: flex;
+    align-items: center;
+    gap: 0.28rem;
+    margin-top: 0.16rem;
+    font-size: 0.73rem;
+    font-weight: 500;
+    color: #94a3b8;
+}
+.ls-card-place i {
+    font-size: 0.78rem;
+}
+[data-bs-theme="dark"] .ls-card-customer {
+    color: #f8fafc;
+}
+[data-bs-theme="dark"] .ls-card-sub,
+[data-bs-theme="dark"] .ls-card-sub a,
+[data-bs-theme="dark"] .ls-card-place {
     color: #94a3b8;
 }
 .ls-card-metrics {
@@ -708,51 +739,149 @@ include __DIR__ . '/../../php_scripts/header.php';
     min-width: 0;
 }
 .ls-card-metric-lbl {
-    font-size: 0.69rem;
+    font-size: 0.68rem;
     font-weight: 600;
-    color: var(--text-muted, #64748b);
-    margin-bottom: 0.1rem;
+    color: #94a3b8;
+    margin-bottom: 0.16rem;
+    letter-spacing: -0.01em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 .ls-card-metric-val {
-    font-size: 0.86rem;
+    font-size: 0.84rem;
     font-weight: 700;
-    color: var(--text-primary, #0f172a);
+    color: #1e293b;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 .ls-card-metric-val.is-amount {
-    color: var(--primary, #6d45f9);
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: #312e81;
 }
-.ls-card-metric-val.is-bank {
-    color: #0284c7;
+.ls-card-bank {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    color: #4338ca;
+    font-size: 0.86rem;
+    font-weight: 700;
+}
+.ls-card-bank span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ls-card-bank i {
+    flex: 0 0 auto;
+    font-size: 0.95rem;
+}
+.ls-mode-pill {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 0.28rem;
+    padding: 0.08rem 0.38rem;
+    border-radius: 6px;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+}
+.ls-mode-pill.is-online {
+    color: #15803d;
+    background: #ecfdf3;
+}
+.ls-mode-pill.is-other {
+    color: #475569;
+    background: #f1f5f9;
 }
 .ls-card-metric-sub {
-    font-size: 0.71rem;
-    color: var(--text-muted, #64748b);
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: #94a3b8;
+    margin-top: 0.12rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.ls-card-note summary {
+    list-style: none;
+    cursor: pointer;
+}
+.ls-card-note summary::-webkit-details-marker {
+    display: none;
+}
+.ls-card-note-clip,
+.ls-card-note-full {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #334155;
+}
+.ls-card-note-clip {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ls-card-note[open] .ls-card-note-clip {
+    display: none;
+}
+.ls-card-note-full {
+    white-space: normal;
+    line-height: 1.4;
+}
+.ls-card-note-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    margin-top: 0.12rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #4f46e5;
+}
+.ls-card-note[open] .ls-card-note-toggle {
+    font-size: 0;
+}
+.ls-card-note[open] .ls-card-note-toggle::after {
+    content: "View Less";
+    font-size: 0.72rem;
+}
 [data-bs-theme="dark"] .ls-card-metric-val {
-    color: #f1f5f9;
+    color: #e2e8f0;
 }
-[data-bs-theme="dark"] .ls-card-metric-val.is-amount {
-    color: #a78bfa;
+[data-bs-theme="dark"] .ls-card-metric-val.is-amount,
+[data-bs-theme="dark"] .ls-card-bank,
+[data-bs-theme="dark"] .ls-card-note-toggle {
+    color: #c4b5fd;
 }
-[data-bs-theme="dark"] .ls-card-metric-val.is-bank {
-    color: #38bdf8;
+[data-bs-theme="dark"] .ls-card-note-clip,
+[data-bs-theme="dark"] .ls-card-note-full {
+    color: #e2e8f0;
+}
+[data-bs-theme="dark"] .ls-mode-pill.is-online {
+    color: #86efac;
+    background: rgba(22, 163, 74, 0.18);
+}
+[data-bs-theme="dark"] .ls-mode-pill.is-other {
+    color: #cbd5e1;
+    background: #1e293b;
+}
+[data-bs-theme="dark"] .ls-card-type-pill {
+    background: rgba(109, 69, 249, 0.22);
+    color: #c4b5fd;
 }
 .ls-card-date {
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: var(--text-muted, #64748b);
-    background: var(--bg-subtle, #f1f5f9);
-    border: 1px solid var(--border, #e2e8f0);
-    padding: 0.14rem 0.48rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #64748b;
+    background: #f3f4f6;
+    border: none;
+    padding: 0.2rem 0.5rem;
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
@@ -766,29 +895,37 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-card-actions {
     flex: 0 0 auto;
     display: grid;
-    grid-template-columns: repeat(3, 30px);
+    grid-template-columns: repeat(3, 32px);
     gap: 0.35rem;
     align-items: center;
     justify-content: end;
 }
 .ls-card-actions .btn {
     position: relative;
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     padding: 0;
-    border-width: 1px;
-    border-style: solid;
-    border-radius: 7px;
-    font-size: 0.85rem;
+    background: #ffffff;
+    border: 1px solid #e6e8f0;
+    color: #64748b;
+    border-radius: 8px;
+    font-size: 0.9rem;
     line-height: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+    box-shadow: none;
 }
 .ls-card-actions .btn:hover {
-    transform: translateY(-1px);
+    background: #f8f7fc;
+    border-color: #d9d6e8;
+    color: #4338ca;
     z-index: 5;
+}
+[data-bs-theme="dark"] .ls-card-actions .btn {
+    background: #1c2436;
+    border-color: #334155;
+    color: #cbd5e1;
 }
 .ls-card-actions .btn[data-tooltip]::after {
     content: attr(data-tooltip);
@@ -1446,10 +1583,10 @@ $lsUnit = static function (array $summary, string $key): string {
                 <?php endforeach; ?>
             </div>
             <div class="<?= $leadDateFilter['range'] === 'custom' ? 'd-inline-flex' : 'd-none' ?> align-items-center gap-1" id="lsCustomDateFromWrap">
-                <input type="date" id="lsFilterFrom" class="form-control form-control-sm" style="height:34px;font-size:0.8rem;border-radius:8px;" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
+                <input type="date" id="lsFilterFrom" class="form-control form-control-sm ls-date-input" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
             </div>
             <div class="<?= $leadDateFilter['range'] === 'custom' ? 'd-inline-flex' : 'd-none' ?> align-items-center gap-1" id="lsCustomDateToWrap">
-                <input type="date" id="lsFilterTo" class="form-control form-control-sm" style="height:34px;font-size:0.8rem;border-radius:8px;" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
+                <input type="date" id="lsFilterTo" class="form-control form-control-sm ls-date-input" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
             </div>
         </div>
 
@@ -2301,6 +2438,28 @@ $lsUnit = static function (array $summary, string $key): string {
         return null;
     }
 
+    function leadSafeHex(hex) {
+        return /^#[0-9a-fA-F]{3,8}$/.test(String(hex || '')) ? String(hex) : '#64748b';
+    }
+
+    function leadPastel(hex) {
+        var h = leadSafeHex(hex).replace('#', '');
+        if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+        if (h.length < 6) return 'rgba(100,116,139,0.14)';
+        return 'rgba(' + parseInt(h.slice(0, 2), 16) + ',' + parseInt(h.slice(2, 4), 16) + ',' + parseInt(h.slice(4, 6), 16) + ',0.14)';
+    }
+
+    function leadStatusIcon(label) {
+        var s = String(label || '').toLowerCase();
+        if (s.indexOf('follow') !== -1) return 'bi-telephone-outbound';
+        if (s.indexOf('interest') !== -1) return 'bi-check2-circle';
+        if (s.indexOf('connect') !== -1) return 'bi-telephone-inbound';
+        if (s.indexOf('unattempt') !== -1 || s.indexOf('new') !== -1 || s.indexOf('pending') !== -1 || s.indexOf('not called') !== -1) return 'bi-telephone';
+        if (s.indexOf('reject') !== -1 || s.indexOf('lost') !== -1) return 'bi-x-circle';
+        if (s.indexOf('sanction') !== -1 || s.indexOf('disburs') !== -1 || s.indexOf('login') !== -1) return 'bi-check2-circle';
+        return 'bi-record-circle';
+    }
+
     function renderLeadCardActions(row) {
         var id = Number(row.lead_id);
         var cs = (row.login_case_status || '').toUpperCase();
@@ -2330,49 +2489,61 @@ $lsUnit = static function (array $summary, string $key): string {
 
     function renderLeadCard(row) {
         var id = Number(row.lead_id);
-        var statusStyle = row.status_color_hex
-            ? 'style="background-color:' + esc(row.status_color_hex) + ';color:#fff;"'
-            : '';
-        var statusCls = row.status_color_hex
-            ? 'badge ls-card-status-pill'
-            : ('badge ls-card-status-pill ' + esc(row.status_badge_class || 'bg-secondary'));
-        var lockIcon = row.is_locked_final ? ' <i class="bi bi-lock-fill ms-1" title="Finalized & Locked"></i>' : '';
-        var rwBadge = row.rework_flag ? '<span class="badge bg-warning text-dark ls-card-status-pill" title="' + esc(row.rework_reason || 'Rework') + '">Rework</span>' : '';
+        var accent = leadSafeHex(row.status_color_hex);
+        var lockIcon = row.is_locked_final ? ' <i class="bi bi-lock-fill" title="Finalized & Locked"></i>' : '';
+        var rwBadge = row.rework_flag ? '<span class="ls-card-status-pill" style="background:#fff6df;color:#956000;" title="' + esc(row.rework_reason || 'Rework') + '">Rework</span>' : '';
         var typePill = row.loan_type ? '<span class="ls-card-type-pill">' + esc(row.loan_type) + '</span>' : '';
+        var statusLabel = row.status_label || 'New';
 
-        var mobileHtml = 'N/A';
+        var mobileHtml = '<span><i class="bi bi-telephone"></i> N/A</span>';
         if (row.can_view_phone && row.mobile) {
-            mobileHtml = '<a href="tel:' + esc(row.mobile) + '" class="text-decoration-none font-monospace"><i class="bi bi-telephone me-1"></i>' + esc(row.mobile) + '</a>';
+            mobileHtml = '<a href="tel:' + esc(row.mobile) + '" class="text-decoration-none"><i class="bi bi-telephone"></i> ' + esc(row.mobile) + '</a>';
         } else if (row.mobile_display && row.mobile_display !== 'N/A') {
-            mobileHtml = '<span class="ls-card-phone-wrap"><span class="phone-masked font-monospace"><i class="bi bi-telephone me-1"></i>' + esc(row.mobile_display) + '</span> ' +
+            mobileHtml = '<span class="ls-card-phone-wrap"><span class="phone-masked"><i class="bi bi-telephone"></i> ' + esc(row.mobile_display) + '</span> ' +
                 '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 phone-reveal-btn" data-record-id="' + id + '" data-source="LEADS" data-table="' + esc(row.lead_table) + '" title="Reveal"><i class="bi bi-eye"></i></button></span>';
         }
 
         var datePill = row.sheet_date ? '<span class="ls-card-date"><i class="bi bi-calendar3"></i>' + esc(row.sheet_date) + '</span>' : '';
-
-        var metaParts = [];
-        metaParts.push('TSA: ' + esc(row.tsa_display || 'Unassigned'));
-        if (row.login_location) metaParts.push(esc(row.login_location));
+        var place = '';
+        var placeIcon = 'bi-geo-alt';
+        if (row.login_location) {
+            place = row.login_location;
+        } else if (row.company_name) {
+            place = row.company_name;
+            placeIcon = 'bi-building';
+        } else if (row.tsa_display) {
+            place = 'TSA: ' + row.tsa_display;
+            placeIcon = 'bi-person';
+        }
+        var placeHtml = place ? '<div class="ls-card-place"><i class="bi ' + placeIcon + '"></i><span>' + esc(place) + '</span></div>' : '';
 
         var salarySub = [];
         if (row.net_salary) salarySub.push('Salary: ' + esc(row.net_salary));
         if (row.loan_tenure) salarySub.push('Tenure: ' + esc(row.loan_tenure));
 
-        var bankSub = [];
-        if (row.login_mode) bankSub.push(esc(row.login_mode));
-        if (row.bank_rm_name) bankSub.push('RM: ' + esc(row.bank_rm_name));
+        var modeUp = String(row.login_mode || '').toUpperCase();
+        var modePill = modeUp ? '<span class="ls-mode-pill ' + (modeUp === 'ONLINE' ? 'is-online' : 'is-other') + '">' + esc(modeUp) + '</span>' : '';
+        var rmLine = row.bank_rm_name ? ('RM: ' + esc(row.bank_rm_name)) : '';
 
         var noteText = [row.remarks, row.bt_details, row.other_info, row.other_info_2].filter(Boolean).join(' · ');
+        var noteHtml = '<div class="ls-card-note-clip">—</div>';
+        if (noteText) {
+            if (noteText.length > 42) {
+                noteHtml = '<details class="ls-card-note"><summary><span class="ls-card-note-clip">' + esc(noteText) + '</span><span class="ls-card-note-toggle">View More <i class="bi bi-chevron-down"></i></span></summary><div class="ls-card-note-full">' + esc(noteText) + '</div></details>';
+            } else {
+                noteHtml = '<div class="ls-card-note-clip">' + esc(noteText) + '</div>';
+            }
+        }
 
-        var html = '<div class="ls-lead-card" data-lead-id="' + id + '">';
+        var html = '<div class="ls-lead-card" data-lead-id="' + id + '" style="--ls-accent:' + accent + ';">';
         html += '  <div class="ls-card-identity">';
         html += '    <div class="ls-card-top-badges">';
-        html += '      <span class="' + statusCls + '" ' + statusStyle + '>' + esc(row.status_label || 'New') + lockIcon + '</span>';
+        html += '      <span class="ls-card-status-pill" style="background:' + leadPastel(accent) + ';color:' + accent + ';"><i class="bi ' + leadStatusIcon(statusLabel) + '"></i>' + esc(statusLabel) + lockIcon + '</span>';
         html +=        datePill + rwBadge + typePill;
         html += '    </div>';
         html += '    <a href="' + VIEW_BASE_URL + '?id=' + id + '" class="ls-card-customer">' + esc(row.customer_name || 'Unnamed Lead') + '</a>';
-        html += '    <div class="ls-card-sub">' + mobileHtml + (row.company_name ? ('<span>&bull; ' + esc(row.company_name) + '</span>') : '') + '</div>';
-        html += '    <div class="ls-card-meta">' + metaParts.join(' &middot; ') + '</div>';
+        html += '    <div class="ls-card-sub">' + mobileHtml + (row.company_name && row.login_location ? ('<span>&bull; ' + esc(row.company_name) + '</span>') : '') + '</div>';
+        html +=      placeHtml;
         html += '  </div>';
 
         html += '  <div class="ls-card-metrics">';
@@ -2383,13 +2554,13 @@ $lsUnit = static function (array $summary, string $key): string {
         html += '    </div>';
         html += '    <div class="ls-card-metric-item">';
         html += '      <div class="ls-card-metric-lbl">Bank &amp; Channel</div>';
-        html += '      <div class="ls-card-metric-val is-bank">' + esc(row.bank_name || '—') + '</div>';
-        html += '      <div class="ls-card-metric-sub">' + (bankSub.length ? bankSub.join(' · ') : '—') + '</div>';
+        html += '      <div class="ls-card-bank"><i class="bi bi-bank2"></i><span>' + esc(row.bank_name || '—') + '</span></div>';
+        html +=        modePill;
+        html += '      <div class="ls-card-metric-sub">' + (rmLine || (row.promo_code ? ('Promo: ' + esc(row.promo_code)) : '')) + '</div>';
         html += '    </div>';
         html += '    <div class="ls-card-metric-item">';
         html += '      <div class="ls-card-metric-lbl">Remarks &amp; Notes</div>';
-        html += '      <div class="ls-card-metric-val" title="' + esc(noteText) + '">' + esc(noteText || '—') + '</div>';
-        html += '      <div class="ls-card-metric-sub">' + (row.promo_code ? ('Promo: ' + esc(row.promo_code)) : '&nbsp;') + '</div>';
+        html +=        noteHtml;
         html += '    </div>';
         html += '  </div>';
 

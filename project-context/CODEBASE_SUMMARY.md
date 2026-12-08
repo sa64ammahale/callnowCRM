@@ -1,5 +1,17 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Remaining date filters
+- Shared filter bars (call history, activity log, performance reports, main database) put the date controls on the same 34px row as the other filters and Apply/Reset. Custom from/to dates stay inline. Field names, ids, and submit handlers are unchanged.
+- Touched `assets/css/app-theme.css`, `modules/logs/Reports.php`, `modules/leads/leads_dashboard.php`, and `modules/leads/lead_sheet.php`.
+
+## Completed Fix (2026-12-08): Leads reports filter bar
+- The reports toolbar is two rows: the view switcher on the first, and the date, bank, team, officer, type, Apply, Reset, and export buttons on one aligned row. Field names and the tab handler are unchanged.
+- Touched `modules/leads/leads_reports.php`.
+
+## Completed Fix (2026-12-08): Leads card list and Plus Jakarta Sans
+- Sales Leads and Login Entry Sheet cards use a white row with a status rail, pastel status chip, loan amount, bank channel, and remarks. The app typeface is Plus Jakarta Sans.
+- Touched `modules/leads/lead_sheet.php`, `assets/css/app-theme.css`, `php_scripts/header.php`, and the sign-in pages.
+
 ## Completed Fix (2026-12-08): Calling batch repeats
 - New Batch releases every active batch for that telecaller, including a prefetched one, and the following claim asks for a new allocation instead of replaying reserved rows. P2 and P3 stay out of that agent's queue for 24 hours after a reservation, and for 4 hours after anyone dials the number. Those cards are labelled Retry. A dial increments `CALL_COUNT` once, when the call lock starts.
 - Touched `php_scripts/lead_distribution_engine.php`, `api/v1/telecaller/index.php`, and `api/v1/telecaller/submit_call.php`. Saving an outcome no longer adds a second `CALL_COUNT`. The Android calling desk sends `fresh` on that claim and no longer auto-saves a default Ringing outcome when the batch is released.

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 /* ==========================================================================
    Dashboard UI Design System Tokens
@@ -56,6 +56,9 @@
 
     --brand-gradient: linear-gradient(135deg, #6D45F9 0%, #7254F8 42%, #0090DF 100%);
     --brand-gradient-h: linear-gradient(90deg, #6D45F9 0%, #0090DF 100%);
+    --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --bs-font-sans-serif: var(--font-sans);
+    --bs-body-font-family: var(--font-sans);
 
     /* 5. Semantic Status Colors */
     --success: #16A66A;
@@ -1252,7 +1255,7 @@
 }
 
 html, body {
-    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-sans);
     background-color: var(--bg-page);
     color: var(--text-primary);
     font-size: 12px;
@@ -1264,6 +1267,13 @@ html, body {
 body {
     min-height: 100vh;
     background-color: var(--bg-page);
+}
+
+button, input, select, textarea, optgroup,
+.btn, .form-control, .form-select, .form-check-label,
+.dropdown-menu, .dropdown-item, .modal, .nav-link, .page-link,
+.badge, .alert, table, .dataTable {
+    font-family: inherit;
 }
 
 /* Typography scale */
@@ -5425,26 +5435,23 @@ table.dataTable .btn-link:focus {
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .crm-filter-shell {
-    display: grid;
-    grid-template-columns: 165px minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 0.45rem;
-    align-items: stretch;
-}
-@media (max-width: 991.98px) {
-    .crm-filter-shell {
-        grid-template-columns: 1fr;
-    }
 }
 .crm-filter-date-col {
-    background: #f4f3f7;
-    border: 1px solid #e3e0ea;
-    border-left: 3px solid #312e81;
-    border-radius: 0.55rem;
-    padding: 0.4rem 0.5rem;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 0.35rem;
+    display: inline-flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.4rem;
+    width: auto;
+    flex: 0 1 auto;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
 }
 .crm-filter-section-hdr {
     display: none;
@@ -5469,11 +5476,7 @@ table.dataTable .btn-link:focus {
     display: none;
 }
 .crm-filter-main-col {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 0.3rem;
-    min-width: 0;
+    display: contents;
 }
 .crm-quick-options-box {
     background: transparent;
@@ -5490,16 +5493,19 @@ table.dataTable .btn-link:focus {
     border-radius: 0;
     padding: 0;
     display: flex;
+    flex: 1 1 240px;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
+    min-width: 0;
 }
 .crm-filter-2x2 {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
-    width: 100%;
+    width: auto;
+    flex: 1 1 auto;
 }
 .crm-filter-2x2 .ls-ms-filter,
 .crm-filter-2x2 .form-select {
@@ -5562,6 +5568,39 @@ table.dataTable .btn-link:focus {
     min-height: 34px;
     font-size: 0.8rem;
     border-radius: 8px;
+}
+.crm-filter-date-col .form-select,
+.crm-filter-date-col > .form-control {
+    width: 158px;
+    min-width: 140px;
+    max-width: 190px;
+    flex: 0 0 auto;
+}
+.crm-filter-date-col .input-group {
+    width: auto;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+.crm-filter-date-col .input-group .form-control {
+    width: 146px;
+    min-width: 130px;
+    max-width: 160px;
+    flex: 0 0 146px;
+    border-radius: 0 8px 8px 0;
+}
+.crm-filter-date-col .input-group .input-group-text {
+    border-radius: 8px 0 0 8px;
+}
+.crm-filter-date-col .form-control[type="date"] {
+    width: 158px;
+    min-width: 140px;
+    max-width: 168px;
+    flex: 0 0 auto;
+}
+.crm-filter-date-col .crm-filter-section-hdr {
+    margin: 0;
+    white-space: nowrap;
 }
 .crm-filter-card .btn-primary {
     background: #312e81;
@@ -5651,7 +5690,12 @@ table.dataTable .btn-link:focus {
 #ldDateFilterForm .form-select,
 #ldDateFilterForm .form-control {
     min-height: 34px;
+    height: 34px;
     border-radius: 8px;
+    font-size: 0.8rem;
+}
+#ldDateFilterForm input[type="date"] {
+    width: 158px;
 }
 .btn-group .lr-pivot-metric-btn {
     min-height: 32px;
@@ -5673,8 +5717,8 @@ table.dataTable .btn-link:focus {
     border-color: #334155;
 }
 [data-bs-theme="dark"] .crm-filter-date-col {
-    background: #171c2b;
-    border-color: #334155;
+    background: transparent;
+    border-color: transparent;
 }
 [data-bs-theme="dark"] .crm-quick-options-box {
     background: transparent;
@@ -5717,6 +5761,42 @@ table.dataTable .btn-link:focus {
    Global Mobile & Small-Viewport Optimization
    ========================================================================== */
 @media (max-width: 767.98px) {
+    .crm-filter-shell {
+        align-items: stretch;
+    }
+    .crm-filter-main-col {
+        display: block;
+        width: 100%;
+    }
+    .crm-filter-date-col {
+        flex-wrap: wrap;
+        width: 100%;
+    }
+    .crm-filter-date-col .crm-filter-section-hdr,
+    .crm-filter-date-col .form-select {
+        flex: 1 0 100%;
+        width: 100%;
+        max-width: none;
+    }
+    .crm-filter-date-col > .form-control,
+    .crm-filter-date-col .input-group,
+    .crm-filter-date-col > .d-inline-flex {
+        flex: 1 1 calc(50% - 0.4rem);
+        width: auto;
+        max-width: none;
+        min-width: 0;
+    }
+    .crm-filter-date-col > .d-inline-flex {
+        flex-basis: 100%;
+        display: flex !important;
+    }
+    .crm-filter-date-col > .d-inline-flex .form-control,
+    .crm-filter-date-col .input-group .form-control {
+        flex: 1 1 auto;
+        width: auto;
+        max-width: none;
+        min-width: 0;
+    }
     .crm-filter-2x2 .btn {
         min-height: 38px;
         flex: 1 1 calc(50% - 0.4rem);
@@ -5806,13 +5886,15 @@ table.dataTable .btn-link:focus {
     border-top: 1px solid #eceaf1;
 }
 .dm-workbar .crm-filter-date-col {
-    flex: 1 1 460px;
+    flex: 0 1 auto;
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-start;
-    padding: 0.3rem 0.4rem;
-    gap: 0.35rem;
+    padding: 0;
+    gap: 0.4rem;
+    background: transparent;
+    border: 0;
 }
 .dm-workbar .crm-filter-date-col .crm-filter-section-hdr {
     flex: 0 0 auto;
@@ -5820,9 +5902,9 @@ table.dataTable .btn-link:focus {
 }
 .dm-workbar .crm-filter-date-col .form-select,
 .dm-workbar .crm-filter-date-col .input-group {
-    flex: 1 1 150px;
+    flex: 0 0 auto;
     width: auto;
-    min-width: 140px;
+    min-width: 0;
     max-width: none;
 }
 .dm-workbar .crm-filter-date-col .input-group-text {
@@ -5860,16 +5942,14 @@ table.dataTable .btn-link:focus {
     border-top: 1px solid #eceaf1;
 }
 .dm-date-cluster {
-    display: flex;
-    flex-wrap: wrap;
+    display: inline-flex;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 0.35rem;
-    flex: 1 1 320px;
-    background: #f4f3f7;
-    border: 1px solid #e3e0ea;
-    border-left: 3px solid #312e81;
-    border-radius: 10px;
-    padding: 0.3rem 0.4rem;
+    gap: 0.4rem;
+    flex: 0 1 auto;
+    background: transparent;
+    border: 0;
+    padding: 0;
 }
 .dm-date-label {
     font-size: 0.68rem;
@@ -5877,7 +5957,14 @@ table.dataTable .btn-link:focus {
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: #5c5672;
-    padding: 0 0.2rem;
+    white-space: nowrap;
+    padding: 0 0.15rem;
+}
+.dm-date-cluster .form-control {
+    width: 158px;
+    min-width: 140px;
+    max-width: 168px;
+    flex: 0 0 auto;
 }
 .dm-date-cluster .form-control,
 .dm-filter-row .form-select,
@@ -5909,10 +5996,13 @@ table.dataTable .btn-link:focus {
 [data-bs-theme="dark"] .dm-filter-row {
     border-top-color: #334155;
 }
-[data-bs-theme="dark"] .dm-date-cluster,
+[data-bs-theme="dark"] .dm-date-cluster {
+    background: transparent;
+    border-color: transparent;
+}
 [data-bs-theme="dark"] .dm-workbar .crm-filter-date-col {
-    background: #171c2b;
-    border-color: #334155;
+    background: transparent;
+    border-color: transparent;
 }
 [data-bs-theme="dark"] .dm-date-label {
     color: #c4b5fd;
@@ -5932,6 +6022,31 @@ table.dataTable .btn-link:focus {
     .dm-date-cluster,
     .dm-filter-row .dm-search {
         flex-basis: 100%;
+    }
+    .dm-workbar .crm-filter-date-col {
+        flex-wrap: wrap;
+    }
+    .dm-workbar .crm-filter-date-col .form-select,
+    .dm-workbar .crm-filter-date-col .input-group {
+        flex: 1 1 calc(50% - 0.4rem);
+        width: auto;
+        min-width: 0;
+        max-width: none;
+    }
+    .dm-workbar .crm-filter-date-col .input-group .form-control {
+        flex: 1 1 auto;
+        width: 1%;
+        min-width: 0;
+        max-width: none;
+    }
+    .dm-date-cluster {
+        flex-wrap: wrap;
+    }
+    .dm-date-cluster .form-control {
+        flex: 1 1 calc(50% - 0.4rem);
+        width: auto;
+        max-width: none;
+        min-width: 0;
     }
     .dm-workbar .crm-filter-date-col .crm-filter-section-hdr,
     .dm-date-label {
