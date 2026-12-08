@@ -784,6 +784,20 @@ include __DIR__ . '/../../php_scripts/header.php';
     color: #4338ca;
     font-weight: 600;
 }
+.ls-ms-btn-icon {
+    font-size: 0.92rem;
+    color: #64748b;
+    flex-shrink: 0;
+    line-height: 1;
+}
+.ls-ms-btn.active .ls-ms-btn-icon {
+    color: #6366f1;
+}
+.ls-ms-btn-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
 .ls-ms-menu {
     min-width: 245px;
     max-width: 295px;
@@ -1207,14 +1221,15 @@ include __DIR__ . '/../../php_scripts/header.php';
                     <div class="lr-filter-fields">
                     <div class="crm-filter-2x2">
                         <?php
-                        $renderMsFilter = static function (string $inputName, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
+                        $renderMsFilter = static function (string $inputName, string $defaultLabel, string $countLabel, array $items, array $selectedValues, string $iconClass): void {
                             $cnt = count($selectedValues);
                             $btnLabel = $cnt > 0 ? ($countLabel . ' (' . $cnt . ')') : $defaultLabel;
                             $activeCls = $cnt > 0 ? ' active' : '';
                         ?>
                         <div class="dropdown ls-ms-filter" data-default-label="<?= htmlspecialchars($defaultLabel, ENT_QUOTES, 'UTF-8') ?>" data-count-label="<?= htmlspecialchars($countLabel, ENT_QUOTES, 'UTF-8') ?>">
                             <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-                                <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
+                                <i class="bi <?= htmlspecialchars($iconClass, ENT_QUOTES, 'UTF-8') ?> ls-ms-btn-icon" aria-hidden="true"></i>
+                                <span class="ls-ms-btn-label"><?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?></span>
                             </button>
                             <div class="dropdown-menu ls-ms-menu shadow-lg">
                                 <input type="text" class="form-control form-control-sm ls-ms-search" placeholder="Search...">
@@ -1242,16 +1257,16 @@ include __DIR__ . '/../../php_scripts/header.php';
                         };
 
                         $bankItems = array_map(static fn (string $bn): array => ['value' => $bn, 'label' => $bn], $bankFilterOptions);
-                        $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $selectedBanks);
+                        $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $selectedBanks, 'bi-bank');
 
                         $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
-                        $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $selectedTeamIds);
+                        $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $selectedTeamIds, 'bi-diagram-3');
 
                         $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
-                        $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $selectedOfficerIds);
+                        $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $selectedOfficerIds, 'bi-person-badge');
 
                         $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
-                        $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $selectedLoanTypes);
+                        $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $selectedLoanTypes, 'bi-tags');
                         ?>
                     </div>
                     </div>
@@ -1678,7 +1693,13 @@ include __DIR__ . '/../../php_scripts/header.php';
         var defLabel = $wrap.attr('data-default-label') || 'All';
         var cntLabel = $wrap.attr('data-count-label') || 'Selected';
         var $btn = $wrap.find('.ls-ms-btn');
-        $btn.text(count > 0 ? (cntLabel + ' (' + count + ')') : defLabel);
+        var $lbl = $btn.find('.ls-ms-btn-label');
+        var text = count > 0 ? (cntLabel + ' (' + count + ')') : defLabel;
+        if ($lbl.length) {
+            $lbl.text(text);
+        } else {
+            $btn.text(text);
+        }
         $btn.toggleClass('active', count > 0);
     }
 
