@@ -584,10 +584,27 @@ include __DIR__ . '/../../php_scripts/header.php';
 [data-bs-theme="dark"] .ls-card-metric-val.is-bank {
     color: #38bdf8;
 }
+.ls-card-date {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--text-muted, #64748b);
+    background: var(--bg-subtle, #f1f5f9);
+    border: 1px solid var(--border, #e2e8f0);
+    padding: 0.14rem 0.48rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+[data-bs-theme="dark"] .ls-card-date {
+    background: #1e293b;
+    border-color: #334155;
+    color: #cbd5e1;
+}
 .ls-card-actions {
     flex: 0 0 auto;
     display: grid;
-    grid-template-columns: repeat(2, 30px);
+    grid-template-columns: repeat(3, 30px);
     gap: 0.35rem;
     align-items: center;
     justify-content: end;
@@ -597,6 +614,8 @@ include __DIR__ . '/../../php_scripts/header.php';
     width: 30px;
     height: 30px;
     padding: 0;
+    border-width: 1px;
+    border-style: solid;
     border-radius: 7px;
     font-size: 0.85rem;
     line-height: 1;
@@ -1989,7 +2008,7 @@ include __DIR__ . '/../../php_scripts/header.php';
             }
         }
         if (canEdit) {
-            html += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-clone" data-id="' + id + '" data-tooltip="Copy to Other Bank" aria-label="Copy to Other Bank"><i class="bi bi-bank2"></i></button>';
+            html += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-clone" data-id="' + id + '" data-tooltip="Copy to Other Bank" aria-label="Copy to Other Bank"><i class="bi bi-copy"></i></button>';
         }
         html += '</div>';
         return html;
@@ -2015,8 +2034,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                 '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 phone-reveal-btn" data-record-id="' + id + '" data-source="LEADS" data-table="' + esc(row.lead_table) + '" title="Reveal"><i class="bi bi-eye"></i></button></span>';
         }
 
+        var datePill = row.sheet_date ? '<span class="ls-card-date"><i class="bi bi-calendar3"></i>' + esc(row.sheet_date) + '</span>' : '';
+
         var metaParts = [];
-        if (row.sheet_date) metaParts.push('Date: ' + esc(row.sheet_date));
         metaParts.push('TSA: ' + esc(row.tsa_display || 'Unassigned'));
         if (row.login_location) metaParts.push(esc(row.login_location));
 
@@ -2026,7 +2046,6 @@ include __DIR__ . '/../../php_scripts/header.php';
 
         var bankSub = [];
         if (row.login_mode) bankSub.push(esc(row.login_mode));
-        if (row.dsa_name) bankSub.push('DSA: ' + esc(row.dsa_name));
         if (row.bank_rm_name) bankSub.push('RM: ' + esc(row.bank_rm_name));
 
         var noteText = [row.remarks, row.bt_details, row.other_info, row.other_info_2].filter(Boolean).join(' · ');
@@ -2035,7 +2054,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         html += '  <div class="ls-card-identity">';
         html += '    <div class="ls-card-top-badges">';
         html += '      <span class="' + statusCls + '" ' + statusStyle + '>' + esc(row.status_label || 'New') + lockIcon + '</span>';
-        html +=        rwBadge + typePill;
+        html +=        datePill + rwBadge + typePill;
         html += '    </div>';
         html += '    <a href="' + VIEW_BASE_URL + '?id=' + id + '" class="ls-card-customer">' + esc(row.customer_name || 'Unnamed Lead') + '</a>';
         html += '    <div class="ls-card-sub">' + mobileHtml + (row.company_name ? ('<span>&bull; ' + esc(row.company_name) + '</span>') : '') + '</div>';
