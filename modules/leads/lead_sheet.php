@@ -244,9 +244,6 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-filter-bar {
     padding: 0.32rem 0.5rem;
 }
-.ls-filter-bar .form-select-sm,
-.ls-filter-bar .form-control-sm,
-.ls-filter-bar .btn-sm,
 .ls-filter-card-v4 {
     background: var(--bg-surface, #ffffff);
     border: 1px solid var(--border, #e6e8f0);
@@ -923,39 +920,105 @@ include __DIR__ . '/../../php_scripts/header.php';
     font-weight: 600;
 }
 .ls-ms-menu {
-    min-width: 230px;
-    max-width: 280px;
+    min-width: 245px;
+    max-width: 295px;
     z-index: 1060;
     background-color: #ffffff;
     border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 0.55rem !important;
     color: #1e293b;
 }
 .ls-ms-menu .ls-ms-search {
+    height: 30px !important;
+    min-height: 30px !important;
+    padding: 0.25rem 0.55rem !important;
+    margin-bottom: 0.4rem !important;
+    border-radius: 8px !important;
+    font-size: 0.78rem !important;
     background-color: #f8fafc;
-    border-color: #cbd5e1;
+    border: 1px solid #cbd5e1;
     color: #0f172a;
+    box-shadow: none !important;
+}
+.ls-ms-menu .ls-ms-search:focus {
+    background-color: #ffffff;
+    border-color: var(--primary, #6d45f9);
+    box-shadow: 0 0 0 2px rgba(109, 69, 249, 0.14) !important;
+}
+.ls-ms-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.1rem 0.15rem 0.38rem;
+    margin-bottom: 0.32rem;
+    border-bottom: 1px solid #eef2f6;
+}
+.ls-ms-actions .ls-ms-select-all,
+.ls-ms-actions .ls-ms-clear {
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0.16rem 0.45rem !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 6px !important;
+    box-shadow: none !important;
+    font-size: 0.73rem !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    text-decoration: none !important;
+    background: transparent !important;
+}
+.ls-ms-actions .ls-ms-select-all {
+    color: var(--primary, #6d45f9) !important;
+}
+.ls-ms-actions .ls-ms-select-all:hover {
+    background: rgba(109, 69, 249, 0.08) !important;
+}
+.ls-ms-actions .ls-ms-clear {
+    color: #dc2626 !important;
+}
+.ls-ms-actions .ls-ms-clear:hover {
+    background: rgba(220, 38, 38, 0.08) !important;
 }
 .ls-ms-list {
-    max-height: 210px;
+    max-height: 220px;
     overflow-y: auto;
-    font-size: 0.76rem;
+    font-size: 0.78rem;
+    padding-right: 0.25rem;
+    padding-bottom: 0.2rem;
 }
 .ls-ms-item {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.22rem 0.35rem;
-    border-radius: 4px;
+    gap: 0.45rem;
+    padding: 0.3rem 0.42rem;
+    border-radius: 6px;
     cursor: pointer;
     user-select: none;
     color: #1e293b;
+    transition: background-color 0.12s ease;
 }
 .ls-ms-item:hover {
     background: rgba(109, 69, 249, 0.08);
 }
+.ls-ms-item:has(.ls-ms-cb:checked) {
+    background: rgba(109, 69, 249, 0.09);
+    font-weight: 600;
+}
 .ls-ms-item input[type="checkbox"] {
     margin: 0;
     cursor: pointer;
+    flex-shrink: 0;
+}
+.ls-ms-empty {
+    padding: 0.65rem 0.4rem;
+    text-align: center;
+    font-size: 0.74rem;
+    color: #64748b;
 }
 .ls-ms-group-hdr {
     font-size: 0.66rem;
@@ -974,11 +1037,26 @@ include __DIR__ . '/../../php_scripts/header.php';
     border-color: #475569;
     color: #f8fafc;
 }
+[data-bs-theme="dark"] .ls-ms-actions {
+    border-bottom-color: #334155;
+}
+[data-bs-theme="dark"] .ls-ms-actions .ls-ms-select-all {
+    color: #a78bfa !important;
+}
+[data-bs-theme="dark"] .ls-ms-actions .ls-ms-clear {
+    color: #f87171 !important;
+}
 [data-bs-theme="dark"] .ls-ms-item {
     color: #f8fafc;
 }
 [data-bs-theme="dark"] .ls-ms-item:hover {
     background: #334155;
+}
+[data-bs-theme="dark"] .ls-ms-item:has(.ls-ms-cb:checked) {
+    background: rgba(109, 69, 249, 0.24);
+}
+[data-bs-theme="dark"] .ls-ms-empty {
+    color: #94a3b8;
 }
 [data-bs-theme="dark"] .ls-ms-group-hdr {
     color: #94a3b8;
@@ -1332,11 +1410,11 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                     <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
                 </button>
-                <div class="dropdown-menu ls-ms-menu shadow-lg p-2">
-                    <input type="text" class="form-control form-control-sm ls-ms-search mb-1" placeholder="Search...">
-                    <div class="d-flex justify-content-between gap-1 mb-1 px-1">
-                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ls-ms-select-all" style="font-size:0.72rem;">Select All</button>
-                        <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none ls-ms-clear" style="font-size:0.72rem;">Clear</button>
+                <div class="dropdown-menu ls-ms-menu shadow-lg">
+                    <input type="text" class="form-control form-control-sm ls-ms-search" placeholder="Search...">
+                    <div class="ls-ms-actions">
+                        <button type="button" class="btn btn-link btn-sm ls-ms-select-all">Select All</button>
+                        <button type="button" class="btn btn-link btn-sm ls-ms-clear">Clear</button>
                     </div>
                     <div class="ls-ms-list">
                         <?php foreach ($items as $item): ?>
@@ -1354,6 +1432,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <span class="text-truncate"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
                             </label>
                         <?php endforeach; ?>
+                        <div class="ls-ms-empty d-none">No matches found</div>
                     </div>
                 </div>
             </div>
@@ -2796,13 +2875,24 @@ include __DIR__ . '/../../php_scripts/header.php';
         }
     }
 
+    $('.ls-ms-filter').on('shown.bs.dropdown', function () {
+        var $search = $(this).find('.ls-ms-search');
+        if ($search.length) {
+            $search.trigger('focus');
+        }
+    });
+
     $('.ls-ms-filter').on('input', '.ls-ms-search', function () {
         var term = String($(this).val() || '').trim().toLowerCase();
         var $list = $(this).closest('.ls-ms-menu').find('.ls-ms-list');
+        var visibleCount = 0;
         $list.find('.ls-ms-item').each(function () {
             var hay = String($(this).data('search') || '');
-            $(this).toggleClass('d-none', term !== '' && hay.indexOf(term) === -1);
+            var match = term === '' || hay.indexOf(term) !== -1;
+            $(this).toggleClass('d-none', !match);
+            if (match) visibleCount++;
         });
+        $list.find('.ls-ms-empty').toggleClass('d-none', visibleCount > 0);
     });
 
     $('.ls-ms-filter').on('change', '.ls-ms-cb', function () {

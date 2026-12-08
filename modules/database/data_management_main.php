@@ -36,12 +36,14 @@ while ($u = mysqli_fetch_assoc($TBL_USERS_result)) {
 }
 
 $savedDmFilters = getUserPageFilterPreference($link, (int)USER_ID, 'data_management_main_filters');
-$dmDateType = in_array(($savedDmFilters['dateType'] ?? 'upload'), ['upload', 'dialed'], true) ? (string)$savedDmFilters['dateType'] : 'upload';
+$dmDateTypeRaw = (string)($savedDmFilters['dateType'] ?? 'upload');
+$dmDateType = in_array($dmDateTypeRaw, ['upload', 'dialed'], true) ? $dmDateTypeRaw : 'upload';
 $dmDateFrom = trim((string)($savedDmFilters['dateFrom'] ?? ''));
 $dmDateTo = trim((string)($savedDmFilters['dateTo'] ?? ''));
 $dmSearchQ = trim((string)($savedDmFilters['searchQ'] ?? ''));
 $dmStatus = trim((string)($savedDmFilters['status'] ?? ''));
-$dmPerPage = in_array((int)($savedDmFilters['perPage'] ?? 250), [100, 250, 500, 1000], true) ? (int)$savedDmFilters['perPage'] : 250;
+$dmPerPageRaw = (int)($savedDmFilters['perPage'] ?? 250);
+$dmPerPage = in_array($dmPerPageRaw, [100, 250, 500, 1000], true) ? $dmPerPageRaw : 250;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
