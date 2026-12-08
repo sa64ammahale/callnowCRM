@@ -698,6 +698,10 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
         $leadId = (int)mysqli_insert_id($link);
         mysqli_stmt_close($stmtLead);
 
+        if ($leadId > 0 && $nextFollowupAt !== null && trim((string)$nextFollowupAt) !== '') {
+            ensureOpenLeadFollowupIfDateProvided($link, $leadId, (int)($assignedTo ?: $actorId), $nextFollowupAt, (string)$remarks);
+        }
+
         logActivity(
             $link,
             $actorId,

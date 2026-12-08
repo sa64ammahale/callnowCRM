@@ -365,6 +365,10 @@ try {
     mysqli_stmt_execute($stmt);
     mysqli_stmt_close($stmt);
 
+    if ($nextFollowupAt !== null && trim((string)$nextFollowupAt) !== '') {
+        ensureOpenLeadFollowupIfDateProvided($link, $leadId, (int)($assignedTo ?: USER_ID), $nextFollowupAt, (string)$remarks);
+    }
+
     logActivity(
         $link,
         USER_ID,

@@ -1465,4 +1465,82 @@ function buildLeadPipelineFilterQuery(mysqli $link, string $board, array $input,
     ];
 }
 
+function syncLeadNextFollowupMeta(mysqli $link, int $leadId, bool $touchLastContacted = false): void
+{
+    if ($leadId <= 0) {
+        return;
+    }
+    $doneCnt = 0;
+    $cntStmt = mysqli_prepare($link, "SELECT COUNT(*) FROM " . tn('TBL_LEAD_FOLLOWUPS') . " WHERE lead_id = ? AND status = 'DONE'");
+    if ($cntStmt) {
+        mysqli_stmt_bind_param($cntStmt, 'i', $leadId);
+        mysqli_stmt_execute($cntStmt);
+        mysqli_stmt_bind_result($cntStmt, $doneCnt);
+        mysqli_stmt_fetch($cntStmt);
+        mysqli_stmt_close($cntStmt);
+    }
+
+    $extra = $touchLastContacted ? ", last_contacted_at = NOW()" : "";
+    $upd = mysqli_prepare(
+        $link,
+        "UPDATE " . tn('TBL_LEADS') . "
+         SET followup_count = ?,
+             next_followup_at = (SELECT MIN(followup_at) FROM " . tn('TBL_LEAD_FOLLOWUPS') . " WHERE lead_id = ? AND status = 'OPEN'){$extra},
+             updated_at = NOW()
+         WHERE lead_id = ?"
+    );
+    if ($upd) {
+        mysqli_stmt_bind_param($upd, 'iii', $doneCnt, $leadId, $leadId);
+        mysqli_stmt_execute($upd);
+        mysqli_stmt_close($upd);
+    }
+}
+
+function ensureOpenLeadFollowupIfDateProvided(mysqli $link, int $leadId, int $userId, ?string $followupAt, string $note = ''): void
+{
+    $clean = trim((string)$followupAt);
+    if ($leadId <= 0 || $clean === '') {
+        return;
+    }
+    $ts = strtotime($clean);
+    if ($ts === false) {
+        return;
+    }
+    $normalized = date('Y-m-d H:i:s', $ts);
+
+    $chk = mysqli_prepare($link, "SELECT id FROM " . tn('TBL_LEAD_FOLLOWUPS') . " WHERE lead_id = ? AND status = 'OPEN' AND followup_at = ? LIMIT 1");
+    if ($chk) {
+        mysqli_stmt_bind_param($chk, 'is', $leadId, $normalized);
+        mysqli_stmt_execute($chk);
+        $exists = mysqli_stmt_get_result($chk)->fetch_assoc();
+        mysqli_stmt_close($chk);
+        if ($exists) {
+            return;
+        }
+    }
+
+    $custId = 0;
+    $cStmt = mysqli_prepare($link, "SELECT cust_id FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+    if ($cStmt) {
+        mysqli_stmt_bind_param($cStmt, 'i', $leadId);
+        mysqli_stmt_execute($cStmt);
+        $cRow = mysqli_stmt_get_result($cStmt)->fetch_assoc();
+        mysqli_stmt_close($cStmt);
+        $custId = (int)($cRow['cust_id'] ?? 0);
+    }
+
+    $finalNote = trim($note) !== '' ? trim($note) : 'Scheduled follow-up';
+    $ins = mysqli_prepare(
+        $link,
+        "INSERT INTO " . tn('TBL_LEAD_FOLLOWUPS') . " (lead_id, client_contact_id, contact_source, user_id, followup_at, note, status, created_at)
+         VALUES (?, ?, 'MAIN', ?, ?, ?, 'OPEN', NOW())"
+    );
+    if ($ins) {
+        mysqli_stmt_bind_param($ins, 'iiiss', $leadId, $custId, $userId, $normalized, $finalNote);
+        mysqli_stmt_execute($ins);
+        mysqli_stmt_close($ins);
+    }
+    syncLeadNextFollowupMeta($link, $leadId);
+}
+
 require_once __DIR__ . '/lead_queue_service.php';

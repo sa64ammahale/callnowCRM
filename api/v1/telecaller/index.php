@@ -1842,7 +1842,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                         created_by, updated_by, created_at, updated_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
                     if ($lStmt) {
-                        $lStmt->bind_param('isssssiisssssssssssssssssssssii',
+                        $lStmt->bind_param('isssssiissssssssssssssssssssssii',
                             $createdId, $name, $mobile, $company, $otherInfo, $otherInfo2, $userId, $userId,
                             $leadStatusNew, $leadStageNew, $package, $loanType, $loanTenure, $promoCode, $btDetails,
                             $loginDate, $loginBank, $bankName, $bankRmName, $dsaName, $loginMode, $loginLocation, $loanAppNo,
@@ -1931,6 +1931,10 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                     }
                 }
             }
+        }
+
+        if ($newLeadId > 0 && $nextFollowupAt !== null) {
+            ensureOpenLeadFollowupIfDateProvided($link, $newLeadId, $userId, $nextFollowupAt, $remarksText);
         }
 
         logActivity($link, $userId, $isNew ? 'API_LEAD_CREATED' : 'API_LEAD_UPDATED', 
@@ -2079,6 +2083,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             $fStmt->execute();
             $fStmt->close();
         }
+        syncLeadNextFollowupMeta($link, $realLeadId);
     }
 
     apiSuccess([
@@ -2634,6 +2639,10 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $newId = (int)$stmt->insert_id;
         $stmt->close();
 
+        if ($leadIdBind > 0) {
+            syncLeadNextFollowupMeta($link, $leadIdBind);
+        }
+
         apiSuccess(['message' => 'Follow-up created successfully', 'followup_id' => $newId, 'id' => $newId]);
     } else {
         apiError(405, 'Method not allowed');
@@ -2644,12 +2653,13 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     $action = $fMatches[2];
     $input = apiReadJson();
 
-    $own = $link->prepare("SELECT f.user_id, l.assigned_to, l.created_by FROM " . tn('TBL_LEAD_FOLLOWUPS') . " f LEFT JOIN " . tn('TBL_LEADS') . " l ON f.lead_id = l.lead_id WHERE f.id = ? LIMIT 1");
+    $own = $link->prepare("SELECT f.user_id, f.lead_id, l.assigned_to, l.created_by FROM " . tn('TBL_LEAD_FOLLOWUPS') . " f LEFT JOIN " . tn('TBL_LEADS') . " l ON f.lead_id = l.lead_id WHERE f.id = ? LIMIT 1");
     $own->bind_param('i', $fId);
     $own->execute();
     $ownRow = $own->get_result()->fetch_assoc();
     $own->close();
     if (!$ownRow) apiError(404, 'Follow-up not found');
+    $followLeadId = (int)($ownRow['lead_id'] ?? 0);
     $followAllowed = apiScopeUserIds($link, $userId, $userRole, $teamId);
     $followSuper = apiIsSuper($userRole, $userId);
     $canMutate = $followSuper
@@ -2665,6 +2675,9 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $changed = $stmt->affected_rows;
         $stmt->close();
         if ($changed < 1) apiError(404, 'Follow-up not found');
+        if ($followLeadId > 0) {
+            syncLeadNextFollowupMeta($link, $followLeadId, true);
+        }
         apiSuccess(['message' => 'Follow-up marked as completed', 'followup_id' => $fId]);
     } elseif ($action === 'reschedule') {
         $newTime = !empty($input['followup_at']) ? date('Y-m-d H:i:s', strtotime($input['followup_at'])) : null;
@@ -2675,6 +2688,9 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $stmt->bind_param('sssi', $newTime, $appendNote, $appendNote, $fId);
         $stmt->execute();
         $stmt->close();
+        if ($followLeadId > 0) {
+            syncLeadNextFollowupMeta($link, $followLeadId);
+        }
         apiSuccess(['message' => 'Follow-up rescheduled successfully', 'followup_id' => $fId, 'new_time' => $newTime]);
     }
 
