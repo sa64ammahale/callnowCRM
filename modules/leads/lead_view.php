@@ -242,6 +242,8 @@ include __DIR__ . '/../../php_scripts/header.php';
     <?php endforeach; ?>
 </datalist>
 
+<div class="lv-page">
+
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb mb-2">
         <li class="breadcrumb-item"><a href="<?= url('dashboard.php') ?>">Home</a></li>
@@ -354,22 +356,23 @@ include __DIR__ . '/../../php_scripts/header.php';
     </div>
 </div>
 
-<!-- Zoho Workflow Progression Bar -->
-<div class="card mb-3">
-    <div class="card-body p-2 bg-subtle">
+<!-- Workflow progression -->
+<div class="card mb-3 lv-stepper-card">
+    <div class="card-body">
         <div class="lv-stepper-wrap gap-2">
             <?php foreach ($workflowSteps as $stepIndex => $step): ?>
                 <?php
                 $isDone = $stepIndex < $currentStepIndex;
                 $isActive = $stepIndex === $currentStepIndex;
+                $stepState = $isDone ? 'is-done' : ($isActive ? 'is-active' : 'is-pending');
                 ?>
-                <div class="d-flex align-items-center gap-2 p-2 border rounded bg-surface lv-step-item" style="<?= $isActive ? 'border-color:var(--primary)!important; background-color:var(--primary-soft)!important;' : '' ?>">
-                    <span class="metric-card-icon sm <?= $isDone ? 'success' : ($isActive ? '' : 'text-muted') ?>" style="width:24px; height:24px; font-size:0.75rem;">
+                <div class="d-flex align-items-center gap-2 p-2 lv-step-item <?= $stepState ?>">
+                    <span class="lv-step-icon">
                         <i class="bi <?= $isDone ? 'bi-check-lg' : htmlspecialchars($step['icon']) ?>"></i>
                     </span>
                     <div class="min-w-0">
-                        <div class="fw-semibold small text-truncate <?= $isActive ? 'text-primary' : 'text-dark' ?>" style="font-size:0.75rem;"><?= htmlspecialchars($step['label']) ?></div>
-                        <div class="text-muted" style="font-size:0.625rem;"><?= $isDone ? 'Completed' : ($isActive ? 'Current Stage' : 'Pending') ?></div>
+                        <div class="fw-semibold text-truncate <?= $isActive ? 'text-primary' : 'text-dark' ?>" style="font-size:0.75rem;"><?= htmlspecialchars($step['label']) ?></div>
+                        <div class="text-muted" style="font-size:0.625rem;"><?= $isDone ? 'Completed' : ($isActive ? 'Current stage' : 'Pending') ?></div>
                     </div>
                 </div>
             <?php endforeach; ?>
@@ -377,61 +380,67 @@ include __DIR__ . '/../../php_scripts/header.php';
     </div>
 </div>
 
-<!-- Business Card Key Information Bar -->
-<div class="row g-2 mb-3">
-    <div class="col-xl-2 col-md-4 col-sm-6 col-12">
-        <div class="p-2 border rounded bg-surface">
-            <div class="text-muted text-uppercase" style="font-size:0.625rem; font-weight:600;">Customer Mobile</div>
-            <div class="fw-bold text-dark small">
-                <?php $lvCanView = canViewFullPhone(); $lvMobile = $lead['mobile'] ?? ''; ?>
-                <?php if ($lvCanView || empty($lvMobile)): ?>
-                    <?php if (!empty($lvMobile)): ?>
-                        <a href="tel:<?= htmlspecialchars($lvMobile) ?>" class="text-decoration-none text-dark"><i class="bi bi-telephone text-primary me-1"></i><?= htmlspecialchars($lvMobile) ?></a>
-                    <?php else: ?>
-                        <span class="text-muted">-</span>
-                    <?php endif; ?>
+<div class="lv-quick-facts mb-3">
+    <div class="lv-quick-fact tone-phone">
+        <div class="lv-qf-label"><i class="bi bi-telephone me-1"></i>Mobile</div>
+        <div class="lv-qf-value">
+            <?php $lvCanView = canViewFullPhone(); $lvMobile = $lead['mobile'] ?? ''; ?>
+            <?php if ($lvCanView || empty($lvMobile)): ?>
+                <?php if (!empty($lvMobile)): ?>
+                    <a href="tel:<?= htmlspecialchars($lvMobile) ?>" class="text-decoration-none text-dark"><?= htmlspecialchars($lvMobile) ?></a>
                 <?php else: ?>
-                    <span class="phone-masked d-inline-block font-monospace" style="cursor:pointer;" data-record-id="<?= (int)($lead['lead_id'] ?? 0) ?>" data-source="LEADS" data-table="<?= tn('TBL_LEADS') ?>" title="Click to reveal number"><?= mask_phone($lvMobile) ?></span>
-                    <button type="button" class="btn btn-sm btn-outline-secondary phone-reveal-btn ms-1" data-record-id="<?= (int)($lead['lead_id'] ?? 0) ?>" data-source="LEADS" data-table="<?= tn('TBL_LEADS') ?>" title="Reveal number"><i class="bi bi-eye"></i></button>
+                    <span class="text-muted">—</span>
                 <?php endif; ?>
-            </div>
+            <?php else: ?>
+                <span class="phone-masked d-inline-block font-monospace" style="cursor:pointer;" data-record-id="<?= (int)($lead['lead_id'] ?? 0) ?>" data-source="LEADS" data-table="<?= tn('TBL_LEADS') ?>" title="Click to reveal number"><?= mask_phone($lvMobile) ?></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary phone-reveal-btn py-0 px-1 ms-1" data-record-id="<?= (int)($lead['lead_id'] ?? 0) ?>" data-source="LEADS" data-table="<?= tn('TBL_LEADS') ?>" title="Reveal number"><i class="bi bi-eye"></i></button>
+            <?php endif; ?>
         </div>
     </div>
-    <div class="col-xl-2 col-md-4 col-sm-6 col-12">
-        <div class="p-2 border rounded bg-surface">
-            <div class="text-muted text-uppercase" style="font-size:0.625rem; font-weight:600;">Employer / Company</div>
-            <div class="fw-bold text-dark small text-truncate"><?= htmlspecialchars($lead['company_name'] ?: '-') ?></div>
-        </div>
+    <div class="lv-quick-fact tone-company">
+        <div class="lv-qf-label"><i class="bi bi-building me-1"></i>Company</div>
+        <div class="lv-qf-value"><?= htmlspecialchars($lead['company_name'] ?: '—') ?></div>
     </div>
-    <div class="col-xl-2 col-md-4 col-sm-6 col-12">
-        <div class="p-2 border rounded bg-surface">
-            <div class="text-muted text-uppercase" style="font-size:0.625rem; font-weight:600;">Loan Type</div>
-            <div class="fw-bold text-dark small"><?= htmlspecialchars($lead['loan_type'] ?: '-') ?></div>
-        </div>
+    <div class="lv-quick-fact tone-loan">
+        <div class="lv-qf-label"><i class="bi bi-tag me-1"></i>Loan type</div>
+        <div class="lv-qf-value"><?= htmlspecialchars($lead['loan_type'] ?: '—') ?></div>
     </div>
-    <div class="col-xl-2 col-md-4 col-sm-6 col-12">
-        <div class="p-2 border rounded bg-surface">
-            <div class="text-muted text-uppercase" style="font-size:0.625rem; font-weight:600;">Requested Amount</div>
-            <div class="fw-bold text-dark small"><?= htmlspecialchars($lead['loan_amount'] ?: '-') ?></div>
-        </div>
+    <div class="lv-quick-fact tone-amount">
+        <div class="lv-qf-label"><i class="bi bi-currency-rupee me-1"></i>Amount</div>
+        <div class="lv-qf-value"><?= htmlspecialchars($lead['loan_amount'] ?: '—') ?></div>
     </div>
-    <div class="col-xl-2 col-md-4 col-sm-6 col-12">
-        <div class="p-2 border rounded bg-surface">
-            <div class="text-muted text-uppercase" style="font-size:0.625rem; font-weight:600;">Next Follow-up</div>
-            <div class="fw-bold text-dark small"><?= $lead['next_followup_at'] ? htmlspecialchars(date('d M Y', strtotime($lead['next_followup_at']))) : 'Not scheduled' ?></div>
-        </div>
+    <div class="lv-quick-fact tone-followup">
+        <div class="lv-qf-label"><i class="bi bi-calendar-event me-1"></i>Follow-up</div>
+        <div class="lv-qf-value"><?= $lead['next_followup_at'] ? htmlspecialchars(date('d M Y', strtotime($lead['next_followup_at']))) : 'Not scheduled' ?></div>
     </div>
-    <div class="col-xl-2 col-md-4 col-sm-6 col-12">
-        <div class="p-2 border rounded bg-surface">
-            <div class="text-muted text-uppercase" style="font-size:0.625rem; font-weight:600;">App Number</div>
-            <div class="fw-bold text-dark small"><?= htmlspecialchars($lead['loan_app_no'] ?: '-') ?></div>
-        </div>
+    <div class="lv-quick-fact tone-app">
+        <div class="lv-qf-label"><i class="bi bi-hash me-1"></i>App no.</div>
+        <div class="lv-qf-value"><?= htmlspecialchars($lead['loan_app_no'] ?: '—') ?></div>
     </div>
 </div>
+
+<nav class="lv-section-nav mb-3" aria-label="Jump to section">
+    <a class="lv-section-pill" href="#lvSectionStage"><i class="bi bi-arrow-repeat"></i> Stage</a>
+    <a class="lv-section-pill" href="#lvSectionCustomer"><i class="bi bi-person"></i> Customer</a>
+    <a class="lv-section-pill" href="#lvSectionBank"><i class="bi bi-bank"></i> Bank &amp; loan</a>
+    <?php if (!empty($formCustomColumns)): ?>
+        <a class="lv-section-pill" href="#lvSectionCustom"><i class="bi bi-sliders"></i> Custom</a>
+    <?php endif; ?>
+    <a class="lv-section-pill" href="#lvSectionActivity"><i class="bi bi-chat-left-text"></i> Activity</a>
+</nav>
+<?php else: ?>
+<nav class="lv-section-nav mb-3" aria-label="Jump to section">
+    <a class="lv-section-pill" href="#lvSectionStage"><i class="bi bi-arrow-repeat"></i> Stage</a>
+    <a class="lv-section-pill" href="#lvSectionCustomer"><i class="bi bi-person"></i> Customer</a>
+    <a class="lv-section-pill" href="#lvSectionBank"><i class="bi bi-bank"></i> Bank &amp; loan</a>
+    <?php if (!empty($formCustomColumns)): ?>
+        <a class="lv-section-pill" href="#lvSectionCustom"><i class="bi bi-sliders"></i> Custom</a>
+    <?php endif; ?>
+</nav>
 <?php endif; ?>
 
 <!-- Main Add/Edit Form -->
-<form method="POST" action="<?= $isCreateMode ? url('modules/leads/lead_view.php') : url('modules/leads/lead_update.php') ?>" class="lv-form">
+<form method="POST" action="<?= $isCreateMode ? url('modules/leads/lead_view.php') : url('modules/leads/lead_update.php') ?>" class="lv-form lv-form-compact" id="lvMainForm">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
     <?php if (!$isCreateMode): ?>
         <input type="hidden" name="lead_id" value="<?= $leadId ?>">
@@ -440,14 +449,14 @@ include __DIR__ . '/../../php_scripts/header.php';
         <input type="hidden" name="action" value="create_lead">
     <?php endif; ?>
 
-    <div class="row g-3">
+    <div class="row g-2">
         <!-- Col 1: Customer & Follow-up Details -->
         <div class="col-lg-6">
             <!-- Stage & Assignment -->
-            <div class="card mb-3">
+            <div class="card mb-3 lv-section-card lv-section-stage" id="lvSectionStage">
                 <div class="card-header">
-                    <span><i class="bi bi-arrow-repeat text-primary me-2"></i>Stage & Ownership</span>
-                    <span class="badge bg-secondary"><?= htmlspecialchars($currentStatus) ?></span>
+                    <span><i class="bi bi-arrow-repeat text-primary me-2"></i>Stage &amp; ownership</span>
+                    <span class="badge <?= leadStatusBadgeClass($currentStatus) ?>"><?= htmlspecialchars($currentStatus) ?></span>
                 </div>
                 <div class="card-body p-3">
                     <div class="row g-2">
@@ -482,13 +491,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <?php endif; ?>
                             <?php endif; ?>
                         </div>
+                        <input type="hidden" name="lead_status_new" value="<?= htmlspecialchars($currentStatus) ?>">
                         <div class="col-sm-6">
-                            <label class="form-label">Legacy Pipeline Status</label>
-                            <input type="text" class="form-control bg-light" value="<?= htmlspecialchars($currentStatus) ?>" readonly>
-                            <input type="hidden" name="lead_status_new" value="<?= htmlspecialchars($currentStatus) ?>">
-                        </div>
-                        <div class="col-sm-6">
-                            <label class="form-label">Assigned Agent</label>
+                            <label class="form-label">Assigned agent</label>
                             <?php if ($canEditAssignment): ?>
                                 <div class="input-group input-group-sm mb-1">
                                     <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
@@ -533,17 +538,24 @@ include __DIR__ . '/../../php_scripts/header.php';
                             </select>
                         </div>
                         <div class="col-12">
-                            <label class="form-label"><?= $lbl('remarks', 'Disposition Remark') ?></label>
+                            <div class="lv-legacy-hint">
+                                <i class="bi bi-diagram-3 me-1"></i> Pipeline status: <strong><?= htmlspecialchars($currentStatus) ?></strong>
+                                <?php if ($currentCaseStatus !== ''): ?>
+                                    &bull; Case: <strong><?= htmlspecialchars($caseStatusMeta[$currentCaseStatus]['label'] ?? $currentCaseStatus) ?></strong>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label"><?= $lbl('remarks', 'Disposition remark') ?></label>
                             <textarea name="remarks" class="form-control" rows="2" placeholder="Lead status notes..."><?= htmlspecialchars($lead['remarks'] ?? '') ?></textarea>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Customer Personal & Financial Profile -->
-            <div class="card mb-3">
+            <div class="card mb-3 lv-section-card lv-section-customer" id="lvSectionCustomer">
                 <div class="card-header">
-                    <span><i class="bi bi-person text-primary me-2"></i>Customer & Employment Info</span>
+                    <span><i class="bi bi-person text-primary me-2"></i>Customer &amp; employment</span>
                 </div>
                 <div class="card-body p-3">
                     <div class="row g-2">
@@ -595,9 +607,9 @@ include __DIR__ . '/../../php_scripts/header.php';
         <!-- Col 2: Bank Login, Loan Details & Notes -->
         <div class="col-lg-6">
             <!-- Bank Login & Loan Parameters -->
-            <div class="card mb-3">
+            <div class="card mb-3 lv-section-card lv-section-bank" id="lvSectionBank">
                 <div class="card-header">
-                    <span><i class="bi bi-bank text-primary me-2"></i>Bank Login & Loan Terms</span>
+                    <span><i class="bi bi-bank text-primary me-2"></i>Bank login &amp; loan terms</span>
                 </div>
                 <div class="card-body p-3">
                     <div class="row g-2">
@@ -663,9 +675,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                 if (!is_array($cfMap)) $cfMap = [];
                 $actorRoleForCf = defined('USER_ROLE') ? (string)USER_ROLE : 'Officer';
             ?>
-            <div class="card mb-3">
+            <div class="card mb-3 lv-section-card lv-section-custom" id="lvSectionCustom">
                 <div class="card-header">
-                    <span><i class="bi bi-sliders text-primary me-2"></i>Custom Fields</span>
+                    <span><i class="bi bi-sliders text-primary me-2"></i>Custom fields</span>
                 </div>
                 <div class="card-body p-3">
                     <div class="row g-2">
@@ -710,10 +722,15 @@ include __DIR__ . '/../../php_scripts/header.php';
 
             <?php if (!$isCreateMode): ?>
             <!-- Notes & Follow-ups Accordion / Tabs -->
-            <div class="card mb-3">
-                <div class="card-header">
-                    <span><i class="bi bi-chat-left-text text-primary me-2"></i>Activity Notes & Follow-up Log</span>
-                </div>
+            <div class="card mb-3 lv-section-card lv-section-activity" id="lvSectionActivity">
+                <button type="button" class="card-header lv-section-collapse-header collapsed w-100 border-0 text-start bg-transparent" data-bs-toggle="collapse" data-bs-target="#lvActivityBody" aria-expanded="false" aria-controls="lvActivityBody">
+                    <span><i class="bi bi-chat-left-text text-primary me-2"></i>Activity, notes &amp; calls</span>
+                    <span class="ms-auto d-inline-flex align-items-center gap-2">
+                        <span class="badge bg-light text-secondary border"><?= count($notes) ?> notes</span>
+                        <i class="bi bi-chevron-down lv-collapse-chevron text-muted"></i>
+                    </span>
+                </button>
+                <div id="lvActivityBody" class="collapse">
                 <div class="card-body p-3">
                     <!-- Threaded Notes -->
                     <div class="mb-3">
@@ -809,9 +826,10 @@ include __DIR__ . '/../../php_scripts/header.php';
                         </div>
                     </div>
                 </div>
+                </div>
             </div>
             <?php else: ?>
-            <div class="card mb-3">
+            <div class="card mb-3 lv-section-card lv-section-activity" id="lvSectionActivity">
                 <div class="card-body p-3 text-muted small">
                     <i class="bi bi-info-circle text-primary me-1"></i>
                     Team notes, calling journey, follow-up tasks, and workflow handover actions (Login Queue, Rework, Copy to Other Bank) will appear here after you create the lead.
@@ -842,6 +860,8 @@ include __DIR__ . '/../../php_scripts/header.php';
         </div>
     </div>
 </form>
+
+</div>
 
 <!-- Rework Reason Modal -->
 <div class="modal fade" id="lvReworkModal" tabindex="-1" aria-hidden="true">
@@ -945,6 +965,21 @@ include __DIR__ . '/../../php_scripts/header.php';
 (function () {
     var isCreateMode = <?= $isCreateMode ? 'true' : 'false' ?>;
     var canEditFields = <?= $canEditFields ? 'true' : 'false' ?>;
+
+    document.querySelectorAll('.lv-section-pill').forEach(function (link) {
+        link.addEventListener('click', function (e) {
+            e.preventDefault();
+            var target = document.querySelector(link.getAttribute('href'));
+            if (!target) return;
+            var collapseBody = target.querySelector('.collapse');
+            if (collapseBody && !collapseBody.classList.contains('show') && window.bootstrap && bootstrap.Collapse) {
+                bootstrap.Collapse.getOrCreateInstance(collapseBody).show();
+                var trigger = target.querySelector('[data-bs-target="#' + collapseBody.id + '"]');
+                if (trigger) trigger.classList.remove('collapsed');
+            }
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    });
 
     if (!canEditFields) {
         document.querySelectorAll('form.lv-form input, form.lv-form select, form.lv-form textarea').forEach(function (el) {

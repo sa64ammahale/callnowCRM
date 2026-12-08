@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Lead view page UX refresh
+- `lead_view.php` uses compact form density (`.lv-form-compact`), color-coded section cards with jump navigation, tinted quick-fact chips, an improved workflow stepper, collapsed-by-default activity panel, and a slimmer stage block (legacy pipeline as hint instead of a full row). Styles in `assets/css/leads-natural.css`.
+
 ## Completed Fix (2026-12-08): Lead card expand view (stage rail + details)
 - On Login Entry Sheet and Sales Leads, the card **View** (eye) button toggles an in-place panel under the lead: horizontal workflow stepper from `LEAD_EXPAND_STEPS` (sales stages + login case statuses), read-only three-column detail grid from existing row payload, and **Edit** linking to `lead_view.php?id=…`. Accordion behavior (one open at a time); panel re-renders after card refresh if the lead is still on the page. Customer name link still opens full lead view.
 - Touched `modules/leads/lead_sheet.php` only (PHP step JSON, scoped CSS, JS render/toggle).
