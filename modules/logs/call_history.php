@@ -295,10 +295,10 @@ include __DIR__ . '/../../php_scripts/header.php';
     </div>
 
     <!-- Filter Card -->
-    <div class="crm-card mb-3">
-        <div class="crm-card-body py-2">
+    <div class="crm-card mb-2">
+        <div class="crm-card-body py-1 px-2">
             <form method="GET">
-                <div class="row g-2 align-items-end pb-2 mb-2 border-bottom">
+                <div class="row g-1 align-items-center pb-1 mb-1 border-bottom">
                     <div class="col-md-2 col-6">
                         <label class="form-label fs-xs mb-1" for="from"><i class="bi bi-calendar3 me-1"></i>From Date</label>
                         <input type="date" name="from" id="from" class="form-control form-control-sm" value="<?= htmlspecialchars($dateFrom) ?>">
@@ -308,7 +308,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <input type="date" name="to" id="to" class="form-control form-control-sm" value="<?= htmlspecialchars($dateTo) ?>">
                     </div>
                 </div>
-                <div class="row g-2 align-items-end">
+                <div class="row g-1 align-items-end">
                     <div class="col-md-2 col-6">
                         <label class="form-label fs-xs mb-1" for="source">Source DB</label>
                         <select name="source" id="source" class="form-select form-select-sm">

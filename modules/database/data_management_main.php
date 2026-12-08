@@ -222,20 +222,20 @@ include __DIR__ . '/../../php_scripts/header.php';
                 </div>
             </div>
             <!-- Primary Parent Date Filter Row -->
-            <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top">
+            <div class="d-flex flex-wrap align-items-center gap-1 mt-1 pt-1 border-top">
                 <span class="text-muted fs-xs fw-semibold"><i class="bi bi-calendar3 me-1"></i>Date:</span>
-                <select id="dateType" class="form-select form-select-sm" style="width: auto; min-width: 140px;" title="Choose date field to filter">
+                <select id="dateType" class="form-select form-select-sm" style="width: auto; min-width: 130px; height: 26px; font-size: 0.74rem;" title="Choose date field to filter">
                     <option value="upload" selected>Uploaded Date</option>
                     <option value="dialed">Last Dialed Date</option>
                 </select>
                 <div class="d-flex align-items-center gap-1">
-                    <input type="date" id="dateFrom" class="form-control form-control-sm" style="width: 135px;" title="Date From">
+                    <input type="date" id="dateFrom" class="form-control form-control-sm" style="width: 125px; height: 26px; font-size: 0.74rem;" title="Date From">
                     <span class="text-muted fs-xs">to</span>
-                    <input type="date" id="dateTo" class="form-control form-control-sm" style="width: 135px;" title="Date To">
+                    <input type="date" id="dateTo" class="form-control form-control-sm" style="width: 125px; height: 26px; font-size: 0.74rem;" title="Date To">
                 </div>
             </div>
             <!-- Subsequent Filters Strip -->
-            <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top">
+            <div class="d-flex flex-wrap align-items-center gap-1 mt-1 pt-1 border-top">
                 <div class="input-group input-group-sm" style="max-width: 280px; flex: 1 1 200px;">
                     <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
                     <input type="text" id="searchQ" class="form-control border-start-0 ps-0" placeholder="Search name, mobile, company, package...">

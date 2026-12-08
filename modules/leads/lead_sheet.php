@@ -188,20 +188,21 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-tabs-wrap {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
-    margin-bottom: 0.45rem;
+    gap: 0.25rem;
+    margin-bottom: 0.3rem;
 }
 .ls-tab-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.28rem 0.65rem;
+    gap: 0.25rem;
+    padding: 0.16rem 0.52rem;
     border-radius: 999px;
     border: 1px solid var(--border-color, #e2e8f0);
     background: var(--surface, #fff);
     color: var(--text-secondary, #475569);
-    font-size: 0.74rem;
+    font-size: 0.71rem;
     font-weight: 600;
+    line-height: 1.25;
     cursor: pointer;
     transition: all 0.15s ease;
 }
@@ -213,16 +214,16 @@ include __DIR__ . '/../../php_scripts/header.php';
     background: var(--primary, #6d45f9);
     border-color: var(--primary, #6d45f9);
     color: #fff;
-    box-shadow: 0 2px 6px rgba(109, 69, 249, 0.25);
+    box-shadow: 0 1px 4px rgba(109, 69, 249, 0.25);
 }
 .ls-tab-badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 18px;
-    padding: 0.05rem 0.38rem;
+    min-width: 15px;
+    padding: 0 0.3rem;
     border-radius: 999px;
-    font-size: 0.66rem;
+    font-size: 0.63rem;
     font-weight: 700;
     background: rgba(15, 23, 42, 0.08);
     color: inherit;
@@ -232,16 +233,16 @@ include __DIR__ . '/../../php_scripts/header.php';
     color: #fff;
 }
 .ls-filter-bar {
-    padding: 0.4rem 0.6rem;
+    padding: 0.32rem 0.5rem;
 }
 .ls-filter-bar .form-select-sm,
 .ls-filter-bar .form-control-sm,
 .ls-filter-bar .btn-sm,
 .ls-filter-bar .input-group-text {
-    height: 28px;
-    font-size: 0.75rem;
-    padding-top: 0.15rem;
-    padding-bottom: 0.15rem;
+    height: 25px;
+    font-size: 0.72rem;
+    padding-top: 0.1rem;
+    padding-bottom: 0.1rem;
 }
 .ls-filter-bar .form-select-sm {
     width: auto;
@@ -557,9 +558,9 @@ include __DIR__ . '/../../php_scripts/header.php';
     position: relative;
 }
 .ls-ms-btn {
-    height: 28px;
-    font-size: 0.75rem;
-    padding: 0.15rem 0.55rem;
+    height: 25px;
+    font-size: 0.72rem;
+    padding: 0.1rem 0.45rem;
     background: var(--surface, #fff);
     border: 1px solid var(--border-color, #cbd5e1);
     color: var(--text-primary, #1e293b);
@@ -879,11 +880,11 @@ include __DIR__ . '/../../php_scripts/header.php';
 </div>
 <?php endif; ?>
 
-<!-- Primary Parent Date Filter -->
+<!-- Compact Unified Filter Hierarchy (Date -> Queue Tabs -> Subsequent Filters) -->
 <div class="card mb-2 shadow-sm">
     <div class="card-body ls-filter-bar">
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <span class="small fw-semibold text-muted"><i class="bi bi-calendar3 me-1"></i>Date:</span>
+        <div class="d-flex flex-wrap align-items-center gap-1 pb-1 mb-1 border-bottom">
+            <span class="text-muted fw-semibold" style="font-size:0.72rem;"><i class="bi bi-calendar3 me-1"></i>Date:</span>
             <select id="lsFilterRange" class="form-select form-select-sm" title="Date Window">
                 <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>Date: All Time</option>
                 <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
@@ -901,58 +902,52 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <input type="date" id="lsFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
             </div>
         </div>
-    </div>
-</div>
 
-<!-- Queue Tabs -->
-<div class="ls-tabs-wrap" id="lsQueueTabs">
-<?php if ($isSalesMode): ?>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_all' ? 'active' : '' ?>" data-tab="sales_all">
-        <i class="bi bi-grid"></i> All Sales <span class="ls-tab-badge" id="tabCount_sales_all">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_new' ? 'active' : '' ?>" data-tab="sales_new">
-        <i class="bi bi-person-badge"></i> <?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_new">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_followup' ? 'active' : '' ?>" data-tab="sales_followup">
-        <i class="bi bi-arrow-repeat"></i> <?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_followup">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_doc_pickup' ? 'active' : '' ?>" data-tab="sales_doc_pickup">
-        <i class="bi bi-file-earmark-check"></i> <?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_doc_pickup">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'rework' ? 'active' : '' ?>" data-tab="rework">
-        <i class="bi bi-arrow-counterclockwise"></i> <?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_rework">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_rejected' ? 'active' : '' ?>" data-tab="sales_rejected">
-        <i class="bi bi-x-octagon"></i> <?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_rejected">0</span>
-    </button>
-<?php else: ?>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'login_all' ? 'active' : '' ?>" data-tab="login_all">
-        <i class="bi bi-grid"></i> All Cases <span class="ls-tab-badge" id="tabCount_login_all">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'login_queue' ? 'active' : '' ?>" data-tab="login_queue">
-        <i class="bi bi-inbox"></i> Login Queue <span class="ls-tab-badge" id="tabCount_login_queue">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'login_cases' ? 'active' : '' ?>" data-tab="login_cases">
-        <i class="bi bi-bank"></i> Login &amp; Cases <span class="ls-tab-badge" id="tabCount_login_cases">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'disbursed' ? 'active' : '' ?>" data-tab="disbursed">
-        <i class="bi bi-cash-coin"></i> Disbursed <span class="ls-tab-badge" id="tabCount_disbursed">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'rejected' ? 'active' : '' ?>" data-tab="rejected">
-        <i class="bi bi-x-octagon"></i> Rejected <span class="ls-tab-badge" id="tabCount_rejected">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'sanctioned' ? 'active' : '' ?>" data-tab="sanctioned">
-        <i class="bi bi-patch-check"></i> Sanctioned <span class="ls-tab-badge" id="tabCount_sanctioned">0</span>
-    </button>
-    <button type="button" class="ls-tab-btn <?= $activeTab === 'hold_abnd' ? 'active' : '' ?>" data-tab="hold_abnd">
-        <i class="bi bi-pause-circle"></i> Hold (A.B.N.D) <span class="ls-tab-badge" id="tabCount_hold_abnd">0</span>
-    </button>
-<?php endif; ?>
-</div>
+        <div class="ls-tabs-wrap" id="lsQueueTabs">
+        <?php if ($isSalesMode): ?>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_all' ? 'active' : '' ?>" data-tab="sales_all">
+                <i class="bi bi-grid"></i> All Sales <span class="ls-tab-badge" id="tabCount_sales_all">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_new' ? 'active' : '' ?>" data-tab="sales_new">
+                <i class="bi bi-person-badge"></i> <?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_new">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_followup' ? 'active' : '' ?>" data-tab="sales_followup">
+                <i class="bi bi-arrow-repeat"></i> <?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_followup">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_doc_pickup' ? 'active' : '' ?>" data-tab="sales_doc_pickup">
+                <i class="bi bi-file-earmark-check"></i> <?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_doc_pickup">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'rework' ? 'active' : '' ?>" data-tab="rework">
+                <i class="bi bi-arrow-counterclockwise"></i> <?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_rework">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_rejected' ? 'active' : '' ?>" data-tab="sales_rejected">
+                <i class="bi bi-x-octagon"></i> <?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_rejected">0</span>
+            </button>
+        <?php else: ?>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_all' ? 'active' : '' ?>" data-tab="login_all">
+                <i class="bi bi-grid"></i> All Cases <span class="ls-tab-badge" id="tabCount_login_all">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_queue' ? 'active' : '' ?>" data-tab="login_queue">
+                <i class="bi bi-inbox"></i> Login Queue <span class="ls-tab-badge" id="tabCount_login_queue">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_cases' ? 'active' : '' ?>" data-tab="login_cases">
+                <i class="bi bi-bank"></i> Login &amp; Cases <span class="ls-tab-badge" id="tabCount_login_cases">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'hold_abnd' ? 'active' : '' ?>" data-tab="hold_abnd">
+                <i class="bi bi-pause-circle"></i> Hold (A.B.N.D) <span class="ls-tab-badge" id="tabCount_hold_abnd">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sanctioned' ? 'active' : '' ?>" data-tab="sanctioned">
+                <i class="bi bi-patch-check"></i> Sanctioned <span class="ls-tab-badge" id="tabCount_sanctioned">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'disbursed' ? 'active' : '' ?>" data-tab="disbursed">
+                <i class="bi bi-cash-coin"></i> Disbursed <span class="ls-tab-badge" id="tabCount_disbursed">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'rejected' ? 'active' : '' ?>" data-tab="rejected">
+                <i class="bi bi-x-octagon"></i> Rejected <span class="ls-tab-badge" id="tabCount_rejected">0</span>
+            </button>
+        <?php endif; ?>
+        </div>
 
-<!-- Subsequent Filters Bar -->
-<div class="card mb-2 shadow-sm">
-    <div class="card-body ls-filter-bar">
         <div class="d-flex flex-wrap align-items-center gap-1">
             <?php
             $renderMsFilter = static function (string $key, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {

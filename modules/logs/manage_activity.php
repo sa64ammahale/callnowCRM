@@ -328,9 +328,9 @@ $baseQuery = $_GET;
     </div>
 
     <!-- Filter Toolbar -->
-    <div class="crm-card mb-3 p-3">
+    <div class="crm-card mb-2 p-2">
         <form method="GET">
-            <div class="row g-2 align-items-end pb-2 mb-2 border-bottom">
+            <div class="row g-1 align-items-end pb-1 mb-1 border-bottom">
                 <div class="col-6 col-sm-3 col-md-2">
                     <label class="form-label small text-muted mb-1"><i class="bi bi-calendar3 me-1"></i>From Date</label>
                     <input type="date" name="date_from" class="form-control form-control-sm" value="<?= htmlspecialchars($date_from); ?>">
@@ -342,7 +342,7 @@ $baseQuery = $_GET;
                 </div>
             </div>
 
-            <div class="row g-2 align-items-end">
+            <div class="row g-1 align-items-end">
                 <div class="col-12 col-sm-6 col-md-3">
                     <label class="form-label small text-muted mb-1">User</label>
                     <select name="filter_user" class="form-select form-select-sm" <?= isBackOffice() ? 'disabled' : '' ?>>

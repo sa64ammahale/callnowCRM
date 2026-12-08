@@ -465,23 +465,23 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-tabs-wrap {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.45rem;
-    margin-bottom: 0.85rem;
-    padding: 0.35rem;
+    gap: 0.25rem;
+    margin-bottom: 0.55rem;
+    padding: 0.22rem;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
-    border-radius: 0.65rem;
+    border-radius: 0.55rem;
 }
 .ls-tab-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.38rem;
-    padding: 0.42rem 0.9rem;
-    border-radius: 0.5rem;
+    gap: 0.28rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 0.42rem;
     border: 1px solid transparent;
     background: transparent;
     color: #475569;
-    font-size: 0.78rem;
+    font-size: 0.73rem;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -503,15 +503,15 @@ include __DIR__ . '/../../php_scripts/header.php';
     border-radius: 0.65rem;
 }
 .ls-filter-bar {
-    padding: 0.65rem 0.85rem;
+    padding: 0.38rem 0.55rem;
 }
 .ls-filter-bar .form-select-sm,
 .ls-filter-bar .form-control-sm,
 .ls-filter-bar .btn-sm {
-    height: 31px;
-    font-size: 0.78rem;
-    padding-top: 0.2rem;
-    padding-bottom: 0.2rem;
+    height: 26px;
+    font-size: 0.73rem;
+    padding-top: 0.12rem;
+    padding-bottom: 0.12rem;
 }
 .ls-filter-bar .form-select-sm,
 .ls-filter-bar .form-control-sm {
@@ -538,9 +538,9 @@ include __DIR__ . '/../../php_scripts/header.php';
     position: relative;
 }
 .ls-ms-btn {
-    height: 31px;
-    font-size: 0.78rem;
-    padding: 0.2rem 0.65rem;
+    height: 26px;
+    font-size: 0.73rem;
+    padding: 0.12rem 0.5rem;
     background: #f8fafc;
     border: 1px solid #cbd5e1;
     color: #1e293b;
@@ -877,8 +877,8 @@ include __DIR__ . '/../../php_scripts/header.php';
             <input type="hidden" name="pivot_axis" id="lrPivotAxisInput" value="<?= htmlspecialchars($pivotAxis, ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="pivot_metric" id="lrPivotMetricInput" value="<?= htmlspecialchars($pivotMetric, ENT_QUOTES, 'UTF-8') ?>">
 
-            <div class="d-flex flex-wrap align-items-center gap-2 pb-2 mb-2 border-bottom">
-                <span class="small fw-semibold text-muted"><i class="bi bi-calendar3 me-1"></i>Date:</span>
+            <div class="d-flex flex-wrap align-items-center gap-1 pb-1 mb-1 border-bottom">
+                <span class="fw-semibold text-muted" style="font-size:0.73rem;"><i class="bi bi-calendar3 me-1"></i>Date:</span>
                 <select name="range" id="lrFilterRange" class="form-select form-select-sm" title="Date Window">
                     <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
                     <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
