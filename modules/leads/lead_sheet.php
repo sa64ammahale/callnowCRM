@@ -247,157 +247,172 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-filter-bar .form-select-sm,
 .ls-filter-bar .form-control-sm,
 .ls-filter-bar .btn-sm,
-.ls-filter-card-v2 {
+.ls-filter-shell-v3 {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+}
+.ls-toolbar-pill-bar {
     background: var(--bg-surface, #ffffff);
     border: 1px solid var(--border, #e2e8f0);
-    border-radius: 12px;
-    padding: 0.7rem 0.9rem;
-    margin-bottom: 0.8rem;
+    border-radius: 14px;
+    padding: 0.42rem 0.65rem;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
 }
-[data-bs-theme="dark"] .ls-filter-card-v2 {
+[data-bs-theme="dark"] .ls-toolbar-pill-bar {
     background: #131824 !important;
     border-color: #273043 !important;
 }
-.ls-filter-top-row {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 0.45rem;
-    margin-bottom: 0.55rem;
-}
-.ls-search-box {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-}
-.ls-search-input-wrap {
+.ls-toolbar-row1 .ls-search-input-wrap {
     position: relative;
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 1 1 200px;
+    min-width: 160px;
 }
-.ls-search-input-wrap i.bi-search {
+.ls-toolbar-row1 .ls-search-input-wrap i.bi-search {
     position: absolute;
     left: 0.75rem;
     top: 50%;
     transform: translateY(-50%);
     color: var(--text-muted, #94a3b8);
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     pointer-events: none;
 }
-.ls-search-input-wrap .form-control {
+.ls-toolbar-row1 .ls-search-input-wrap .form-control {
     padding-left: 2.1rem;
     height: 32px;
-    border-radius: 8px;
-    font-size: 0.82rem;
-    border-color: var(--border, #dbe2ea);
+    border-radius: 999px;
+    font-size: 0.8rem;
+    border-color: var(--border, #e2e8f0);
+}
+.ls-tb-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--border, #e2e8f0);
+    margin: 0 0.1rem;
+}
+[data-bs-theme="dark"] .ls-tb-divider {
+    background: #2b3548;
+}
+.ls-tb-inline-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    font-size: 0.77rem;
+    color: var(--text-secondary, #475569);
+    white-space: nowrap;
+}
+.ls-tb-pill-select {
+    height: 28px;
+    border-radius: 999px !important;
+    border: 1px solid #ddd6fe !important;
+    background-color: #f3f0ff !important;
+    color: #5b37c9 !important;
+    font-size: 0.76rem !important;
+    font-weight: 600 !important;
+    padding: 0.1rem 1.65rem 0.1rem 0.7rem !important;
+    width: auto !important;
+    cursor: pointer;
+}
+[data-bs-theme="dark"] .ls-tb-pill-select {
+    background-color: rgba(109, 69, 249, 0.2) !important;
+    border-color: rgba(139, 92, 246, 0.45) !important;
+    color: #c4b5fd !important;
+}
+.ls-tb-action-btn {
+    height: 30px;
+    border-radius: 999px !important;
+    font-size: 0.77rem !important;
+    font-weight: 600 !important;
+    padding: 0.15rem 0.72rem !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    border: 1px solid var(--border, #e2e8f0) !important;
+    background: var(--bg-surface, #ffffff);
+    color: var(--text-primary, #1e293b);
+    white-space: nowrap;
+}
+.ls-tb-action-btn:hover {
+    background: var(--bg-subtle, #f8fafc);
+    border-color: #cbd5e1 !important;
+}
+[data-bs-theme="dark"] .ls-tb-action-btn {
+    background: #1b2232;
+    border-color: #2f3850 !important;
+    color: #e2e8f0;
 }
 .ls-search-btn {
     height: 32px;
-    padding: 0 0.85rem;
-    border-radius: 8px;
-    font-size: 0.8rem;
+    padding: 0 0.95rem;
+    border-radius: 999px !important;
+    font-size: 0.79rem;
     font-weight: 600;
-    background: var(--primary, #6d45f9);
-    border-color: var(--primary, #6d45f9);
-    color: #fff;
+    background: linear-gradient(135deg, #6d45f9, #5c39c9);
+    border: none;
+    color: #fff !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
     white-space: nowrap;
 }
 .ls-search-btn:hover {
-    background: var(--primary-hover, #5e37ec);
-    border-color: var(--primary-hover, #5e37ec);
-    color: #fff;
+    background: linear-gradient(135deg, #5e37ec, #4e2eb8);
+    color: #fff !important;
 }
-.ls-date-controls {
+.ls-reset-icon-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border, #e2e8f0) !important;
+    background: var(--bg-surface, #ffffff);
+    color: var(--text-secondary, #475569);
+}
+[data-bs-theme="dark"] .ls-reset-icon-btn {
+    background: #1b2232;
+    border-color: #2f3850 !important;
+    color: #cbd5e1;
+}
+.ls-toolbar-row2 {
+    justify-content: space-between;
+}
+.ls-toolbar-row2-left {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.4rem;
 }
-.ls-date-controls .form-select,
-.ls-date-controls .form-control {
-    height: 36px;
-    border-radius: 9px;
-    font-size: 0.8rem;
-    border-color: var(--border, #dbe2ea);
-}
-.ls-filter-period-row,
-.ls-filter-queue-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
-    margin-bottom: 0.65rem;
-}
-.ls-filter-row-label {
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted, #64748b);
-    margin-right: 0.2rem;
-    min-width: 52px;
-}
-.ls-period-pills {
+.ls-toolbar-row2-right {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
 }
-.ls-period-pill {
-    border: 1px solid var(--border, #e2e8f0);
-    background: var(--bg-surface, #ffffff);
-    color: var(--text-secondary, #475569);
+.ls-toolbar-row2-right .ls-ms-btn {
+    height: 28px;
     border-radius: 999px;
-    padding: 0.24rem 0.72rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.14s ease;
+    font-size: 0.74rem;
+    padding: 0.15rem 0.65rem;
 }
-.ls-period-pill:hover {
-    background: var(--primary-soft, #f0ecff);
-    border-color: #c4b5fd;
-    color: var(--primary, #6d45f9);
-}
-.ls-period-pill.active {
-    background: var(--primary, #6d45f9);
-    border-color: var(--primary, #6d45f9);
-    color: #ffffff;
-}
-[data-bs-theme="dark"] .ls-period-pill {
-    background: #1b2232;
-    border-color: #2f3850;
-    color: #cbd5e1;
-}
-[data-bs-theme="dark"] .ls-period-pill.active {
-    background: var(--primary, #6d45f9);
-    border-color: var(--primary, #6d45f9);
-    color: #ffffff;
-}
-.ls-filter-dropdowns-row {
-    display: flex;
-    flex-wrap: wrap;
+.ls-filter-row-label {
+    font-size: 0.73rem;
+    font-weight: 700;
+    color: var(--text-secondary, #334155);
+    display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    padding-top: 0.55rem;
-    border-top: 1px dashed var(--border-subtle, #e8ecf2);
+    gap: 0.3rem;
+    margin-right: 0.1rem;
 }
-.ls-filter-dropdowns-row .ls-ms-btn {
-    height: 33px;
-    border-radius: 9px;
-    font-size: 0.78rem;
-    padding: 0.25rem 0.75rem;
-}
-.ls-sort-select {
-    height: 33px;
-    border-radius: 9px;
-    font-size: 0.78rem;
-    width: auto;
-    min-width: 170px;
-    margin-left: auto;
+[data-bs-theme="dark"] .ls-filter-row-label {
+    color: #cbd5e1;
 }
 #leadSheetTableCard {
     background: transparent !important;
@@ -1132,178 +1147,212 @@ include __DIR__ . '/../../php_scripts/header.php';
 </div>
 <?php endif; ?>
 
-<!-- Redesigned Filter Interface -->
-<div class="ls-filter-card-v2 ls-filter-bar">
-    <!-- Row 1: Search + Date Range + Reset -->
-    <div class="ls-filter-top-row">
-        <div class="ls-search-box">
-            <div class="ls-search-input-wrap">
-                <i class="bi bi-search"></i>
-                <input type="text" id="lsFilterSearch" class="form-control" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search by customer, mobile, bank, application #, company...">
-            </div>
-            <button type="button" id="lsSearchBtn" class="btn ls-search-btn">Search</button>
+<!-- 2-Row Compact Filter Toolbar -->
+<div class="ls-filter-shell-v3 ls-filter-bar">
+    <!-- Row 1: Main Toolbar -->
+    <div class="ls-toolbar-pill-bar ls-toolbar-row1">
+        <div class="ls-search-input-wrap">
+            <i class="bi bi-search"></i>
+            <input type="text" id="lsFilterSearch" class="form-control" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search by name, mobile, or ID...">
         </div>
-        <div class="ls-date-controls">
-            <input type="hidden" id="lsFilterRange" value="<?= htmlspecialchars($leadDateFilter['range'], ENT_QUOTES, 'UTF-8') ?>">
-            <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateFromWrap">
-                <input type="date" id="lsFilterFrom" class="form-control" style="height:32px;font-size:0.78rem;" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
-            </div>
-            <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateToWrap">
-                <input type="date" id="lsFilterTo" class="form-control" style="height:32px;font-size:0.78rem;" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
-            </div>
-            <button type="button" id="lsResetFiltersBtn" class="btn btn-outline-secondary btn-sm" style="height:32px;border-radius:8px;white-space:nowrap;">
-                <i class="bi bi-arrow-counterclockwise"></i> Reset
+
+        <span class="ls-tb-divider d-none d-md-inline-block"></span>
+
+        <div class="ls-tb-inline-group">
+            <i class="bi bi-calendar3 text-muted"></i>
+            <span>Period:</span>
+            <select id="lsFilterRange" class="form-select ls-tb-pill-select" title="Period">
+                <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>All Time</option>
+                <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
+                <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
+                <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
+                <option value="yesterday" <?= $leadDateFilter['range'] === 'yesterday' ? 'selected' : '' ?>>Yesterday</option>
+                <option value="last7" <?= $leadDateFilter['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
+                <option value="last30" <?= $leadDateFilter['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
+                <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
+            </select>
+        </div>
+
+        <div class="<?= $leadDateFilter['range'] === 'custom' ? 'd-inline-flex' : 'd-none' ?> align-items-center gap-1" id="lsCustomDateFromWrap">
+            <input type="date" id="lsFilterFrom" class="form-control form-control-sm" style="height:28px;font-size:0.75rem;border-radius:999px;" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
+        </div>
+        <div class="<?= $leadDateFilter['range'] === 'custom' ? 'd-inline-flex' : 'd-none' ?> align-items-center gap-1" id="lsCustomDateToWrap">
+            <input type="date" id="lsFilterTo" class="form-control form-control-sm" style="height:28px;font-size:0.75rem;border-radius:999px;" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
+        </div>
+
+        <span class="ls-tb-divider d-none d-md-inline-block"></span>
+
+        <div class="ls-tb-inline-group">
+            <i class="bi bi-arrow-left-right text-muted"></i>
+            <span>Queue:</span>
+            <select id="lsQueueSelect" class="form-select ls-tb-pill-select" title="Queue">
+                <?php if ($isSalesMode): ?>
+                    <option value="sales_all" <?= $activeTab === 'sales_all' ? 'selected' : '' ?>>All Sales</option>
+                    <option value="sales_new" <?= $activeTab === 'sales_new' ? 'selected' : '' ?>><?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?></option>
+                    <option value="sales_followup" <?= $activeTab === 'sales_followup' ? 'selected' : '' ?>><?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?></option>
+                    <option value="sales_doc_pickup" <?= $activeTab === 'sales_doc_pickup' ? 'selected' : '' ?>><?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?></option>
+                    <option value="rework" <?= $activeTab === 'rework' ? 'selected' : '' ?>><?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?></option>
+                    <option value="sales_rejected" <?= $activeTab === 'sales_rejected' ? 'selected' : '' ?>><?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Reject', ENT_QUOTES, 'UTF-8') ?></option>
+                <?php else: ?>
+                    <option value="login_all" <?= $activeTab === 'login_all' ? 'selected' : '' ?>>All Cases</option>
+                    <option value="login_queue" <?= $activeTab === 'login_queue' ? 'selected' : '' ?>>Login Queue</option>
+                    <option value="login_cases" <?= $activeTab === 'login_cases' ? 'selected' : '' ?>>Login &amp; Cases</option>
+                    <option value="hold_abnd" <?= $activeTab === 'hold_abnd' ? 'selected' : '' ?>>Hold (A.B.N.D)</option>
+                    <option value="sanctioned" <?= $activeTab === 'sanctioned' ? 'selected' : '' ?>>Sanctioned</option>
+                    <option value="disbursed" <?= $activeTab === 'disbursed' ? 'selected' : '' ?>>Disbursed</option>
+                    <option value="rejected" <?= $activeTab === 'rejected' ? 'selected' : '' ?>>Rejected</option>
+                <?php endif; ?>
+            </select>
+        </div>
+
+        <span class="ls-tb-divider d-none d-lg-inline-block"></span>
+
+        <button type="button" id="lsFiltersToggleBtn" class="btn ls-tb-action-btn" aria-expanded="true" title="Toggle Queue & Filters Row">
+            <i class="bi bi-funnel"></i> Filters <i class="bi bi-chevron-down" style="font-size:0.65rem;"></i>
+        </button>
+
+        <div class="dropdown">
+            <button type="button" id="lsMoreBtn" class="btn ls-tb-action-btn dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                <i class="bi bi-sliders2"></i> More
             </button>
+            <div class="dropdown-menu dropdown-menu-end shadow-lg p-2" style="min-width:210px;">
+                <label class="form-label small fw-semibold mb-1" for="lsSortSelect">Sort By</label>
+                <select id="lsSortSelect" class="form-select form-select-sm" title="Sort Leads">
+                    <option value="updated_desc">Latest Updated</option>
+                    <option value="date_desc">Login Date (Newest)</option>
+                    <option value="date_asc">Login Date (Oldest)</option>
+                    <option value="name_asc">Customer Name (A-Z)</option>
+                    <option value="amount_desc">Loan Amount (High-Low)</option>
+                </select>
+            </div>
         </div>
+
+        <button type="button" id="lsSearchBtn" class="btn ls-search-btn">
+            <i class="bi bi-search"></i> Search
+        </button>
+        <button type="button" id="lsResetFiltersBtn" class="btn ls-reset-icon-btn" title="Reset Filters" aria-label="Reset Filters">
+            <i class="bi bi-arrow-clockwise"></i>
+        </button>
     </div>
 
-    <!-- Row 2: Period Quick Pills -->
-    <div class="ls-filter-period-row">
-        <span class="ls-filter-row-label">PERIOD:</span>
-        <div class="ls-period-pills" id="lsPeriodPills">
+    <!-- Row 2: Queue Options + Bank, Status, Officer, Team & Type Filters -->
+    <div class="ls-toolbar-pill-bar ls-toolbar-row2" id="lsToolbarRow2">
+        <div class="ls-toolbar-row2-left">
+            <span class="ls-filter-row-label"><i class="bi bi-people-fill text-primary"></i> Queue:</span>
+            <div class="ls-tabs-wrap mb-0" id="lsQueueTabs">
+            <?php if ($isSalesMode): ?>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_all' ? 'active' : '' ?>" data-tab="sales_all">
+                    <i class="bi bi-grid"></i> All Sales <span class="ls-tab-badge" id="tabCount_sales_all">0</span>
+                </button>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_new' ? 'active' : '' ?>" data-tab="sales_new">
+                    <i class="bi bi-person-badge"></i> <?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_new">0</span>
+                </button>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_followup' ? 'active' : '' ?>" data-tab="sales_followup">
+                    <i class="bi bi-arrow-repeat"></i> <?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_followup">0</span>
+                </button>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_doc_pickup' ? 'active' : '' ?>" data-tab="sales_doc_pickup">
+                    <i class="bi bi-file-earmark-check"></i> <?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_doc_pickup">0</span>
+                </button>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'rework' ? 'active' : '' ?>" data-tab="rework">
+                    <i class="bi bi-arrow-counterclockwise"></i> <?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_rework">0</span>
+                </button>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_rejected' ? 'active' : '' ?>" data-tab="sales_rejected">
+                    <i class="bi bi-x-octagon"></i> <?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Reject', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_rejected">0</span>
+                </button>
+            <?php else: ?>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'login_all' ? 'active' : '' ?>" data-tab="login_all">
+                    <i class="bi bi-grid"></i> All Cases <span class="ls-tab-badge" id="tabCount_login_all">0</span>
+                </button>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'login_queue' ? 'active' : '' ?>" data-tab="login_queue">
+                    <i class="bi bi-inbox"></i> Login Queue <span class="ls-tab-badge" id="tabCount_login_queue">0</span>
+                </button>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'login_cases' ? 'active' : '' ?>" data-tab="login_cases">
+                    <i class="bi bi-bank"></i> Login &amp; Cases <span class="ls-tab-badge" id="tabCount_login_cases">0</span>
+                </button>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'hold_abnd' ? 'active' : '' ?>" data-tab="hold_abnd">
+                    <i class="bi bi-pause-circle"></i> Hold (A.B.N.D) <span class="ls-tab-badge" id="tabCount_hold_abnd">0</span>
+                </button>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'sanctioned' ? 'active' : '' ?>" data-tab="sanctioned">
+                    <i class="bi bi-patch-check"></i> Sanctioned <span class="ls-tab-badge" id="tabCount_sanctioned">0</span>
+                </button>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'disbursed' ? 'active' : '' ?>" data-tab="disbursed">
+                    <i class="bi bi-cash-coin"></i> Disbursed <span class="ls-tab-badge" id="tabCount_disbursed">0</span>
+                </button>
+                <button type="button" class="ls-tab-btn <?= $activeTab === 'rejected' ? 'active' : '' ?>" data-tab="rejected">
+                    <i class="bi bi-x-octagon"></i> Rejected <span class="ls-tab-badge" id="tabCount_rejected">0</span>
+                </button>
+            <?php endif; ?>
+            </div>
+        </div>
+
+        <span class="ls-tb-divider d-none d-xl-inline-block"></span>
+
+        <div class="ls-toolbar-row2-right">
             <?php
-            $periodOptions = [
-                'all' => 'All Time',
-                'this_month' => 'This Month',
-                'last_month' => 'Last Month',
-                'today' => 'Today',
-                'yesterday' => 'Yesterday',
-                'last7' => 'Last 7 Days',
-                'last30' => 'Last 30 Days',
-                'custom' => 'Custom Range',
-            ];
-            foreach ($periodOptions as $pVal => $pLbl):
-                $pActive = ($leadDateFilter['range'] === $pVal) ? ' active' : '';
+            $renderMsFilter = static function (string $key, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
+                $cnt = count($selectedValues);
+                $btnLabel = $cnt > 0 ? ($countLabel . ' (' . $cnt . ')') : $defaultLabel;
+                $activeCls = $cnt > 0 ? ' active' : '';
             ?>
-            <button type="button" class="ls-period-pill<?= $pActive ?>" data-range="<?= htmlspecialchars($pVal, ENT_QUOTES, 'UTF-8') ?>">
-                <?= htmlspecialchars($pLbl, ENT_QUOTES, 'UTF-8') ?>
-            </button>
-            <?php endforeach; ?>
-        </div>
-    </div>
-
-    <!-- Row 3: Queue / Stage Tabs -->
-    <div class="ls-filter-queue-row">
-        <span class="ls-filter-row-label">QUEUE:</span>
-        <div class="ls-tabs-wrap mb-0" id="lsQueueTabs">
-        <?php if ($isSalesMode): ?>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_all' ? 'active' : '' ?>" data-tab="sales_all">
-                <i class="bi bi-grid"></i> All Sales <span class="ls-tab-badge" id="tabCount_sales_all">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_new' ? 'active' : '' ?>" data-tab="sales_new">
-                <i class="bi bi-person-badge"></i> <?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_new">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_followup' ? 'active' : '' ?>" data-tab="sales_followup">
-                <i class="bi bi-arrow-repeat"></i> <?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_followup">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_doc_pickup' ? 'active' : '' ?>" data-tab="sales_doc_pickup">
-                <i class="bi bi-file-earmark-check"></i> <?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_doc_pickup">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'rework' ? 'active' : '' ?>" data-tab="rework">
-                <i class="bi bi-arrow-counterclockwise"></i> <?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_rework">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_rejected' ? 'active' : '' ?>" data-tab="sales_rejected">
-                <i class="bi bi-x-octagon"></i> <?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_rejected">0</span>
-            </button>
-        <?php else: ?>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_all' ? 'active' : '' ?>" data-tab="login_all">
-                <i class="bi bi-grid"></i> All Cases <span class="ls-tab-badge" id="tabCount_login_all">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_queue' ? 'active' : '' ?>" data-tab="login_queue">
-                <i class="bi bi-inbox"></i> Login Queue <span class="ls-tab-badge" id="tabCount_login_queue">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_cases' ? 'active' : '' ?>" data-tab="login_cases">
-                <i class="bi bi-bank"></i> Login &amp; Cases <span class="ls-tab-badge" id="tabCount_login_cases">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'hold_abnd' ? 'active' : '' ?>" data-tab="hold_abnd">
-                <i class="bi bi-pause-circle"></i> Hold (A.B.N.D) <span class="ls-tab-badge" id="tabCount_hold_abnd">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'sanctioned' ? 'active' : '' ?>" data-tab="sanctioned">
-                <i class="bi bi-patch-check"></i> Sanctioned <span class="ls-tab-badge" id="tabCount_sanctioned">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'disbursed' ? 'active' : '' ?>" data-tab="disbursed">
-                <i class="bi bi-cash-coin"></i> Disbursed <span class="ls-tab-badge" id="tabCount_disbursed">0</span>
-            </button>
-            <button type="button" class="ls-tab-btn <?= $activeTab === 'rejected' ? 'active' : '' ?>" data-tab="rejected">
-                <i class="bi bi-x-octagon"></i> Rejected <span class="ls-tab-badge" id="tabCount_rejected">0</span>
-            </button>
-        <?php endif; ?>
-        </div>
-    </div>
-
-    <!-- Row 4: Dropdown Filters + Sort -->
-    <div class="ls-filter-dropdowns-row">
-        <?php
-        $renderMsFilter = static function (string $key, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
-            $cnt = count($selectedValues);
-            $btnLabel = $cnt > 0 ? ($countLabel . ' (' . $cnt . ')') : $defaultLabel;
-            $activeCls = $cnt > 0 ? ' active' : '';
-        ?>
-        <div class="dropdown ls-ms-filter" data-filter-key="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>" data-default-label="<?= htmlspecialchars($defaultLabel, ENT_QUOTES, 'UTF-8') ?>" data-count-label="<?= htmlspecialchars($countLabel, ENT_QUOTES, 'UTF-8') ?>">
-            <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-                <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
-            </button>
-            <div class="dropdown-menu ls-ms-menu shadow-lg p-2">
-                <input type="text" class="form-control form-control-sm ls-ms-search mb-1" placeholder="Search...">
-                <div class="d-flex justify-content-between gap-1 mb-1 px-1">
-                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ls-ms-select-all" style="font-size:0.72rem;">Select All</button>
-                    <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none ls-ms-clear" style="font-size:0.72rem;">Clear</button>
-                </div>
-                <div class="ls-ms-list">
-                    <?php foreach ($items as $item): ?>
-                        <?php if (!empty($item['group'])): ?>
-                            <div class="ls-ms-group-hdr"><?= htmlspecialchars((string)$item['group'], ENT_QUOTES, 'UTF-8') ?></div>
-                            <?php continue; ?>
-                        <?php endif; ?>
-                        <?php
-                        $val = (string)($item['value'] ?? '');
-                        $lbl = (string)($item['label'] ?? $val);
-                        $isChk = in_array($item['cmp'] ?? $val, $selectedValues, true);
-                        ?>
-                        <label class="ls-ms-item" data-search="<?= htmlspecialchars(strtolower($lbl), ENT_QUOTES, 'UTF-8') ?>">
-                            <input type="checkbox" class="form-check-input ls-ms-cb" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>"<?= $isChk ? ' checked' : '' ?>>
-                            <span class="text-truncate"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
-                        </label>
-                    <?php endforeach; ?>
+            <div class="dropdown ls-ms-filter" data-filter-key="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>" data-default-label="<?= htmlspecialchars($defaultLabel, ENT_QUOTES, 'UTF-8') ?>" data-count-label="<?= htmlspecialchars($countLabel, ENT_QUOTES, 'UTF-8') ?>">
+                <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                    <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
+                </button>
+                <div class="dropdown-menu ls-ms-menu shadow-lg p-2">
+                    <input type="text" class="form-control form-control-sm ls-ms-search mb-1" placeholder="Search...">
+                    <div class="d-flex justify-content-between gap-1 mb-1 px-1">
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ls-ms-select-all" style="font-size:0.72rem;">Select All</button>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none ls-ms-clear" style="font-size:0.72rem;">Clear</button>
+                    </div>
+                    <div class="ls-ms-list">
+                        <?php foreach ($items as $item): ?>
+                            <?php if (!empty($item['group'])): ?>
+                                <div class="ls-ms-group-hdr"><?= htmlspecialchars((string)$item['group'], ENT_QUOTES, 'UTF-8') ?></div>
+                                <?php continue; ?>
+                            <?php endif; ?>
+                            <?php
+                            $val = (string)($item['value'] ?? '');
+                            $lbl = (string)($item['label'] ?? $val);
+                            $isChk = in_array($item['cmp'] ?? $val, $selectedValues, true);
+                            ?>
+                            <label class="ls-ms-item" data-search="<?= htmlspecialchars(strtolower($lbl), ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="checkbox" class="form-check-input ls-ms-cb" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>"<?= $isChk ? ' checked' : '' ?>>
+                                <span class="text-truncate"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
             </div>
+            <?php
+            };
+
+            $bankItems = array_map(static fn (string $bn): array => ['value' => $bn, 'label' => $bn], $bankFilterOptions);
+            $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $prefillBanks);
+
+            $statusItems = [];
+            if ($isSalesMode) {
+                $statusItems[] = ['group' => 'Sales Stage'];
+                foreach ($salesStageOptions as $sg) {
+                    $statusItems[] = ['value' => $sg, 'cmp' => strtoupper($sg), 'label' => (string)($salesStageMeta[$sg]['label'] ?? $sg)];
+                }
+            } else {
+                $statusItems[] = ['group' => 'Login / Case Status'];
+                foreach ($caseStatusOptions as $st) {
+                    $statusItems[] = ['value' => $st, 'cmp' => strtoupper($st), 'label' => (string)($caseStatusMeta[$st]['label'] ?? $st)];
+                }
+            }
+            $renderMsFilter('status', 'All Statuses', 'Status', $statusItems, $prefillStatuses);
+
+            $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
+            $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $prefillOfficerIds);
+
+            $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
+            $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $prefillTeamIds);
+
+            $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
+            $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $prefillLoanTypes);
+            ?>
         </div>
-        <?php
-        };
-
-        $bankItems = array_map(static fn (string $bn): array => ['value' => $bn, 'label' => $bn], $bankFilterOptions);
-        $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $prefillBanks);
-
-        $statusItems = [];
-        if ($isSalesMode) {
-            $statusItems[] = ['group' => 'Sales Stage'];
-            foreach ($salesStageOptions as $sg) {
-                $statusItems[] = ['value' => $sg, 'cmp' => strtoupper($sg), 'label' => (string)($salesStageMeta[$sg]['label'] ?? $sg)];
-            }
-        } else {
-            $statusItems[] = ['group' => 'Login / Case Status'];
-            foreach ($caseStatusOptions as $st) {
-                $statusItems[] = ['value' => $st, 'cmp' => strtoupper($st), 'label' => (string)($caseStatusMeta[$st]['label'] ?? $st)];
-            }
-        }
-        $renderMsFilter('status', 'All Statuses', 'Status', $statusItems, $prefillStatuses);
-
-        $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
-        $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $prefillOfficerIds);
-
-        $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
-        $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $prefillTeamIds);
-
-        $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
-        $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $prefillLoanTypes);
-        ?>
-        <select id="lsSortSelect" class="form-select form-select-sm ls-sort-select" title="Sort Leads">
-            <option value="updated_desc">Latest Updated</option>
-            <option value="date_desc">Login Date (Newest)</option>
-            <option value="date_asc">Login Date (Oldest)</option>
-            <option value="name_asc">Customer Name (A-Z)</option>
-            <option value="amount_desc">Loan Amount (High-Low)</option>
-        </select>
     </div>
 </div>
 
@@ -2720,11 +2769,12 @@ include __DIR__ . '/../../php_scripts/header.php';
         reloadActiveView(true);
     });
 
-    // Queue Tabs
+    // Queue Tabs + Row 1 Queue Select Sync
     $('#lsQueueTabs').on('click', '.ls-tab-btn', function () {
         $('#lsQueueTabs .ls-tab-btn').removeClass('active');
         $(this).addClass('active');
         activeTab = $(this).data('tab');
+        $('#lsQueueSelect').val(activeTab);
         saveActiveFilterPreferences();
         if (activeView === 'kanban') {
             setActiveView('sheet');
@@ -2733,22 +2783,24 @@ include __DIR__ . '/../../php_scripts/header.php';
         }
     });
 
-    // Filters
-    function syncPeriodPills(rangeVal) {
-        $('#lsPeriodPills .ls-period-pill').removeClass('active');
-        $('#lsPeriodPills .ls-period-pill[data-range="' + rangeVal + '"]').addClass('active');
-    }
-
-    $('#lsPeriodPills').on('click', '.ls-period-pill', function () {
-        var rVal = $(this).data('range') || 'this_month';
-        $('#lsFilterRange').val(rVal).trigger('change');
+    $('#lsQueueSelect').on('change', function () {
+        var nextTab = $(this).val();
+        if (!nextTab) return;
+        $('#lsQueueTabs .ls-tab-btn[data-tab="' + nextTab + '"]').trigger('click');
     });
 
+    $('#lsFiltersToggleBtn').on('click', function () {
+        var $row2 = $('#lsToolbarRow2');
+        var isHidden = $row2.toggleClass('d-none').hasClass('d-none');
+        $(this).attr('aria-expanded', isHidden ? 'false' : 'true');
+    });
+
+    // Filters
     $('#lsFilterRange').on('change', function () {
         var val = $(this).val() || 'this_month';
-        syncPeriodPills(val);
         var isCustom = val === 'custom';
-        $('#lsCustomDateFromWrap, #lsCustomDateToWrap').toggleClass('d-none', !isCustom);
+        $('#lsCustomDateFromWrap').toggleClass('d-none', !isCustom).toggleClass('d-inline-flex', isCustom);
+        $('#lsCustomDateToWrap').toggleClass('d-none', !isCustom).toggleClass('d-inline-flex', isCustom);
         if (!isCustom) {
             reloadActiveView(true);
         } else {
@@ -2777,8 +2829,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     });
     $('#lsResetFiltersBtn').on('click', function () {
         $('#lsFilterRange').val('this_month');
-        syncPeriodPills('this_month');
-        $('#lsCustomDateFromWrap, #lsCustomDateToWrap').addClass('d-none');
+        $('#lsCustomDateFromWrap, #lsCustomDateToWrap').addClass('d-none').removeClass('d-inline-flex');
         $('#lsFilterFrom, #lsFilterTo, #lsFilterSearch').val('');
         $('#lsSortSelect').val('updated_desc');
         $('.ls-ms-filter').each(function () {
