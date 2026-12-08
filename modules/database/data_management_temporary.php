@@ -525,11 +525,10 @@ include __DIR__ . '/../../php_scripts/header.php';
     </div>
 
     <!-- Action & Filter Toolbar -->
-    <div class="crm-card mb-3">
-        <div class="crm-card-body py-2">
-            <!-- Row 1: Actions -->
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 pb-2 border-bottom">
-                <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="crm-card dm-workbar mb-3">
+        <div class="crm-card-body">
+            <div class="dm-action-row">
+                <div class="dm-actions">
                     <button id="transferSelected" class="btn btn-primary btn-sm" disabled>
                         <i class="bi bi-arrow-right-circle me-1"></i> Transfer Selected (<span id="selectedCount">0</span>)
                     </button>
@@ -543,7 +542,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <i class="bi bi-x-circle me-1"></i> Wipe Staging Table
                     </button>
                 </div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="dm-tools">
                     <button id="refreshBtn" class="btn btn-secondary btn-sm">
                         <i class="bi bi-arrow-clockwise me-1"></i> Refresh
                     </button>
@@ -558,35 +557,27 @@ include __DIR__ . '/../../php_scripts/header.php';
                 </div>
             </div>
 
-            <!-- Row 2: Search & Filters -->
-            <div class="row g-2 align-items-center">
-                <div class="col-md-4 col-12">
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text"><i class="bi bi-search"></i></span>
-                        <input id="searchQ" class="form-control" placeholder="Search name, mobile, company, or package...">
-                    </div>
+            <div class="dm-filter-row">
+                <div class="dm-date-cluster">
+                    <span class="dm-date-label">Uploaded</span>
+                    <input type="date" id="from" class="form-control form-control-sm" title="Uploaded from">
+                    <input type="date" id="to" class="form-control form-control-sm" title="Uploaded to">
                 </div>
-                <div class="col-md-2 col-6">
-                    <select id="status" class="form-select form-select-sm">
-                        <option value="">All Statuses</option>
-                        <?php foreach ($statusOptions as $statusOption): ?>
-                            <option value="<?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                <div class="input-group input-group-sm dm-search">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input id="searchQ" class="form-control" placeholder="Search name, mobile, company, or package...">
                 </div>
-                <div class="col-md-2 col-6">
-                    <input type="date" id="from" class="form-control form-control-sm" placeholder="Uploaded From">
-                </div>
-                <div class="col-md-2 col-6">
-                    <input type="date" id="to" class="form-control form-control-sm" placeholder="Uploaded To">
-                </div>
-                <div class="col-md-2 col-6">
-                    <select id="perPage" class="form-select form-select-sm">
-                        <option value="250">250 per page</option>
-                        <option value="500">500 per page</option>
-                        <option value="1000" selected>1000 per page</option>
-                    </select>
-                </div>
+                <select id="status" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    <?php foreach ($statusOptions as $statusOption): ?>
+                        <option value="<?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <select id="perPage" class="form-select form-select-sm" title="Rows per page">
+                    <option value="250">250 per page</option>
+                    <option value="500">500 per page</option>
+                    <option value="1000" selected>1000 per page</option>
+                </select>
             </div>
         </div>
     </div>

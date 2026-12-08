@@ -195,11 +195,10 @@ include __DIR__ . '/../../php_scripts/header.php';
     </div>
 
     <!-- Compact Toolbar (Row 1: Actions & Exports; Row 2: Unified Filter Strip) -->
-    <div class="crm-card mb-2">
-        <div class="crm-card-body p-2">
-            <!-- Top Row: Actions on Left, Exports on Right -->
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <div class="d-flex align-items-center gap-2">
+    <div class="crm-card dm-workbar mb-2">
+        <div class="crm-card-body">
+            <div class="dm-action-row">
+                <div class="dm-actions">
                     <button id="bulkAssignBtn" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#assignModal">
                         <i class="bi bi-person-check me-1"></i> Assign Selected (<span id="selectedCount">0</span>)
                     </button>
@@ -207,7 +206,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <i class="bi bi-trash3 me-1"></i> Delete Selected
                     </button>
                 </div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="dm-tools">
                     <button id="refreshBtn" class="btn btn-secondary btn-sm" title="Refresh data">
                         <i class="bi bi-arrow-clockwise me-1"></i> Refresh
                     </button>
@@ -232,7 +231,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                 </div>
             </div>
             <!-- Standardized Filter Grid: Column 1 = Dedicated Date | Column 2+ = 2x2 Filters Grid -->
-            <div class="crm-filter-shell mt-2 pt-2 border-top">
+            <div class="crm-filter-shell">
                 <div class="crm-filter-date-col">
                     <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date Range</span>
                     <select id="dateType" class="form-select form-select-sm" title="Choose date field to filter">

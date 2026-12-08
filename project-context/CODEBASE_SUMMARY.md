@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Database Toolbar Layout
+- Main and temporary database workbars (`.dm-workbar`) put the date controls on the same row as search, status, and page size, and quiet the refresh/export buttons so Assign, Transfer, and Delete stay readable. Control ids and handlers are unchanged.
+
 ## Completed Fix (2026-12-08): Filter Control UX
 - Filter choice buttons (period pills, queue tabs, report quick options, pivot metrics) now sit in a single segmented track: 32px hit area, no per-option icon, flat selected state. Facet dropdowns that have a selection stay a tinted control instead of turning into another selected tab. Apply, Filter, Search, and Reset inside filter bars share one 34px action size. Query parameters, persistence, and click handlers are unchanged.
 - Touched `assets/css/app-theme.css`, `modules/leads/lead_sheet.php`, `modules/leads/leads_reports.php`. Shared `.crm-filter-*` bars (reports, call history, activity, main database) and the leads dashboard date form pick up the same action-button sizing.
