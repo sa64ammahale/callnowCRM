@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Leads reports filter toolbar alignment
+- Leads Analytics toolbar: report tabs on a dedicated row; date + multi-select filters on one row; Apply / Reset / export grouped in `.lr-filter-actions` (no orphaned Reset or stacked export buttons). Touched `modules/leads/leads_reports.php`.
+
 ## Completed Fix (2026-12-08): Lead sheet edit modal UX + parity with lead view
 - `sheetQuickEditModal` on Login/Sales sheets: tabbed layout (stage, customer, bank, notes, custom), purple header, fields aligned with `lead_view.php` (assignment, follow-up, login status, target + sanction bank, etc.). Expand-panel **Edit** opens this modal instead of navigating away. Row payload includes `next_followup_at` and `login_status`. Touched `modules/leads/lead_sheet.php`, `modules/leads/lead_sheet_service.php`.
 

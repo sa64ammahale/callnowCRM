@@ -547,28 +547,37 @@ include __DIR__ . '/../../php_scripts/header.php';
 .lr-report-toolbar {
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
+    gap: 0.5rem;
 }
-.lr-filter-card .crm-quick-options-box {
+.lr-quick-options-row {
+    display: flex;
     align-items: center;
     gap: 0.55rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid #e8edf4;
+    width: 100%;
 }
-.lr-filter-card .crm-quick-options-box > .crm-filter-section-hdr {
+.lr-quick-options-row > .crm-filter-section-hdr {
     flex: 0 0 auto;
     margin: 0;
+    white-space: nowrap;
 }
-.lr-filter-card .crm-quick-options-box .ls-tabs-wrap {
+.lr-quick-options-row .ls-tabs-wrap {
     flex: 1 1 auto;
     min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.1rem;
 }
-.lr-report-controls {
+.lr-filter-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.45rem;
+    width: 100%;
 }
 .lr-filter-card .crm-filter-date-col {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     flex-direction: row;
     align-items: center;
     width: auto;
@@ -587,43 +596,79 @@ include __DIR__ . '/../../php_scripts/header.php';
     min-width: 148px;
     max-width: 190px;
 }
-.lr-filter-card .crm-filters-box {
-    flex: 1 1 280px;
+.lr-filter-fields {
+    flex: 1 1 240px;
     min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+.lr-filter-fields .crm-filter-2x2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    width: 100%;
+}
+.lr-filter-actions {
+    flex: 0 0 auto;
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-left: auto;
 }
 .lr-filter-card .lr-export-group {
-    margin-left: auto;
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    flex-wrap: nowrap;
+}
+.lr-filter-actions .btn,
+.lr-filter-card .lr-export-group .btn {
+    height: 34px;
+    min-height: 34px;
+}
+@media (max-width: 991.98px) {
+    .lr-filter-actions {
+        margin-left: 0;
+        width: 100%;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+    }
 }
 @media (max-width: 767.98px) {
-    .lr-filter-card .crm-quick-options-box {
+    .lr-quick-options-row {
+        flex-direction: column;
         align-items: stretch;
     }
-    .lr-report-controls,
-    .lr-filter-card .crm-filter-date-col {
-        align-items: stretch;
+    .lr-filter-row {
         flex-direction: column;
+        align-items: stretch;
+    }
+    .lr-filter-card .crm-filter-date-col {
+        flex-direction: column;
+        align-items: stretch;
     }
     .lr-filter-card .crm-filter-date-col .form-select,
     .lr-filter-card .crm-filter-date-col .form-control {
         width: 100% !important;
         max-width: none;
     }
-    .lr-filter-card .crm-filter-2x2 .btn {
-        flex: 0 1 auto;
+    .lr-filter-actions {
+        justify-content: stretch;
     }
+    .lr-filter-actions .btn,
     .lr-filter-card .lr-export-group {
-        margin-left: 0;
-        width: 100%;
+        flex: 1 1 auto;
     }
     .lr-filter-card .lr-export-group .btn {
         flex: 1 1 0;
     }
 }
 .ls-filter-bar {
-    padding: 0.38rem 0.55rem;
+    padding: 0.5rem 0.65rem;
 }
 .ls-filter-bar .form-select-sm,
 .ls-filter-bar .form-control-sm,
@@ -1067,7 +1112,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 
         <div class="crm-filter-shell">
             <div class="lr-report-toolbar">
-                <div class="crm-quick-options-box">
+                <div class="lr-quick-options-row">
                     <span class="crm-filter-section-hdr"><i class="bi bi-lightning-charge-fill"></i> Quick Options</span>
                     <div class="ls-tabs-wrap" id="lrReportTabs" role="tablist">
                         <button type="button" class="ls-tab-btn <?= $activeTab === 'overview' ? 'active' : '' ?>" data-tab="overview">
@@ -1088,7 +1133,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                     </div>
                 </div>
 
-                <div class="lr-report-controls">
+                <div class="lr-filter-row">
                     <div class="crm-filter-date-col">
                         <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
                         <select name="range" id="lrFilterRange" class="form-select form-select-sm" title="Date Window">
@@ -1107,7 +1152,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <input type="date" name="to" id="lrFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
                         </div>
                     </div>
-                    <div class="crm-filters-box">
+                    <div class="lr-filter-fields">
                     <div class="crm-filter-2x2">
                         <?php
                         $renderMsFilter = static function (string $inputName, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
@@ -1156,6 +1201,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                         $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
                         $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $selectedLoanTypes);
                         ?>
+                    </div>
+                    </div>
+                    <div class="lr-filter-actions">
                         <button type="submit" class="btn btn-primary btn-sm">
                             <i class="bi bi-funnel"></i> Apply
                         </button>
@@ -1172,7 +1220,6 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 </a>
                             </div>
                         <?php endif; ?>
-                    </div>
                     </div>
                 </div>
             </div>
