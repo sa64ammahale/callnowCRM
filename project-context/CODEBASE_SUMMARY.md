@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Lead sheet edit modal UX + parity with lead view
+- `sheetQuickEditModal` on Login/Sales sheets: tabbed layout (stage, customer, bank, notes, custom), purple header, fields aligned with `lead_view.php` (assignment, follow-up, login status, target + sanction bank, etc.). Expand-panel **Edit** opens this modal instead of navigating away. Row payload includes `next_followup_at` and `login_status`. Touched `modules/leads/lead_sheet.php`, `modules/leads/lead_sheet_service.php`.
+
 ## Completed Fix (2026-12-08): Lead view page UX refresh
 - `lead_view.php` uses compact form density (`.lv-form-compact`), color-coded section cards with jump navigation, tinted quick-fact chips, an improved workflow stepper, collapsed-by-default activity panel, and a slimmer stage block (legacy pipeline as hint instead of a full row). Styles in `assets/css/leads-natural.css`.
 

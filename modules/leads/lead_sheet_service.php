@@ -551,6 +551,8 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
             COALESCE(l.bt_details, '') AS bt_details,
             COALESCE(l.remarks, '') AS remarks,
             COALESCE(l.dsa_name, '') AS dsa_name,
+            COALESCE(l.login_status, '') AS login_status,
+            l.next_followup_at,
             COALESCE(m.MAINDATABASE_OTHER_INFO, '') AS other_info,
             COALESCE(l.other_info_2, '') AS other_info_2,
             l.custom_fields_json,
