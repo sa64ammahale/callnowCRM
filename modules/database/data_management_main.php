@@ -232,13 +232,19 @@ include __DIR__ . '/../../php_scripts/header.php';
             <!-- Standardized Filter Grid: Column 1 = Dedicated Date | Column 2+ = 2x2 Filters Grid -->
             <div class="crm-filter-shell mt-2 pt-2 border-top">
                 <div class="crm-filter-date-col">
-                    <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
+                    <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date Range</span>
                     <select id="dateType" class="form-select form-select-sm" title="Choose date field to filter">
                         <option value="upload" <?= $dmDateType === 'upload' ? 'selected' : '' ?>>Uploaded Date</option>
                         <option value="dialed" <?= $dmDateType === 'dialed' ? 'selected' : '' ?>>Last Dialed Date</option>
                     </select>
-                    <input type="date" id="dateFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateFrom, ENT_QUOTES, 'UTF-8') ?>" title="Date From">
-                    <input type="date" id="dateTo" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateTo, ENT_QUOTES, 'UTF-8') ?>" title="Date To">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text px-1" style="font-size:0.68rem;">From</span>
+                        <input type="date" id="dateFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateFrom, ENT_QUOTES, 'UTF-8') ?>" title="Date From">
+                    </div>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text px-1" style="font-size:0.68rem;">To</span>
+                        <input type="date" id="dateTo" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateTo, ENT_QUOTES, 'UTF-8') ?>" title="Date To">
+                    </div>
                 </div>
                 <div class="crm-filter-main-col">
                     <div class="crm-filters-box">

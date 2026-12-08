@@ -5436,17 +5436,29 @@ table.dataTable .btn-link:focus {
     }
 }
 .crm-filter-date-col {
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
+    background: linear-gradient(180deg, #eef2ff 0%, #f8fafc 100%);
+    border: 1px solid #c7d2fe;
+    border-left: 3px solid #4f46e5;
     border-radius: 0.42rem;
-    padding: 0.28rem 0.4rem;
+    padding: 0.24rem 0.45rem;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 0.25rem;
+    gap: 0.2rem;
 }
 .crm-filter-section-hdr {
     display: none;
+}
+.crm-filter-date-col .crm-filter-section-hdr {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    font-size: 0.64rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #4338ca;
+    line-height: 1.1;
 }
 .crm-filter-main-col {
     display: flex;
@@ -5516,11 +5528,12 @@ table.dataTable .btn-link:focus {
     padding-bottom: 0.1rem;
 }
 .crm-filter-date-col .form-select,
-.crm-filter-date-col .form-control {
-    height: 26px;
+.crm-filter-date-col .form-control,
+.crm-filter-date-col .input-group-text {
+    height: 25px;
     font-size: 0.72rem;
-    padding-top: 0.1rem;
-    padding-bottom: 0.1rem;
+    padding-top: 0.08rem;
+    padding-bottom: 0.08rem;
 }
 .crm-filter-actions-row {
     display: inline-flex;

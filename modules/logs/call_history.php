@@ -306,9 +306,15 @@ include __DIR__ . '/../../php_scripts/header.php';
         <form method="GET">
             <div class="crm-filter-shell">
                 <div class="crm-filter-date-col">
-                    <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
-                    <input type="date" name="from" id="from" class="form-control form-control-sm" value="<?= htmlspecialchars($dateFrom) ?>" title="From Date">
-                    <input type="date" name="to" id="to" class="form-control form-control-sm" value="<?= htmlspecialchars($dateTo) ?>" title="To Date">
+                    <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date Range</span>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text px-1" style="font-size:0.68rem;">From</span>
+                        <input type="date" name="from" id="from" class="form-control form-control-sm" value="<?= htmlspecialchars($dateFrom) ?>" title="From Date">
+                    </div>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text px-1" style="font-size:0.68rem;">To</span>
+                        <input type="date" name="to" id="to" class="form-control form-control-sm" value="<?= htmlspecialchars($dateTo) ?>" title="To Date">
+                    </div>
                 </div>
                 <div class="crm-filter-main-col">
                     <div class="crm-filters-box">
