@@ -586,23 +586,57 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 .ls-card-actions {
     flex: 0 0 auto;
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, 30px);
+    gap: 0.35rem;
     align-items: center;
-    justify-content: flex-end;
-    gap: 0.3rem;
-    max-width: 265px;
+    justify-content: end;
 }
 .ls-card-actions .btn {
-    border-radius: 6px;
-    font-size: 0.7rem;
-    font-weight: 600;
-    padding: 0.2rem 0.48rem;
-    line-height: 1.25;
+    position: relative;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 7px;
+    font-size: 0.85rem;
+    line-height: 1;
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
+    justify-content: center;
+    transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.ls-card-actions .btn:hover {
+    transform: translateY(-1px);
+    z-index: 5;
+}
+.ls-card-actions .btn[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    right: 0;
+    background: #0f172a;
+    color: #f8fafc;
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.2;
+    padding: 0.26rem 0.5rem;
+    border-radius: 6px;
     white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(3px);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+    z-index: 20;
+}
+.ls-card-actions .btn[data-tooltip]:hover::after,
+.ls-card-actions .btn[data-tooltip]:focus-visible::after {
+    opacity: 1;
+    transform: translateY(0);
+}
+[data-bs-theme="dark"] .ls-card-actions .btn[data-tooltip]::after {
+    background: #f8fafc;
+    color: #0f172a;
 }
 @media (max-width: 991.98px) {
     .ls-lead-card {
@@ -615,10 +649,16 @@ include __DIR__ . '/../../php_scripts/header.php';
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .ls-card-actions {
-        max-width: none;
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: 32px;
         justify-content: flex-end;
         padding-top: 0.55rem;
         border-top: 1px dashed var(--border, #e2e8f0);
+    }
+    .ls-card-actions .btn {
+        width: 32px;
+        height: 32px;
     }
 }
 @media (max-width: 767.98px) {
@@ -1935,21 +1975,21 @@ include __DIR__ . '/../../php_scripts/header.php';
         var canEdit = Boolean(row.can_edit);
         var canBO = Boolean(row.can_back_office_queue);
         var html = '<div class="ls-card-actions">';
-        html += '<a href="' + VIEW_BASE_URL + '?id=' + id + '" class="btn btn-outline-secondary btn-sm" title="View Details"><i class="bi bi-eye"></i> View</a>';
-        html += '<button type="button" class="btn btn-outline-primary btn-sm ls-btn-edit" data-id="' + id + '" title="Quick Edit"><i class="bi bi-pencil"></i> Edit</button>';
+        html += '<a href="' + VIEW_BASE_URL + '?id=' + id + '" class="btn btn-outline-secondary btn-sm" data-tooltip="View Details" aria-label="View Details"><i class="bi bi-eye"></i></a>';
+        html += '<button type="button" class="btn btn-outline-primary btn-sm ls-btn-edit" data-id="' + id + '" data-tooltip="Quick Edit" aria-label="Quick Edit"><i class="bi bi-pencil-square"></i></button>';
         if (canEdit && (!locked || CAN_OVERRIDE_FINAL)) {
             if (cs === '' || cs === 'REWORK') {
-                html += '<button type="button" class="btn btn-outline-info btn-sm ls-btn-push-queue" data-id="' + id + '" title="Push to Login Queue"><i class="bi bi-send-check"></i> Push Queue</button>';
+                html += '<button type="button" class="btn btn-outline-info btn-sm ls-btn-push-queue" data-id="' + id + '" data-tooltip="Push to Login Queue" aria-label="Push to Login Queue"><i class="bi bi-send-check"></i></button>';
             }
             if (canBO && cs === 'LOGIN_QUEUE') {
-                html += '<button type="button" class="btn btn-outline-success btn-sm ls-btn-push-login" data-id="' + id + '" title="Push for Login"><i class="bi bi-box-arrow-in-right"></i> Push Login</button>';
+                html += '<button type="button" class="btn btn-outline-success btn-sm ls-btn-push-login" data-id="' + id + '" data-tooltip="Push for Login" aria-label="Push for Login"><i class="bi bi-box-arrow-in-right"></i></button>';
             }
             if (canBO && ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].indexOf(cs) !== -1) {
-                html += '<button type="button" class="btn btn-outline-warning btn-sm ls-btn-rework" data-id="' + id + '" title="Send to Rework"><i class="bi bi-arrow-counterclockwise"></i> Rework</button>';
+                html += '<button type="button" class="btn btn-outline-warning btn-sm ls-btn-rework" data-id="' + id + '" data-tooltip="Send to Rework" aria-label="Send to Rework"><i class="bi bi-arrow-counterclockwise"></i></button>';
             }
         }
         if (canEdit) {
-            html += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-clone" data-id="' + id + '" title="Copy to Other Bank"><i class="bi bi-bank2"></i> Clone Bank</button>';
+            html += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-clone" data-id="' + id + '" data-tooltip="Copy to Other Bank" aria-label="Copy to Other Bank"><i class="bi bi-bank2"></i></button>';
         }
         html += '</div>';
         return html;
