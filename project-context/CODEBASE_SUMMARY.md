@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Light sidebar
+- The navigation rail is white, with colored icons, sentence-case labels, a gray fill on the open group, and a mint fill on the current page. Menu targets and the collapse behavior are unchanged.
+- Touched `assets/css/app-theme.css` and `php_scripts/sidebar.php`.
+
 ## Completed Fix (2026-12-08): Sidebar text contrast
 - Sidebar section labels and links use 12px/13.5px white text at weight 700–800 so they stay readable on the dark rail. Icons and the footer logout label are brighter as well.
 - Touched `assets/css/app-theme.css`.

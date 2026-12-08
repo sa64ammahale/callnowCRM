@@ -51,11 +51,11 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
                     <a class="app-sidebar-link <?= navActive(['dashboard.php']) ? 'active' : '' ?>" href="<?= url('dashboard.php') ?>" title="Sales & Calling Dashboard">
-                        <i class="bi bi-grid-1x2"></i>
+                        <i class="bi bi-grid-1x2 co-blue"></i>
                         <span class="link-text">Dashboard</span>
                     </a>
                     <a class="app-sidebar-link <?= navActive(['profile.php']) ? 'active' : '' ?>" href="<?= url('profile.php') ?>" title="User Profile">
-                        <i class="bi bi-person-badge"></i>
+                        <i class="bi bi-person-badge co-amber"></i>
                         <span class="link-text">My Profile</span>
                     </a>
                 </div>
@@ -76,25 +76,25 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                 <div class="app-sidebar-section-links">
                     <?php if (can('view_sales_leads')): ?>
                     <a class="app-sidebar-link <?= navActive(['sales_leads.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/sales_leads.php') ?>" title="Sales Leads">
-                        <i class="bi bi-person-lines-fill"></i>
+                        <i class="bi bi-person-lines-fill co-purple"></i>
                         <span class="link-text">Sales Leads</span>
                     </a>
                     <?php endif; ?>
                     <?php if (can('view_login_sheet')): ?>
                     <a class="app-sidebar-link <?= navActive(['lead_sheet.php', 'lead_list.php', 'leads_dashboard.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_sheet.php') ?>" title="Login Entry Sheet">
-                        <i class="bi bi-file-earmark-spreadsheet"></i>
+                        <i class="bi bi-file-earmark-spreadsheet co-blue"></i>
                         <span class="link-text">Login Entry Sheet</span>
                     </a>
                     <?php endif; ?>
                     <?php if (can('view_leads_reports') || can('view_reports')): ?>
                     <a class="app-sidebar-link <?= navActive(['leads_reports.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/leads_reports.php') ?>" title="Leads Reports">
-                        <i class="bi bi-bar-chart-line"></i>
+                        <i class="bi bi-bar-chart-line co-green"></i>
                         <span class="link-text">Leads Reports</span>
                     </a>
                     <?php endif; ?>
                     <?php if (can('manage_leads')): ?>
                     <a class="app-sidebar-link <?= navActive(['lead_view.php', 'lead_insert.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_view.php') ?>" title="Add New Lead">
-                        <i class="bi bi-plus-circle"></i>
+                        <i class="bi bi-plus-circle co-teal"></i>
                         <span class="link-text">+ Add New Lead</span>
                     </a>
                     <?php endif; ?>
@@ -116,32 +116,32 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
                     <a class="app-sidebar-link <?= navActive(['data_management_main.php']) ? 'active' : '' ?>" href="<?= url('modules/database/data_management_main.php') ?>" title="Main Customer Database">
-                        <i class="bi bi-database"></i>
+                        <i class="bi bi-database co-blue"></i>
                         <span class="link-text">Main DB</span>
                     </a>
                     <a class="app-sidebar-link <?= navActive(['data_management_temporary.php']) ? 'active' : '' ?>" href="<?= url('modules/database/data_management_temporary.php') ?>" title="Temporary Telecalling Database">
-                        <i class="bi bi-table"></i>
+                        <i class="bi bi-table co-teal"></i>
                         <span class="link-text">Temporary DB</span>
                     </a>
                     <a class="app-sidebar-link <?= navActive(['upload_data.php']) ? 'active' : '' ?>" href="<?= url('modules/database/upload_data.php') ?>" title="Upload CSV Data">
-                        <i class="bi bi-cloud-arrow-up"></i>
+                        <i class="bi bi-cloud-arrow-up co-orange"></i>
                         <span class="link-text">Upload Data</span>
                     </a>
                     <a class="app-sidebar-link <?= navActive(['add_single_number.php']) ? 'active' : '' ?>" href="<?= url('modules/database/add_single_number.php') ?>" title="Add Single Number">
-                        <i class="bi bi-telephone-plus"></i>
+                        <i class="bi bi-telephone-plus co-green"></i>
                         <span class="link-text">Add Single Number</span>
                     </a>
                     <a class="app-sidebar-link <?= navActive(['add_update_status.php']) ? 'active' : '' ?>" href="<?= url('modules/database/add_update_status.php') ?>" title="Batch Update Status">
-                        <i class="bi bi-arrow-repeat"></i>
+                        <i class="bi bi-arrow-repeat co-amber"></i>
                         <span class="link-text">Add / Update Status</span>
                     </a>
                     <a class="app-sidebar-link <?= navActive(['ViewDND.php']) ? 'active' : '' ?>" href="<?= url('modules/database/ViewDND.php') ?>" title="DND Numbers Registry">
-                        <i class="bi bi-slash-circle"></i>
+                        <i class="bi bi-slash-circle co-pink"></i>
                         <span class="link-text">DND Numbers</span>
                     </a>
                     <?php if (can('export_db')): ?>
                     <a class="app-sidebar-link <?= navActive(['download_bach.php']) ? 'active' : '' ?>" href="<?= url('modules/database/maindatabase_ajax/download_bach.php') ?>" title="Export Full Database">
-                        <i class="bi bi-cloud-arrow-down"></i>
+                        <i class="bi bi-cloud-arrow-down co-blue"></i>
                         <span class="link-text">Export Database</span>
                     </a>
                     <?php endif; ?>
@@ -163,17 +163,17 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                 <div class="app-sidebar-section-links">
                     <?php if (can('view_reports')): ?>
                     <a class="app-sidebar-link <?= navActive(['Reports.php']) ? 'active' : '' ?>" href="<?= url('modules/logs/Reports.php') ?>" title="Performance & Disposition Reports">
-                        <i class="bi bi-graph-up-arrow"></i>
+                        <i class="bi bi-graph-up-arrow co-orange"></i>
                         <span class="link-text">Call Reports</span>
                     </a>
                     <a class="app-sidebar-link <?= navActive(['call_history.php']) ? 'active' : '' ?>" href="<?= url('modules/logs/call_history.php') ?>" title="Real-time Call Logs">
-                        <i class="bi bi-telephone-inbound"></i>
+                        <i class="bi bi-telephone-inbound co-green"></i>
                         <span class="link-text">Call History</span>
                     </a>
                     <?php endif; ?>
                     <?php if (can('view_activity')): ?>
                     <a class="app-sidebar-link <?= navActive(['manage_activity.php']) ? 'active' : '' ?>" href="<?= url('modules/logs/manage_activity.php') ?>" title="System Audit Logs">
-                        <i class="bi bi-clock-history"></i>
+                        <i class="bi bi-clock-history co-purple"></i>
                         <span class="link-text">Activity Log</span>
                     </a>
                     <?php endif; ?>
@@ -195,21 +195,21 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                 <div class="app-sidebar-section-links">
                     <?php if (can('manage_users')): ?>
                     <a class="app-sidebar-link <?= navActive(['users_view.php']) ? 'active' : '' ?>" href="<?= url('modules/users/users_view.php') ?>" title="Users Directory">
-                        <i class="bi bi-people"></i>
+                        <i class="bi bi-people co-purple"></i>
                         <span class="link-text">Users</span>
                     </a>
                     <a class="app-sidebar-link <?= navActive(['users_add.php']) ? 'active' : '' ?>" href="<?= url('modules/users/users_add.php') ?>" title="Add New User">
-                        <i class="bi bi-person-plus"></i>
+                        <i class="bi bi-person-plus co-blue"></i>
                         <span class="link-text">Add User</span>
                     </a>
                     <?php endif; ?>
                     <?php if (can('manage_teams')): ?>
                     <a class="app-sidebar-link <?= navActive(['teams_dashboard.php']) ? 'active' : '' ?>" href="<?= url('modules/users/teams_dashboard.php') ?>" title="Teams Overview">
-                        <i class="bi bi-diagram-3"></i>
+                        <i class="bi bi-diagram-3 co-teal"></i>
                         <span class="link-text">Teams</span>
                     </a>
                     <a class="app-sidebar-link <?= navActive(['team_members.php']) ? 'active' : '' ?>" href="<?= url('modules/users/team_members.php') ?>" title="Team Members Assignment">
-                        <i class="bi bi-person-check"></i>
+                        <i class="bi bi-person-check co-green"></i>
                         <span class="link-text">Team Members</span>
                     </a>
                     <?php endif; ?>
@@ -231,18 +231,18 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
                     <a class="app-sidebar-link <?= navActive(['settings.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/settings.php') ?>" title="System Settings">
-                        <i class="bi bi-gear"></i>
+                        <i class="bi bi-gear co-slate"></i>
                         <span class="link-text">Settings</span>
                     </a>
                     <?php if (can('manage_api')): ?>
                     <a class="app-sidebar-link <?= navActive(['api_settings.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/api_settings.php') ?>" title="API Access">
-                        <i class="bi bi-key"></i>
+                        <i class="bi bi-key co-blue"></i>
                         <span class="link-text">API Access</span>
                     </a>
                     <?php endif; ?>
                     <?php if (can('manage_settings') || isSuperAdmin()): ?>
                     <a class="app-sidebar-link <?= navActive(['leads_customizer.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/leads_customizer.php') ?>" title="Leads Customizer">
-                        <i class="bi bi-sliders"></i>
+                        <i class="bi bi-sliders co-purple"></i>
                         <span class="link-text">Leads Customizer</span>
                     </a>
                     <?php endif; ?>
@@ -265,13 +265,13 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                 <div class="app-sidebar-section-links">
                     <?php if (isAdmin() || isSuperAdmin()): ?>
                     <a class="app-sidebar-link <?= navActive(['permissions_manager.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/permissions_manager.php') ?>" title="Access Control Matrix">
-                        <i class="bi bi-shield-lock"></i>
+                        <i class="bi bi-shield-lock co-blue"></i>
                         <span class="link-text">Access Control</span>
                     </a>
                     <?php endif; ?>
                     <?php if (isSuperAdmin()): ?>
                     <a class="app-sidebar-link <?= navActive(['super_admin_panel.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/super_admin_panel.php') ?>" title="Super Admin Panel">
-                        <i class="bi bi-shield-shaded"></i>
+                        <i class="bi bi-shield-shaded co-purple"></i>
                         <span class="link-text">Super Admin</span>
                     </a>
                     <?php endif; ?>
@@ -283,11 +283,11 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
 
     <div class="app-sidebar-footer">
         <a class="app-sidebar-link" href="<?= url('profile.php') ?>" title="My Profile">
-            <i class="bi bi-person-circle"></i>
+            <i class="bi bi-person-circle co-blue"></i>
             <span class="link-text"><?= htmlspecialchars($_SESSION['name'] ?? 'Account', ENT_QUOTES, 'UTF-8') ?></span>
         </a>
         <a class="app-sidebar-link text-danger" href="<?= url('logout.php') ?>" title="Logout">
-            <i class="bi bi-box-arrow-right"></i>
+            <i class="bi bi-box-arrow-right co-pink"></i>
             <span class="link-text">Logout</span>
         </a>
     </div>
