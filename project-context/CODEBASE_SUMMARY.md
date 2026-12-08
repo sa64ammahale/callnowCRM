@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Sidebar brand animation and chrome
+- Default brand mark uses an animated ringing-phone SVG; the rail has a dark rounded border, inset gap, and gradient dividers between menu groups.
+- Touched `php_scripts/sidebar.php` and `assets/css/app-theme.css`.
+
 ## Completed Fix (2026-12-08): Light sidebar
 - The navigation rail is white, with colored icons, sentence-case labels, a gray fill on the open group, and a mint fill on the current page. Menu targets and the collapse behavior are unchanged.
 - Touched `assets/css/app-theme.css` and `php_scripts/sidebar.php`.

@@ -119,6 +119,7 @@
     /* 9. Layout Dimensions (80%-scale compact density) */
     --sidebar-width: 248px;
     --sidebar-width-collapsed: 64px;
+    --sidebar-outer-gap: 10px;
     --topbar-height: 52px;
     --focus-ring: rgba(109, 69, 249, 0.28);
 
@@ -1076,7 +1077,7 @@
 [data-bs-theme="dark"] .app-sidebar-footer {
     background: #FFFFFF !important;
     color: #1E293B !important;
-    border-color: #EEF2F6 !important;
+    border-color: #1E293B !important;
 }
 [data-bs-theme="dark"] .app-sidebar-section-header,
 [data-bs-theme="dark"] .app-sidebar-link,
@@ -1380,13 +1381,13 @@ code, pre, kbd, samp, .font-mono {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    margin-left: var(--sidebar-width);
+    margin-left: calc(var(--sidebar-width) + var(--sidebar-outer-gap));
     transition: margin-left 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     background: var(--bg-page);
 }
 
 body[data-sidebar="collapsed"] .app-main {
-    margin-left: var(--sidebar-width-collapsed);
+    margin-left: calc(var(--sidebar-width-collapsed) + var(--sidebar-outer-gap));
 }
 
 @media (max-width: 991.98px) {
@@ -1413,15 +1414,18 @@ body[data-sidebar="collapsed"] .app-main {
 
 .app-sidebar {
     position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
+    top: var(--sidebar-outer-gap);
+    left: var(--sidebar-outer-gap);
+    bottom: var(--sidebar-outer-gap);
+    height: auto;
     width: var(--sidebar-width);
     background: var(--sidebar-bg);
     color: var(--sidebar-text);
     -webkit-font-smoothing: auto;
     -moz-osx-font-smoothing: auto;
-    border-right: 1px solid var(--sidebar-border);
+    border: 1.5px solid #1E293B;
+    border-radius: 16px;
+    box-shadow: 0 10px 32px rgba(15, 23, 42, 0.07);
     display: flex;
     flex-direction: column;
     z-index: 1030;
@@ -1435,12 +1439,16 @@ body[data-sidebar="collapsed"] .app-sidebar {
 
 @media (max-width: 991.98px) {
     .app-sidebar {
-        transform: translateX(-100%);
+        top: 0;
+        left: 0;
+        bottom: 0;
+        border-radius: 0 16px 16px 0;
+        transform: translateX(calc(-100% - var(--sidebar-outer-gap)));
         box-shadow: none;
     }
     body[data-sidebar="mobile-open"] .app-sidebar {
         transform: translateX(0);
-        box-shadow: 8px 0 28px rgba(15, 23, 42, 0.08);
+        box-shadow: 8px 0 28px rgba(15, 23, 42, 0.12);
     }
     .sidebar-backdrop {
         position: fixed;
@@ -1482,6 +1490,58 @@ body[data-sidebar="collapsed"] .app-sidebar {
     font-size: 0.95rem;
     flex-shrink: 0;
     box-shadow: none;
+    overflow: visible;
+}
+
+.brand-call-icon {
+    width: 22px;
+    height: 22px;
+    display: block;
+    overflow: visible;
+}
+
+.brand-call-handset {
+    transform-origin: 11px 16px;
+    animation: brandCallRing 0.85s ease-in-out infinite;
+}
+
+.brand-ring-wave {
+    opacity: 0;
+    transform-origin: 11px 16px;
+}
+
+.brand-ring-wave-1 {
+    animation: brandCallWave 1.7s ease-out infinite;
+}
+
+.brand-ring-wave-2 {
+    animation: brandCallWave 1.7s ease-out infinite 0.55s;
+}
+
+@keyframes brandCallRing {
+    0%, 100% { transform: rotate(0deg); }
+    15% { transform: rotate(-11deg); }
+    30% { transform: rotate(11deg); }
+    45% { transform: rotate(-9deg); }
+    60% { transform: rotate(9deg); }
+    75% { transform: rotate(-5deg); }
+}
+
+@keyframes brandCallWave {
+    0% { opacity: 0; transform: scale(0.82); }
+    20% { opacity: 0.95; }
+    70% { opacity: 0.15; transform: scale(1.05); }
+    100% { opacity: 0; transform: scale(1.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .brand-call-handset,
+    .brand-ring-wave {
+        animation: none !important;
+    }
+    .brand-ring-wave {
+        opacity: 0.45;
+    }
 }
 
 .app-sidebar-brand .brand-mark .brand-logo-img {
@@ -1524,6 +1584,16 @@ body[data-sidebar="collapsed"] .app-sidebar {
     display: flex;
     flex-direction: column;
     gap: 2px;
+}
+
+.app-sidebar-nav > .app-sidebar-section + .app-sidebar-section {
+    margin-top: 0.5rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid transparent;
+    background-image: linear-gradient(90deg, rgba(226, 232, 240, 0) 0%, rgba(203, 213, 225, 0.95) 22%, rgba(148, 163, 184, 0.55) 50%, rgba(203, 213, 225, 0.95) 78%, rgba(226, 232, 240, 0) 100%);
+    background-size: 100% 1px;
+    background-repeat: no-repeat;
+    background-position: 0 0;
 }
 
 .app-sidebar-section {
@@ -1729,8 +1799,12 @@ body[data-sidebar="collapsed"] .app-sidebar {
     color: #DC2626;
 }
 .app-sidebar-footer {
-    border-top: 1px solid #EEF2F6;
-    padding: 0.55rem 0.7rem;
+    border-top: 1px solid transparent;
+    background-image: linear-gradient(90deg, rgba(226, 232, 240, 0) 0%, rgba(203, 213, 225, 0.95) 18%, rgba(148, 163, 184, 0.5) 50%, rgba(203, 213, 225, 0.95) 82%, rgba(226, 232, 240, 0) 100%);
+    background-size: 100% 1px;
+    background-repeat: no-repeat;
+    background-position: 0 0;
+    padding: 0.65rem 0.7rem 0.55rem;
     flex-shrink: 0;
     background: #FFFFFF;
     display: flex;
