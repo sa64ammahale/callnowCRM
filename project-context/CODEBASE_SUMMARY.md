@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-08): Leads & Pipeline Card-Based UI Redesign
+- **`modules/leads/lead_sheet.php`** (also backing `sales_leads.php`): Replaced the `#leadSheetTable` DataTable with a single-column stacked card layout (`#leadCardsList`, `.ls-lead-card`) with alternating card backgrounds (`#ffffff` / `#f6f4ff` in light mode; `#151b28` / `#1c2235` in dark mode), action buttons positioned at the end of each card (`.ls-card-actions`), a redesigned 4-row filter bar (`.ls-filter-card-v2` with search + button, date range + period pills, queue pills, multi-select filters, and sort selector), and pagination capped at 50 leads per page (`10`, `25`, `50`). No backend or internal logic modified.
+
 ## Completed Fix (2026-12-08): Standardized 2x2 Filter Grid Architecture & Global State Persistence
 - **Grid Architecture (`assets/css/app-theme.css`)**: Added `.crm-filter-card`, `.crm-filter-shell` (Column 1 dedicated to Date, Column 2+ for Quick Options + Filters), `.crm-quick-options-box`, `.crm-filters-box`, and `.crm-filter-2x2` (2x2 grid for subsequent filter controls), applied across `lead_sheet.php`, `leads_reports.php`, `call_history.php`, `manage_activity.php`, `Reports.php`, and `data_management_main.php`.
 - **Global Per-User Filter Persistence (`php_scripts/filter_helpers.php`, `php_scripts/filter_state_ajax.php`)**: Promoted `user_page_filters` helpers (`resolvePersistedGetFilters()`, `getUserPageFilterPreference()`, `saveUserPageFilterPreference()`, `clearUserPageFilterPreference()`) into `auth.php` so all filter selections (including Quick Option tabs) persist across page reloads and re-logins.

@@ -247,301 +247,430 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-filter-bar .form-select-sm,
 .ls-filter-bar .form-control-sm,
 .ls-filter-bar .btn-sm,
-.ls-filter-bar .input-group-text {
-    height: 25px;
-    font-size: 0.72rem;
-    padding-top: 0.1rem;
-    padding-bottom: 0.1rem;
+.ls-filter-card-v2 {
+    background: var(--bg-surface, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 14px;
+    padding: 0.95rem 1.15rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
 }
-.ls-filter-bar .form-select-sm {
-    width: auto;
-    max-width: 150px;
+[data-bs-theme="dark"] .ls-filter-card-v2 {
+    background: #131824 !important;
+    border-color: #273043 !important;
 }
-.ls-filter-bar .ls-filter-search-wrap {
-    flex: 1 1 180px;
-    min-width: 160px;
-    max-width: 260px;
+.ls-filter-top-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.75rem;
 }
-.ls-table-scroll {
-    width: 100%;
-    overflow-x: auto;
+.ls-search-box {
+    flex: 1 1 280px;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.ls-search-input-wrap {
     position: relative;
+    flex: 1 1 auto;
 }
-#leadSheetTableCard {
-    background-color: #11131c !important;
-    border-color: #262b3d !important;
-    color: #cbd5e1;
+.ls-search-input-wrap i.bi-search {
+    position: absolute;
+    left: 0.8rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted, #94a3b8);
+    font-size: 0.88rem;
+    pointer-events: none;
 }
-#leadSheetTableCard .dt-length,
-#leadSheetTableCard .dt-length label,
-#leadSheetTableCard .dt-info {
-    color: #cbd5e1 !important;
-    font-size: 0.76rem;
+.ls-search-input-wrap .form-control {
+    padding-left: 2.2rem;
+    height: 36px;
+    border-radius: 9px;
+    font-size: 0.82rem;
+    border-color: var(--border, #dbe2ea);
 }
-#leadSheetTableCard .dt-length select {
-    background-color: #171923 !important;
-    color: #f8fafc !important;
-    border-color: #2d3348 !important;
-}
-#leadSheetTableCard .dt-paging .page-link {
-    background-color: #171923;
-    border-color: #2d3348;
-    color: #cbd5e1;
-    font-size: 0.75rem;
-}
-#leadSheetTableCard .dt-paging .page-item.active .page-link {
-    background-color: var(--primary, #6d45f9);
+.ls-search-btn {
+    height: 36px;
+    padding: 0 1rem;
+    border-radius: 9px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    background: var(--primary, #6d45f9);
     border-color: var(--primary, #6d45f9);
     color: #fff;
-}
-#leadSheetTableCard .dt-paging .page-item.disabled .page-link {
-    background-color: #11131c;
-    color: #475569;
-}
-#leadSheetTableCard .dt-buttons .btn {
-    background-color: #171923;
-    border-color: #2d3348;
-    color: #e2e8f0;
-}
-#leadSheetTableCard .dt-buttons .btn:hover {
-    background-color: #212534;
-    border-color: #475569;
-}
-#leadSheetTable {
-    font-size: 0.76rem;
-    border-collapse: separate;
-    border-spacing: 0;
-    width: 100% !important;
-    background-color: #171923;
-    color: #e2e8f0;
-    --bs-table-bg: transparent;
-    --bs-table-accent-bg: transparent;
-    --bs-table-striped-bg: transparent;
-    --bs-table-hover-bg: transparent;
-}
-#leadSheetTable thead th {
     white-space: nowrap;
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    background-color: #0f111a !important;
-    color: #f8fafc !important;
-    border-top: none;
-    border-left: none;
-    border-right: 1px solid #2a3045 !important;
-    border-bottom: 2px solid #2d3348 !important;
-    padding: 0.45rem 0.45rem;
-    vertical-align: middle;
 }
-#leadSheetTable thead th .dt-column-order {
-    opacity: 1 !important;
+.ls-search-btn:hover {
+    background: var(--primary-hover, #5e37ec);
+    border-color: var(--primary-hover, #5e37ec);
+    color: #fff;
 }
-#leadSheetTable thead th .dt-column-order::before,
-#leadSheetTable thead th .dt-column-order::after,
-#leadSheetTable thead th.sorting::before,
-#leadSheetTable thead th.sorting::after {
-    color: #94a3b8 !important;
-    opacity: 0.55 !important;
-}
-#leadSheetTable thead th.dt-ordering-asc .dt-column-order::before,
-#leadSheetTable thead th.dt-ordering-desc .dt-column-order::after,
-#leadSheetTable thead th.sorting_asc::before,
-#leadSheetTable thead th.sorting_desc::after {
-    color: #a78bfa !important;
-    opacity: 1 !important;
-}
-#leadSheetTable tbody td {
-    white-space: nowrap;
-    padding: 0.34rem 0.45rem;
-    vertical-align: middle;
-    max-width: 220px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: #e2e8f0;
-    border-top: none;
-    border-left: none;
-    border-right: 1px solid #282e42 !important;
-    border-bottom: 1px solid #262b3d;
-    box-shadow: none !important;
-}
-#leadSheetTable th.ls-col-date,
-#leadSheetTable td.ls-col-date {
-    width: 80px;
-    min-width: 80px;
-    max-width: 86px;
-    font-size: 0.71rem;
-    padding-left: 0.35rem;
-    padding-right: 0.35rem;
-}
-#leadSheetTable tbody td a {
-    color: #a5b4fc;
-}
-#leadSheetTable tbody td a:hover {
-    color: #c4b5fd;
-}
-#leadSheetTable tbody tr:nth-of-type(odd) > td {
-    background-color: #171923 !important;
-}
-#leadSheetTable tbody tr:nth-of-type(even) > td {
-    background-color: #212534 !important;
-}
-#leadSheetTable tbody tr:hover > td {
-    background-color: #2b3148 !important;
-}
-#leadSheetTable th.ls-sticky-col-1,
-#leadSheetTable td.ls-sticky-col-1 {
-    position: sticky;
-    left: 0;
-    z-index: 3;
-    min-width: 112px;
-    max-width: 138px;
-    box-shadow: 2px 0 8px -2px rgba(0, 0, 0, 0.45) !important;
-}
-#leadSheetTable thead th.ls-sticky-col-1 {
-    z-index: 5;
-    background-color: #0f111a !important;
-}
-#leadSheetTable th.ls-sticky-col-right,
-#leadSheetTable td.ls-sticky-col-right {
-    position: sticky;
-    right: 0;
-    z-index: 3;
-    min-width: 155px;
-    box-shadow: -2px 0 8px -2px rgba(0, 0, 0, 0.45) !important;
-}
-#leadSheetTable thead th.ls-sticky-col-right {
-    z-index: 5;
-    background-color: #0f111a !important;
-}
-#leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-1,
-#leadSheetTable tbody tr:nth-of-type(odd) > td.ls-sticky-col-right {
-    background-color: #171923 !important;
-}
-#leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-1,
-#leadSheetTable tbody tr:nth-of-type(even) > td.ls-sticky-col-right {
-    background-color: #212534 !important;
-}
-#leadSheetTable tbody tr:hover > td.ls-sticky-col-1,
-#leadSheetTable tbody tr:hover > td.ls-sticky-col-right {
-    background-color: #2b3148 !important;
-}
-#leadSheetTable tbody tr.ls-row-editing > td,
-#leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-1,
-#leadSheetTable tbody tr.ls-row-editing > td.ls-sticky-col-right {
-    background-color: #2e3452 !important;
-}
-#leadSheetTable .ls-inline-input {
-    background-color: #0f111a !important;
-    color: #f8fafc !important;
-    border: 1px solid #4c5678 !important;
-    border-radius: 6px !important;
-    font-size: 0.75rem !important;
-    padding: 0.22rem 0.45rem !important;
-    min-width: 90px;
-    color-scheme: dark;
-}
-#leadSheetTable .ls-inline-input:focus {
-    background-color: #161927 !important;
-    color: #ffffff !important;
-    border-color: #8b5cf6 !important;
-    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.28) !important;
-    outline: none !important;
-}
-#leadSheetTable .ls-inline-input::selection {
-    background-color: #6d45f9 !important;
-    color: #ffffff !important;
-}
-#leadSheetTable select.ls-inline-input option {
-    background-color: #171923;
-    color: #f8fafc;
-}
-.dt-container .dt-length,
-.dataTables_wrapper .dataTables_length label {
-    display: inline-flex !important;
+.ls-date-controls {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.45rem;
-    white-space: nowrap;
-    margin-bottom: 0;
-    font-size: 0.78rem;
 }
-.dt-container .dt-length select {
-    width: auto !important;
-    min-width: 64px;
+.ls-date-controls .form-select,
+.ls-date-controls .form-control {
+    height: 36px;
+    border-radius: 9px;
+    font-size: 0.8rem;
+    border-color: var(--border, #dbe2ea);
 }
-.ls-action-btns {
-    display: inline-flex;
+.ls-filter-period-row,
+.ls-filter-queue-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.65rem;
+}
+.ls-filter-row-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted, #64748b);
+    margin-right: 0.2rem;
+    min-width: 52px;
+}
+.ls-period-pills {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
 }
-.ls-action-btns .btn {
-    width: 28px;
-    height: 28px;
-    padding: 0 !important;
+.ls-period-pill {
+    border: 1px solid var(--border, #e2e8f0);
+    background: var(--bg-surface, #ffffff);
+    color: var(--text-secondary, #475569);
+    border-radius: 999px;
+    padding: 0.24rem 0.72rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.ls-period-pill:hover {
+    background: var(--primary-soft, #f0ecff);
+    border-color: #c4b5fd;
+    color: var(--primary, #6d45f9);
+}
+.ls-period-pill.active {
+    background: var(--primary, #6d45f9);
+    border-color: var(--primary, #6d45f9);
+    color: #ffffff;
+}
+[data-bs-theme="dark"] .ls-period-pill {
+    background: #1b2232;
+    border-color: #2f3850;
+    color: #cbd5e1;
+}
+[data-bs-theme="dark"] .ls-period-pill.active {
+    background: var(--primary, #6d45f9);
+    border-color: var(--primary, #6d45f9);
+    color: #ffffff;
+}
+.ls-filter-dropdowns-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding-top: 0.55rem;
+    border-top: 1px dashed var(--border-subtle, #e8ecf2);
+}
+.ls-filter-dropdowns-row .ls-ms-btn {
+    height: 33px;
+    border-radius: 9px;
+    font-size: 0.78rem;
+    padding: 0.25rem 0.75rem;
+}
+.ls-sort-select {
+    height: 33px;
+    border-radius: 9px;
+    font-size: 0.78rem;
+    width: auto;
+    min-width: 170px;
+    margin-left: auto;
+}
+#leadSheetTableCard {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+.ls-cards-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.55rem 0.85rem;
+    margin-bottom: 0.75rem;
+    background: var(--bg-surface, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 12px;
+    font-size: 0.8rem;
+    color: var(--text-secondary, #475569);
+}
+[data-bs-theme="dark"] .ls-cards-toolbar {
+    background: #131824;
+    border-color: #273043;
+    color: #cbd5e1;
+}
+.ls-cards-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+.ls-lead-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    padding: 1rem 1.2rem;
+    border-radius: 12px;
+    border: 1px solid #e4e7f0;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+.ls-lead-card:nth-child(odd) {
+    background-color: #ffffff;
+    border-color: #e4e7f0;
+}
+.ls-lead-card:nth-child(even) {
+    background-color: #f6f4ff;
+    border-color: #e2dcfb;
+}
+.ls-lead-card:hover {
+    border-color: #b9a7fb;
+    box-shadow: 0 6px 18px rgba(109, 69, 249, 0.09);
+    transform: translateY(-1px);
+}
+[data-bs-theme="dark"] .ls-lead-card:nth-child(odd) {
+    background-color: #151b28;
+    border-color: #273043;
+}
+[data-bs-theme="dark"] .ls-lead-card:nth-child(even) {
+    background-color: #1c2235;
+    border-color: #303a56;
+}
+[data-bs-theme="dark"] .ls-lead-card:hover {
+    border-color: #6d45f9;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.ls-card-identity {
+    flex: 1.25 1 240px;
+    min-width: 0;
+}
+.ls-card-top-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.3rem;
+}
+.ls-card-id {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.73rem;
+    font-weight: 700;
+    color: var(--text-primary, #1e293b);
+    letter-spacing: 0.02em;
+}
+.ls-card-status-pill {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+}
+.ls-card-type-pill {
+    font-size: 0.69rem;
+    font-weight: 600;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    background: var(--primary-soft, #f0ecff);
+    color: var(--primary, #6d45f9);
+}
+[data-bs-theme="dark"] .ls-card-type-pill {
+    background: rgba(109, 69, 249, 0.22);
+    color: #c4b5fd;
+}
+.ls-card-customer {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--text-primary, #0f172a);
+    text-decoration: none;
+    display: inline-block;
+    margin-bottom: 0.18rem;
+}
+.ls-card-customer:hover {
+    color: var(--primary, #6d45f9);
+    text-decoration: underline;
+}
+[data-bs-theme="dark"] .ls-card-customer,
+[data-bs-theme="dark"] .ls-card-id {
+    color: #f8fafc;
+}
+.ls-card-sub {
+    font-size: 0.78rem;
+    color: var(--text-secondary, #475569);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+}
+.ls-card-meta {
+    font-size: 0.72rem;
+    color: var(--text-muted, #64748b);
+    margin-top: 0.22rem;
+}
+[data-bs-theme="dark"] .ls-card-sub {
+    color: #cbd5e1;
+}
+[data-bs-theme="dark"] .ls-card-meta {
+    color: #94a3b8;
+}
+.ls-card-metrics {
+    flex: 1.55 1 340px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    min-width: 0;
+}
+.ls-card-metric-item {
+    min-width: 0;
+}
+.ls-card-metric-lbl {
+    font-size: 0.69rem;
+    font-weight: 600;
+    color: var(--text-muted, #64748b);
+    margin-bottom: 0.1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ls-card-metric-val {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--text-primary, #0f172a);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ls-card-metric-val.is-amount {
+    color: var(--primary, #6d45f9);
+}
+.ls-card-metric-val.is-bank {
+    color: #0284c7;
+}
+.ls-card-metric-sub {
+    font-size: 0.71rem;
+    color: var(--text-muted, #64748b);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+[data-bs-theme="dark"] .ls-card-metric-val {
+    color: #f1f5f9;
+}
+[data-bs-theme="dark"] .ls-card-metric-val.is-amount {
+    color: #a78bfa;
+}
+[data-bs-theme="dark"] .ls-card-metric-val.is-bank {
+    color: #38bdf8;
+}
+.ls-card-actions {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    max-width: 300px;
+}
+.ls-card-actions .btn {
+    border-radius: 8px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 0.3rem 0.62rem;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    border-radius: 6px !important;
-    font-size: 0.84rem;
-    border-width: 1px;
+    gap: 0.3rem;
+    white-space: nowrap;
 }
-#leadSheetTable .ls-action-btns .btn-outline-primary {
-    color: #93c5fd;
-    border-color: rgba(147, 197, 253, 0.45);
-    background: rgba(59, 130, 246, 0.16);
+@media (max-width: 991.98px) {
+    .ls-lead-card {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.85rem;
+    }
+    .ls-card-metrics {
+        flex: none;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ls-card-actions {
+        max-width: none;
+        justify-content: flex-end;
+        padding-top: 0.6rem;
+        border-top: 1px dashed var(--border, #e2e8f0);
+    }
 }
-#leadSheetTable .ls-action-btns .btn-outline-primary:hover {
-    color: #fff;
-    background: #3b82f6;
+@media (max-width: 575.98px) {
+    .ls-card-metrics {
+        grid-template-columns: 1fr;
+    }
 }
-#leadSheetTable .ls-action-btns .btn-outline-secondary {
-    color: #e2e8f0;
-    border-color: rgba(226, 232, 240, 0.4);
-    background: rgba(148, 163, 184, 0.18);
+.ls-pagination-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.7rem 0.95rem;
+    margin-top: 0.85rem;
+    background: var(--bg-surface, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 12px;
+    font-size: 0.78rem;
 }
-#leadSheetTable .ls-action-btns .btn-outline-secondary:hover {
-    color: #0f111a;
-    background: #e2e8f0;
+[data-bs-theme="dark"] .ls-pagination-bar {
+    background: #131824;
+    border-color: #273043;
 }
-#leadSheetTable .ls-action-btns .btn-outline-info {
-    color: #67e8f9;
-    border-color: rgba(103, 232, 249, 0.45);
-    background: rgba(6, 182, 212, 0.16);
+.ls-pagination-bar .pagination {
+    margin-bottom: 0;
+    gap: 0.25rem;
 }
-#leadSheetTable .ls-action-btns .btn-outline-info:hover {
-    color: #0f111a;
-    background: #22d3ee;
+.ls-pagination-bar .page-link {
+    border-radius: 8px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-secondary, #475569);
+    border-color: var(--border, #e2e8f0);
+    padding: 0.3rem 0.65rem;
 }
-#leadSheetTable .ls-action-btns .btn-outline-success {
-    color: #86efac;
-    border-color: rgba(134, 239, 172, 0.45);
-    background: rgba(34, 197, 94, 0.16);
+.ls-pagination-bar .page-item.active .page-link {
+    background-color: var(--primary, #6d45f9);
+    border-color: var(--primary, #6d45f9);
+    color: #ffffff;
 }
-#leadSheetTable .ls-action-btns .btn-outline-success:hover {
-    color: #0f111a;
-    background: #4ade80;
+.ls-cards-empty,
+.ls-cards-loading {
+    text-align: center;
+    padding: 2.5rem 1rem;
+    background: var(--bg-surface, #ffffff);
+    border: 1px dashed var(--border, #cbd5e1);
+    border-radius: 12px;
+    color: var(--text-muted, #64748b);
 }
-#leadSheetTable .ls-action-btns .btn-outline-warning {
-    color: #fcd34d;
-    border-color: rgba(252, 211, 77, 0.45);
-    background: rgba(245, 158, 11, 0.18);
-}
-#leadSheetTable .ls-action-btns .btn-outline-warning:hover {
-    color: #0f111a;
-    background: #fbbf24;
-}
-#leadSheetTable .ls-action-btns .btn-outline-dark {
-    color: #d8b4fe;
-    border-color: rgba(216, 180, 254, 0.45);
-    background: rgba(168, 85, 247, 0.18);
-}
-#leadSheetTable .ls-action-btns .btn-outline-dark:hover {
-    color: #fff;
-    background: #9333ea;
-}
-#leadSheetTable tbody tr.ls-row-editing > td {
-    overflow: visible;
-    max-width: none;
+[data-bs-theme="dark"] .ls-cards-empty,
+[data-bs-theme="dark"] .ls-cards-loading {
+    background: #131824;
+    border-color: #273043;
+    color: #94a3b8;
 }
 .ls-inline-input {
     min-width: 95px;
@@ -889,203 +1018,225 @@ include __DIR__ . '/../../php_scripts/header.php';
 </div>
 <?php endif; ?>
 
-<!-- Standardized Filter Grid: Column 1 = Dedicated Date | Column 2+ = Quick Options & 2x2 Filters Grid -->
-<div class="crm-filter-card ls-filter-bar">
-    <div class="crm-filter-shell">
-        <!-- Column 1: Dedicated Date Filter -->
-        <div class="crm-filter-date-col">
-            <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date</span>
-            <select id="lsFilterRange" class="form-select form-select-sm w-100" title="Date Window">
-                <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>Date: All Time</option>
+<!-- Redesigned Filter Interface -->
+<div class="ls-filter-card-v2 ls-filter-bar">
+    <!-- Row 1: Search + Date Range + Reset -->
+    <div class="ls-filter-top-row">
+        <div class="ls-search-box">
+            <div class="ls-search-input-wrap">
+                <i class="bi bi-search"></i>
+                <input type="text" id="lsFilterSearch" class="form-control" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search by customer, mobile, bank, application #, company...">
+            </div>
+            <button type="button" id="lsSearchBtn" class="btn ls-search-btn">Search</button>
+        </div>
+        <div class="ls-date-controls">
+            <select id="lsFilterRange" class="form-select" title="Date Range">
+                <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>All Time</option>
                 <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
+                <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
                 <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
                 <option value="yesterday" <?= $leadDateFilter['range'] === 'yesterday' ? 'selected' : '' ?>>Yesterday</option>
                 <option value="last7" <?= $leadDateFilter['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
                 <option value="last30" <?= $leadDateFilter['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
-                <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
-                <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
+                <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Date Range</option>
             </select>
             <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateFromWrap">
-                <input type="date" id="lsFilterFrom" class="form-control form-control-sm w-100" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
+                <input type="date" id="lsFilterFrom" class="form-control" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
             </div>
             <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateToWrap">
-                <input type="date" id="lsFilterTo" class="form-control form-control-sm w-100" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
+                <input type="date" id="lsFilterTo" class="form-control" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
             </div>
+            <button type="button" id="lsResetFiltersBtn" class="btn btn-outline-secondary btn-sm" style="height:36px;border-radius:9px;">
+                <i class="bi bi-arrow-counterclockwise"></i> Reset
+            </button>
         </div>
+    </div>
 
-        <!-- Column 2+: Quick Options & 2x2 Filters Grid -->
-        <div class="crm-filter-main-col">
-            <div class="crm-quick-options-box">
-                <span class="crm-filter-section-hdr"><i class="bi bi-lightning-charge-fill"></i> Quick Options</span>
-                <div class="ls-tabs-wrap mb-0" id="lsQueueTabs">
-                <?php if ($isSalesMode): ?>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_all' ? 'active' : '' ?>" data-tab="sales_all">
-                        <i class="bi bi-grid"></i> All Sales <span class="ls-tab-badge" id="tabCount_sales_all">0</span>
-                    </button>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_new' ? 'active' : '' ?>" data-tab="sales_new">
-                        <i class="bi bi-person-badge"></i> <?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_new">0</span>
-                    </button>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_followup' ? 'active' : '' ?>" data-tab="sales_followup">
-                        <i class="bi bi-arrow-repeat"></i> <?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_followup">0</span>
-                    </button>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_doc_pickup' ? 'active' : '' ?>" data-tab="sales_doc_pickup">
-                        <i class="bi bi-file-earmark-check"></i> <?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_doc_pickup">0</span>
-                    </button>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'rework' ? 'active' : '' ?>" data-tab="rework">
-                        <i class="bi bi-arrow-counterclockwise"></i> <?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_rework">0</span>
-                    </button>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_rejected' ? 'active' : '' ?>" data-tab="sales_rejected">
-                        <i class="bi bi-x-octagon"></i> <?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_rejected">0</span>
-                    </button>
-                <?php else: ?>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'login_all' ? 'active' : '' ?>" data-tab="login_all">
-                        <i class="bi bi-grid"></i> All Cases <span class="ls-tab-badge" id="tabCount_login_all">0</span>
-                    </button>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'login_queue' ? 'active' : '' ?>" data-tab="login_queue">
-                        <i class="bi bi-inbox"></i> Login Queue <span class="ls-tab-badge" id="tabCount_login_queue">0</span>
-                    </button>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'login_cases' ? 'active' : '' ?>" data-tab="login_cases">
-                        <i class="bi bi-bank"></i> Login &amp; Cases <span class="ls-tab-badge" id="tabCount_login_cases">0</span>
-                    </button>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'hold_abnd' ? 'active' : '' ?>" data-tab="hold_abnd">
-                        <i class="bi bi-pause-circle"></i> Hold (A.B.N.D) <span class="ls-tab-badge" id="tabCount_hold_abnd">0</span>
-                    </button>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'sanctioned' ? 'active' : '' ?>" data-tab="sanctioned">
-                        <i class="bi bi-patch-check"></i> Sanctioned <span class="ls-tab-badge" id="tabCount_sanctioned">0</span>
-                    </button>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'disbursed' ? 'active' : '' ?>" data-tab="disbursed">
-                        <i class="bi bi-cash-coin"></i> Disbursed <span class="ls-tab-badge" id="tabCount_disbursed">0</span>
-                    </button>
-                    <button type="button" class="ls-tab-btn <?= $activeTab === 'rejected' ? 'active' : '' ?>" data-tab="rejected">
-                        <i class="bi bi-x-octagon"></i> Rejected <span class="ls-tab-badge" id="tabCount_rejected">0</span>
-                    </button>
-                <?php endif; ?>
+    <!-- Row 2: Period Quick Pills -->
+    <div class="ls-filter-period-row">
+        <span class="ls-filter-row-label">PERIOD:</span>
+        <div class="ls-period-pills" id="lsPeriodPills">
+            <?php
+            $periodOptions = [
+                'all' => 'All Time',
+                'this_month' => 'This Month',
+                'last_month' => 'Last Month',
+                'today' => 'Today',
+                'yesterday' => 'Yesterday',
+                'last7' => 'Last 7 Days',
+                'last30' => 'Last 30 Days',
+                'custom' => 'Custom Range',
+            ];
+            foreach ($periodOptions as $pVal => $pLbl):
+                $pActive = ($leadDateFilter['range'] === $pVal) ? ' active' : '';
+            ?>
+            <button type="button" class="ls-period-pill<?= $pActive ?>" data-range="<?= htmlspecialchars($pVal, ENT_QUOTES, 'UTF-8') ?>">
+                <?= htmlspecialchars($pLbl, ENT_QUOTES, 'UTF-8') ?>
+            </button>
+            <?php endforeach; ?>
+        </div>
+    </div>
+
+    <!-- Row 3: Queue / Stage Tabs -->
+    <div class="ls-filter-queue-row">
+        <span class="ls-filter-row-label">QUEUE:</span>
+        <div class="ls-tabs-wrap mb-0" id="lsQueueTabs">
+        <?php if ($isSalesMode): ?>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_all' ? 'active' : '' ?>" data-tab="sales_all">
+                <i class="bi bi-grid"></i> All Sales <span class="ls-tab-badge" id="tabCount_sales_all">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_new' ? 'active' : '' ?>" data-tab="sales_new">
+                <i class="bi bi-person-badge"></i> <?= htmlspecialchars($salesStageMeta['NEW']['label'] ?? 'New', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_new">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_followup' ? 'active' : '' ?>" data-tab="sales_followup">
+                <i class="bi bi-arrow-repeat"></i> <?= htmlspecialchars($salesStageMeta['FOLLOWUP']['label'] ?? 'Follow-up', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_followup">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_doc_pickup' ? 'active' : '' ?>" data-tab="sales_doc_pickup">
+                <i class="bi bi-file-earmark-check"></i> <?= htmlspecialchars($salesStageMeta['DOC_PICKUP']['label'] ?? 'Doc Pickup', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_doc_pickup">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'rework' ? 'active' : '' ?>" data-tab="rework">
+                <i class="bi bi-arrow-counterclockwise"></i> <?= htmlspecialchars($salesStageMeta['REWORK']['label'] ?? 'Rework', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_rework">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sales_rejected' ? 'active' : '' ?>" data-tab="sales_rejected">
+                <i class="bi bi-x-octagon"></i> <?= htmlspecialchars($salesStageMeta['REJECT']['label'] ?? 'Rejected', ENT_QUOTES, 'UTF-8') ?> <span class="ls-tab-badge" id="tabCount_sales_rejected">0</span>
+            </button>
+        <?php else: ?>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_all' ? 'active' : '' ?>" data-tab="login_all">
+                <i class="bi bi-grid"></i> All Cases <span class="ls-tab-badge" id="tabCount_login_all">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_queue' ? 'active' : '' ?>" data-tab="login_queue">
+                <i class="bi bi-inbox"></i> Login Queue <span class="ls-tab-badge" id="tabCount_login_queue">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'login_cases' ? 'active' : '' ?>" data-tab="login_cases">
+                <i class="bi bi-bank"></i> Login &amp; Cases <span class="ls-tab-badge" id="tabCount_login_cases">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'hold_abnd' ? 'active' : '' ?>" data-tab="hold_abnd">
+                <i class="bi bi-pause-circle"></i> Hold (A.B.N.D) <span class="ls-tab-badge" id="tabCount_hold_abnd">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'sanctioned' ? 'active' : '' ?>" data-tab="sanctioned">
+                <i class="bi bi-patch-check"></i> Sanctioned <span class="ls-tab-badge" id="tabCount_sanctioned">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'disbursed' ? 'active' : '' ?>" data-tab="disbursed">
+                <i class="bi bi-cash-coin"></i> Disbursed <span class="ls-tab-badge" id="tabCount_disbursed">0</span>
+            </button>
+            <button type="button" class="ls-tab-btn <?= $activeTab === 'rejected' ? 'active' : '' ?>" data-tab="rejected">
+                <i class="bi bi-x-octagon"></i> Rejected <span class="ls-tab-badge" id="tabCount_rejected">0</span>
+            </button>
+        <?php endif; ?>
+        </div>
+    </div>
+
+    <!-- Row 4: Dropdown Filters + Sort -->
+    <div class="ls-filter-dropdowns-row">
+        <?php
+        $renderMsFilter = static function (string $key, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
+            $cnt = count($selectedValues);
+            $btnLabel = $cnt > 0 ? ($countLabel . ' (' . $cnt . ')') : $defaultLabel;
+            $activeCls = $cnt > 0 ? ' active' : '';
+        ?>
+        <div class="dropdown ls-ms-filter" data-filter-key="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>" data-default-label="<?= htmlspecialchars($defaultLabel, ENT_QUOTES, 'UTF-8') ?>" data-count-label="<?= htmlspecialchars($countLabel, ENT_QUOTES, 'UTF-8') ?>">
+            <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
+            </button>
+            <div class="dropdown-menu ls-ms-menu shadow-lg p-2">
+                <input type="text" class="form-control form-control-sm ls-ms-search mb-1" placeholder="Search...">
+                <div class="d-flex justify-content-between gap-1 mb-1 px-1">
+                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ls-ms-select-all" style="font-size:0.72rem;">Select All</button>
+                    <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none ls-ms-clear" style="font-size:0.72rem;">Clear</button>
                 </div>
-            </div>
-
-            <div class="crm-filters-box">
-                <div class="crm-filter-2x2">
-                    <?php
-                    $renderMsFilter = static function (string $key, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
-                        $cnt = count($selectedValues);
-                        $btnLabel = $cnt > 0 ? ($countLabel . ' (' . $cnt . ')') : $defaultLabel;
-                        $activeCls = $cnt > 0 ? ' active' : '';
-                    ?>
-                    <div class="dropdown ls-ms-filter" data-filter-key="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>" data-default-label="<?= htmlspecialchars($defaultLabel, ENT_QUOTES, 'UTF-8') ?>" data-count-label="<?= htmlspecialchars($countLabel, ENT_QUOTES, 'UTF-8') ?>">
-                        <button type="button" class="btn btn-sm dropdown-toggle ls-ms-btn<?= $activeCls ?>" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-                            <?= htmlspecialchars($btnLabel, ENT_QUOTES, 'UTF-8') ?>
-                        </button>
-                        <div class="dropdown-menu ls-ms-menu shadow-lg p-2">
-                            <input type="text" class="form-control form-control-sm ls-ms-search mb-1" placeholder="Search...">
-                            <div class="d-flex justify-content-between gap-1 mb-1 px-1">
-                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ls-ms-select-all" style="font-size:0.72rem;">Select All</button>
-                                <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none ls-ms-clear" style="font-size:0.72rem;">Clear</button>
-                            </div>
-                            <div class="ls-ms-list">
-                                <?php foreach ($items as $item): ?>
-                                    <?php if (!empty($item['group'])): ?>
-                                        <div class="ls-ms-group-hdr"><?= htmlspecialchars((string)$item['group'], ENT_QUOTES, 'UTF-8') ?></div>
-                                        <?php continue; ?>
-                                    <?php endif; ?>
-                                    <?php
-                                    $val = (string)($item['value'] ?? '');
-                                    $lbl = (string)($item['label'] ?? $val);
-                                    $isChk = in_array($item['cmp'] ?? $val, $selectedValues, true);
-                                    ?>
-                                    <label class="ls-ms-item" data-search="<?= htmlspecialchars(strtolower($lbl), ENT_QUOTES, 'UTF-8') ?>">
-                                        <input type="checkbox" class="form-check-input ls-ms-cb" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>"<?= $isChk ? ' checked' : '' ?>>
-                                        <span class="text-truncate"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
-                                    </label>
-                                <?php endforeach; ?>
-                            </div>
-                        </div>
-                    </div>
-                    <?php
-                    };
-
-                    $bankItems = array_map(static fn (string $bn): array => ['value' => $bn, 'label' => $bn], $bankFilterOptions);
-                    $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $prefillBanks);
-
-                    $statusItems = [];
-                    if ($isSalesMode) {
-                        $statusItems[] = ['group' => 'Sales Stage'];
-                        foreach ($salesStageOptions as $sg) {
-                            $statusItems[] = ['value' => $sg, 'cmp' => strtoupper($sg), 'label' => (string)($salesStageMeta[$sg]['label'] ?? $sg)];
-                        }
-                    } else {
-                        $statusItems[] = ['group' => 'Login / Case Status'];
-                        foreach ($caseStatusOptions as $st) {
-                            $statusItems[] = ['value' => $st, 'cmp' => strtoupper($st), 'label' => (string)($caseStatusMeta[$st]['label'] ?? $st)];
-                        }
-                    }
-                    $renderMsFilter('status', 'All Statuses', 'Status', $statusItems, $prefillStatuses);
-
-                    $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
-                    $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $prefillOfficerIds);
-
-                    $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
-                    $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $prefillTeamIds);
-
-                    $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
-                    $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $prefillLoanTypes);
-                    ?>
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text"><i class="bi bi-search"></i></span>
-                        <input type="text" id="lsFilterSearch" class="form-control form-control-sm" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search customer, mobile, bank, app...">
-                    </div>
-                    <button type="button" id="lsResetFiltersBtn" class="btn btn-outline-secondary btn-sm">
-                        <i class="bi bi-arrow-counterclockwise"></i> Reset
-                    </button>
+                <div class="ls-ms-list">
+                    <?php foreach ($items as $item): ?>
+                        <?php if (!empty($item['group'])): ?>
+                            <div class="ls-ms-group-hdr"><?= htmlspecialchars((string)$item['group'], ENT_QUOTES, 'UTF-8') ?></div>
+                            <?php continue; ?>
+                        <?php endif; ?>
+                        <?php
+                        $val = (string)($item['value'] ?? '');
+                        $lbl = (string)($item['label'] ?? $val);
+                        $isChk = in_array($item['cmp'] ?? $val, $selectedValues, true);
+                        ?>
+                        <label class="ls-ms-item" data-search="<?= htmlspecialchars(strtolower($lbl), ENT_QUOTES, 'UTF-8') ?>">
+                            <input type="checkbox" class="form-check-input ls-ms-cb" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>"<?= $isChk ? ' checked' : '' ?>>
+                            <span class="text-truncate"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
+                        </label>
+                    <?php endforeach; ?>
                 </div>
             </div>
         </div>
+        <?php
+        };
+
+        $bankItems = array_map(static fn (string $bn): array => ['value' => $bn, 'label' => $bn], $bankFilterOptions);
+        $renderMsFilter('bank', 'All Banks', 'Bank', $bankItems, $prefillBanks);
+
+        $statusItems = [];
+        if ($isSalesMode) {
+            $statusItems[] = ['group' => 'Sales Stage'];
+            foreach ($salesStageOptions as $sg) {
+                $statusItems[] = ['value' => $sg, 'cmp' => strtoupper($sg), 'label' => (string)($salesStageMeta[$sg]['label'] ?? $sg)];
+            }
+        } else {
+            $statusItems[] = ['group' => 'Login / Case Status'];
+            foreach ($caseStatusOptions as $st) {
+                $statusItems[] = ['value' => $st, 'cmp' => strtoupper($st), 'label' => (string)($caseStatusMeta[$st]['label'] ?? $st)];
+            }
+        }
+        $renderMsFilter('status', 'All Statuses', 'Status', $statusItems, $prefillStatuses);
+
+        $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
+        $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $prefillOfficerIds);
+
+        $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
+        $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $prefillTeamIds);
+
+        $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
+        $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $prefillLoanTypes);
+        ?>
+        <select id="lsSortSelect" class="form-select form-select-sm ls-sort-select" title="Sort Leads">
+            <option value="updated_desc">Latest Updated</option>
+            <option value="date_desc">Login Date (Newest)</option>
+            <option value="date_asc">Login Date (Oldest)</option>
+            <option value="name_asc">Customer Name (A-Z)</option>
+            <option value="amount_desc">Loan Amount (High-Low)</option>
+        </select>
     </div>
 </div>
 
-<!-- Google Sheet DataTable -->
-<div class="card shadow-sm <?= $activeView === 'kanban' ? 'd-none' : '' ?>" id="leadSheetTableCard">
-    <div class="card-body p-2">
-        <div class="ls-table-scroll">
-            <table id="leadSheetTable" class="table table-striped table-hover table-sm align-middle mb-0">
-                <thead>
-                    <tr>
-                        <?php if (!empty($sheetColumns)): ?>
-                            <?php foreach ($sheetColumns as $sCol):
-                                $ck = (string)($sCol['column_key'] ?? '');
-                                $thClass = '';
-                                if ($ck === 'customer_name') $thClass = 'ls-sticky-col-1';
-                            ?>
-                                <th<?= $thClass !== '' ? ' class="' . $thClass . '"' : '' ?>><?= htmlspecialchars(strtoupper((string)($sCol['display_label'] ?? $ck)), ENT_QUOTES, 'UTF-8') ?></th>
-                            <?php endforeach; ?>
-                        <?php else: ?>
-                            <th>DATE</th>
-                            <th class="ls-sticky-col-1">CUSTOMER NAME</th>
-                            <th>MOBILE</th>
-                            <th>COMPANY</th>
-                            <th>SALARY</th>
-                            <th>A/C</th>
-                            <th>AMOUNT</th>
-                            <th>TENURE</th>
-                            <th>PROMO CODE</th>
-                            <th>TSA</th>
-                            <th>BANK NAME</th>
-                            <th>STATUS</th>
-                            <th>LOGIN MODE</th>
-                            <th>TYPE</th>
-                            <th>APPLICATION NO</th>
-                            <th>LOCATION</th>
-                            <th>RM NAME</th>
-                            <th>BT DETAILS</th>
-                            <th>REMARK</th>
-                            <th>DSA</th>
-                            <th>OTHER INFO</th>
-                        <?php endif; ?>
-                        <th class="text-center ls-sticky-col-right">ACTIONS</th>
-                    </tr>
-                </thead>
-                <tbody></tbody>
-            </table>
+<!-- Card-Based Lead List (Max 50 per page) -->
+<div class="<?= $activeView === 'kanban' ? 'd-none' : '' ?>" id="leadSheetTableCard">
+    <div class="ls-cards-toolbar" id="lsCardsToolbar">
+        <div class="d-flex align-items-center gap-2">
+            <span id="lsCardsSummaryText" class="fw-semibold">Loading leads...</span>
         </div>
+        <div class="d-flex align-items-center gap-2">
+            <label for="lsPerPageSelect" class="small text-muted mb-0">Show</label>
+            <select id="lsPerPageSelect" class="form-select form-select-sm" style="width:auto;min-width:74px;border-radius:8px;">
+                <option value="10">10</option>
+                <option value="25">25</option>
+                <option value="50" selected>50</option>
+            </select>
+            <span class="small text-muted">per page</span>
+        </div>
+    </div>
+
+    <div id="lsCardsLoading" class="ls-cards-loading d-none">
+        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+        <span>Loading leads...</span>
+    </div>
+
+    <div id="lsCardsEmpty" class="ls-cards-empty d-none">
+        <i class="bi bi-inbox fs-3 d-block mb-2"></i>
+        <div class="fw-semibold">No leads match the current filters</div>
+        <div class="small mt-1">Try adjusting your search, period, or filter selections.</div>
+    </div>
+
+    <div id="leadCardsList" class="ls-cards-list"></div>
+
+    <div class="ls-pagination-bar d-none" id="lsCardsPaginationWrap">
+        <div id="lsPageInfoText" class="text-muted"></div>
+        <nav aria-label="Leads pagination">
+            <ul class="pagination pagination-sm" id="lsPaginationList"></ul>
+        </nav>
     </div>
 </div>
 
@@ -1711,59 +1862,262 @@ include __DIR__ . '/../../php_scripts/header.php';
         return vals;
     }
 
-    var table = $('#leadSheetTable').DataTable({
-        processing: true,
-        serverSide: true,
-        searching: false,
-        ordering: true,
-        paging: true,
-        pageLength: 25,
-        lengthMenu: [[25, 50, 100, -1], [25, 50, 100, 'All']],
-        order: [[0, 'desc']],
-        language: {
-            lengthMenu: '_MENU_ entries per page'
-        },
-        dom: '<"d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"lB>rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2"ip>',
-        buttons: dtButtons,
-        createdRow: function (tr, data) {
-            if (data && data.lead_id) {
-                $(tr).attr('data-lead-id', data.lead_id);
+    var currentPage = 1;
+    var pageSize = 50;
+    var totalFilteredRecords = 0;
+    var cardsDrawSeq = 0;
+
+    function getSortParams() {
+        var sortVal = $('#lsSortSelect').val() || 'updated_desc';
+        var findColIdx = function (key, fallback) {
+            for (var i = 0; i < colMetaList.length; i++) {
+                if (colMetaList[i] && colMetaList[i].key === key) return i;
             }
-        },
-        ajax: {
+            return fallback;
+        };
+        if (sortVal === 'date_desc') return { col: findColIdx('login_date', 0), dir: 'desc' };
+        if (sortVal === 'date_asc') return { col: findColIdx('login_date', 0), dir: 'asc' };
+        if (sortVal === 'name_asc') return { col: findColIdx('customer_name', 1), dir: 'asc' };
+        if (sortVal === 'amount_desc') return { col: findColIdx('loan_amount', 6), dir: 'desc' };
+        return null;
+    }
+
+    function renderLeadCardActions(row) {
+        var id = Number(row.lead_id);
+        var cs = (row.login_case_status || '').toUpperCase();
+        var locked = Boolean(row.is_locked_final);
+        var canEdit = Boolean(row.can_edit);
+        var canBO = Boolean(row.can_back_office_queue);
+        var html = '<div class="ls-card-actions">';
+        html += '<a href="' + VIEW_BASE_URL + '?id=' + id + '" class="btn btn-outline-secondary btn-sm" title="View Details"><i class="bi bi-eye"></i> View</a>';
+        html += '<button type="button" class="btn btn-outline-primary btn-sm ls-btn-edit" data-id="' + id + '" title="Quick Edit"><i class="bi bi-pencil"></i> Edit</button>';
+        if (canEdit && (!locked || CAN_OVERRIDE_FINAL)) {
+            if (cs === '' || cs === 'REWORK') {
+                html += '<button type="button" class="btn btn-outline-info btn-sm ls-btn-push-queue" data-id="' + id + '" title="Push to Login Queue"><i class="bi bi-send-check"></i> Push Queue</button>';
+            }
+            if (canBO && cs === 'LOGIN_QUEUE') {
+                html += '<button type="button" class="btn btn-outline-success btn-sm ls-btn-push-login" data-id="' + id + '" title="Push for Login"><i class="bi bi-box-arrow-in-right"></i> Push Login</button>';
+            }
+            if (canBO && ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].indexOf(cs) !== -1) {
+                html += '<button type="button" class="btn btn-outline-warning btn-sm ls-btn-rework" data-id="' + id + '" title="Send to Rework"><i class="bi bi-arrow-counterclockwise"></i> Rework</button>';
+            }
+        }
+        if (canEdit) {
+            html += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-clone" data-id="' + id + '" title="Copy to Other Bank"><i class="bi bi-bank2"></i> Clone Bank</button>';
+        }
+        html += '</div>';
+        return html;
+    }
+
+    function renderLeadCard(row) {
+        var id = Number(row.lead_id);
+        var codeLabel = row.loan_app_no ? ('APP #' + esc(row.loan_app_no)) : ('LD-' + id);
+        var statusStyle = row.status_color_hex
+            ? 'style="background-color:' + esc(row.status_color_hex) + ';color:#fff;"'
+            : '';
+        var statusCls = row.status_color_hex
+            ? 'badge ls-card-status-pill'
+            : ('badge ls-card-status-pill ' + esc(row.status_badge_class || 'bg-secondary'));
+        var lockIcon = row.is_locked_final ? ' <i class="bi bi-lock-fill ms-1" title="Finalized & Locked"></i>' : '';
+        var rwBadge = row.rework_flag ? '<span class="badge bg-warning text-dark ls-card-status-pill" title="' + esc(row.rework_reason || 'Rework') + '">Rework</span>' : '';
+        var typePill = row.loan_type ? '<span class="ls-card-type-pill">' + esc(row.loan_type) + '</span>' : '';
+
+        var mobileHtml = 'N/A';
+        if (row.can_view_phone && row.mobile) {
+            mobileHtml = '<a href="tel:' + esc(row.mobile) + '" class="text-decoration-none font-monospace"><i class="bi bi-telephone me-1"></i>' + esc(row.mobile) + '</a>';
+        } else if (row.mobile_display && row.mobile_display !== 'N/A') {
+            mobileHtml = '<span class="ls-card-phone-wrap"><span class="phone-masked font-monospace"><i class="bi bi-telephone me-1"></i>' + esc(row.mobile_display) + '</span> ' +
+                '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 phone-reveal-btn" data-record-id="' + id + '" data-source="LEADS" data-table="' + esc(row.lead_table) + '" title="Reveal"><i class="bi bi-eye"></i></button></span>';
+        }
+
+        var metaParts = [];
+        if (row.sheet_date) metaParts.push('Date: ' + esc(row.sheet_date));
+        metaParts.push('TSA: ' + esc(row.tsa_display || 'Unassigned'));
+        if (row.login_location) metaParts.push(esc(row.login_location));
+
+        var salarySub = [];
+        if (row.net_salary) salarySub.push('Salary: ' + esc(row.net_salary));
+        if (row.loan_tenure) salarySub.push('Tenure: ' + esc(row.loan_tenure));
+
+        var bankSub = [];
+        if (row.login_mode) bankSub.push(esc(row.login_mode));
+        if (row.dsa_name) bankSub.push('DSA: ' + esc(row.dsa_name));
+        if (row.bank_rm_name) bankSub.push('RM: ' + esc(row.bank_rm_name));
+
+        var noteText = [row.remarks, row.bt_details, row.other_info, row.other_info_2].filter(Boolean).join(' · ');
+
+        var html = '<div class="ls-lead-card" data-lead-id="' + id + '">';
+        html += '  <div class="ls-card-identity">';
+        html += '    <div class="ls-card-top-badges">';
+        html += '      <span class="ls-card-id">' + codeLabel + '</span>';
+        html += '      <span class="' + statusCls + '" ' + statusStyle + '>' + esc(row.status_label || 'New') + lockIcon + '</span>';
+        html +=        rwBadge + typePill;
+        html += '    </div>';
+        html += '    <a href="' + VIEW_BASE_URL + '?id=' + id + '" class="ls-card-customer">' + esc(row.customer_name || 'Unnamed Lead') + '</a>';
+        html += '    <div class="ls-card-sub">' + mobileHtml + (row.company_name ? ('<span>&bull; ' + esc(row.company_name) + '</span>') : '') + '</div>';
+        html += '    <div class="ls-card-meta">' + metaParts.join(' &middot; ') + '</div>';
+        html += '  </div>';
+
+        html += '  <div class="ls-card-metrics">';
+        html += '    <div class="ls-card-metric-item">';
+        html += '      <div class="ls-card-metric-lbl">Loan Amount</div>';
+        html += '      <div class="ls-card-metric-val is-amount">' + esc(row.loan_amount || '—') + '</div>';
+        html += '      <div class="ls-card-metric-sub">' + (salarySub.length ? salarySub.join(' · ') : (row.salary_account ? ('A/C: ' + esc(row.salary_account)) : '—')) + '</div>';
+        html += '    </div>';
+        html += '    <div class="ls-card-metric-item">';
+        html += '      <div class="ls-card-metric-lbl">Bank &amp; Channel</div>';
+        html += '      <div class="ls-card-metric-val is-bank">' + esc(row.bank_name || '—') + '</div>';
+        html += '      <div class="ls-card-metric-sub">' + (bankSub.length ? bankSub.join(' · ') : '—') + '</div>';
+        html += '    </div>';
+        html += '    <div class="ls-card-metric-item">';
+        html += '      <div class="ls-card-metric-lbl">Remarks &amp; Notes</div>';
+        html += '      <div class="ls-card-metric-val" title="' + esc(noteText) + '">' + esc(noteText || '—') + '</div>';
+        html += '      <div class="ls-card-metric-sub">' + (row.promo_code ? ('Promo: ' + esc(row.promo_code)) : '&nbsp;') + '</div>';
+        html += '    </div>';
+        html += '  </div>';
+
+        html += renderLeadCardActions(row);
+        html += '</div>';
+        return html;
+    }
+
+    function renderPagination() {
+        var $wrap = $('#lsCardsPaginationWrap');
+        var $list = $('#lsPaginationList');
+        var $info = $('#lsPageInfoText');
+        var totalPages = Math.max(1, Math.ceil(totalFilteredRecords / pageSize));
+        if (totalFilteredRecords === 0) {
+            $wrap.addClass('d-none');
+            $('#lsCardsSummaryText').text('0 leads found');
+            return;
+        }
+        var startNum = ((currentPage - 1) * pageSize) + 1;
+        var endNum = Math.min(totalFilteredRecords, currentPage * pageSize);
+        var summary = 'Showing ' + startNum.toLocaleString() + '–' + endNum.toLocaleString() + ' of ' + totalFilteredRecords.toLocaleString() + ' leads';
+        $('#lsCardsSummaryText').text(summary);
+        $info.text('Page ' + currentPage + ' of ' + totalPages + ' (' + summary + ')');
+
+        if (totalPages <= 1) {
+            $wrap.removeClass('d-none');
+            $list.html('');
+            return;
+        }
+
+        var pages = [];
+        var addPage = function (p) { if (pages.indexOf(p) === -1) pages.push(p); };
+        addPage(1);
+        for (var p = Math.max(1, currentPage - 2); p <= Math.min(totalPages, currentPage + 2); p++) addPage(p);
+        addPage(totalPages);
+        pages.sort(function (a, b) { return a - b; });
+
+        var html = '<li class="page-item' + (currentPage <= 1 ? ' disabled' : '') + '"><a class="page-link" href="#" data-page="' + (currentPage - 1) + '">&laquo; Prev</a></li>';
+        var prevP = 0;
+        pages.forEach(function (pg) {
+            if (prevP && pg - prevP > 1) {
+                html += '<li class="page-item disabled"><span class="page-link">...</span></li>';
+            }
+            html += '<li class="page-item' + (pg === currentPage ? ' active' : '') + '"><a class="page-link" href="#" data-page="' + pg + '">' + pg + '</a></li>';
+            prevP = pg;
+        });
+        html += '<li class="page-item' + (currentPage >= totalPages ? ' disabled' : '') + '"><a class="page-link" href="#" data-page="' + (currentPage + 1) + '">Next &raquo;</a></li>';
+        $list.html(html);
+        $wrap.removeClass('d-none');
+    }
+
+    function loadLeadCards(resetPaging) {
+        if (resetPaging) currentPage = 1;
+        pageSize = Math.min(50, Math.max(10, Number($('#lsPerPageSelect').val() || 50)));
+        var start = (currentPage - 1) * pageSize;
+        var drawId = ++cardsDrawSeq;
+
+        $('#lsCardsLoading').removeClass('d-none');
+        $('#lsCardsEmpty').addClass('d-none');
+
+        var params = {
+            draw: drawId,
+            start: start,
+            length: pageSize,
+            mode: SHEET_MODE,
+            tab: activeTab,
+            range: $('#lsFilterRange').val() || 'this_month',
+            from: $('#lsFilterFrom').val() || '',
+            to: $('#lsFilterTo').val() || '',
+            bank: getMultiFilterValues('bank'),
+            status: getMultiFilterValues('status'),
+            assigned_to: getMultiFilterValues('officer_id'),
+            team_id: getMultiFilterValues('team_id'),
+            loan_type: getMultiFilterValues('loan_type'),
+            q: ($('#lsFilterSearch').val() || '').trim()
+        };
+        var sortParams = getSortParams();
+        if (sortParams) {
+            params['order[0][column]'] = sortParams.col;
+            params['order[0][dir]'] = sortParams.dir;
+        }
+
+        $.ajax({
             url: DATA_URL,
             type: 'GET',
-            data: function (d) {
-                d.mode = SHEET_MODE;
-                d.tab = activeTab;
-                d.range = $('#lsFilterRange').val();
-                d.from = $('#lsFilterFrom').val();
-                d.to = $('#lsFilterTo').val();
-                d.bank = getMultiFilterValues('bank');
-                d.status = getMultiFilterValues('status');
-                d.assigned_to = getMultiFilterValues('officer_id');
-                d.team_id = getMultiFilterValues('team_id');
-                d.loan_type = getMultiFilterValues('loan_type');
-                d.q = $('#lsFilterSearch').val().trim();
-            },
-            dataSrc: function (json) {
-                editingLeadId = null;
-                rowCache = {};
-                if (json && json.tabCounts) {
-                    updateTabBadges(json.tabCounts);
-                }
-                if (json && json.kpiSummary) {
-                    updateKpiBar(json.kpiSummary);
-                }
-                var rows = (json && json.data) ? json.data : [];
-                rows.forEach(function (r) {
-                    rowCache[r.lead_id] = r;
-                });
-                return rows;
+            data: params,
+            dataType: 'json'
+        }).done(function (json) {
+            if (drawId !== cardsDrawSeq) return;
+            $('#lsCardsLoading').addClass('d-none');
+            rowCache = {};
+            if (json && json.tabCounts) updateTabBadges(json.tabCounts);
+            if (json && json.kpiSummary) updateKpiBar(json.kpiSummary);
+            totalFilteredRecords = Number((json && json.recordsFiltered !== undefined) ? json.recordsFiltered : 0);
+            var rows = (json && Array.isArray(json.data)) ? json.data : [];
+            if (!rows.length) {
+                $('#leadCardsList').html('');
+                $('#lsCardsEmpty').removeClass('d-none');
+                renderPagination();
+                return;
             }
-        },
-        columns: dynamicColumns
+            var cardsHtml = '';
+            rows.forEach(function (r) {
+                rowCache[r.lead_id] = r;
+                cardsHtml += renderLeadCard(r);
+            });
+            $('#leadCardsList').html(cardsHtml);
+            renderPagination();
+        }).fail(function () {
+            if (drawId !== cardsDrawSeq) return;
+            $('#lsCardsLoading').addClass('d-none');
+            showToast('Failed to load leads. Please try again.', false);
+        });
+    }
+
+    var table = {
+        ajax: {
+            reload: function (cb, resetPaging) {
+                loadLeadCards(resetPaging !== false);
+                if (typeof cb === 'function') cb();
+            }
+        }
+    };
+
+    $('#lsPaginationList').on('click', 'a.page-link', function (e) {
+        e.preventDefault();
+        var pg = Number($(this).data('page') || 0);
+        var totalPages = Math.max(1, Math.ceil(totalFilteredRecords / pageSize));
+        if (pg < 1 || pg > totalPages || pg === currentPage) return;
+        currentPage = pg;
+        loadLeadCards(false);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     });
+
+    $('#lsPerPageSelect').on('change', function () {
+        loadLeadCards(true);
+    });
+
+    $('#lsSortSelect').on('change', function () {
+        loadLeadCards(true);
+    });
+
+    if (activeView !== 'kanban') {
+        loadLeadCards(true);
+    }
 
     (function initColVisPicker() {
         var $dtButtons = $('#leadSheetTableCard .dt-buttons');
@@ -2277,8 +2631,20 @@ include __DIR__ . '/../../php_scripts/header.php';
     });
 
     // Filters
+    function syncPeriodPills(rangeVal) {
+        $('#lsPeriodPills .ls-period-pill').removeClass('active');
+        $('#lsPeriodPills .ls-period-pill[data-range="' + rangeVal + '"]').addClass('active');
+    }
+
+    $('#lsPeriodPills').on('click', '.ls-period-pill', function () {
+        var rVal = $(this).data('range') || 'this_month';
+        $('#lsFilterRange').val(rVal).trigger('change');
+    });
+
     $('#lsFilterRange').on('change', function () {
-        var isCustom = $(this).val() === 'custom';
+        var val = $(this).val() || 'this_month';
+        syncPeriodPills(val);
+        var isCustom = val === 'custom';
         $('#lsCustomDateFromWrap, #lsCustomDateToWrap').toggleClass('d-none', !isCustom);
         if (!isCustom) {
             reloadActiveView(true);
@@ -2295,10 +2661,23 @@ include __DIR__ . '/../../php_scripts/header.php';
         clearTimeout(searchTimer);
         searchTimer = setTimeout(function () { reloadActiveView(true); }, 300);
     });
+    $('#lsFilterSearch').on('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            clearTimeout(searchTimer);
+            reloadActiveView(true);
+        }
+    });
+    $('#lsSearchBtn').on('click', function () {
+        clearTimeout(searchTimer);
+        reloadActiveView(true);
+    });
     $('#lsResetFiltersBtn').on('click', function () {
         $('#lsFilterRange').val('this_month');
+        syncPeriodPills('this_month');
         $('#lsCustomDateFromWrap, #lsCustomDateToWrap').addClass('d-none');
         $('#lsFilterFrom, #lsFilterTo, #lsFilterSearch').val('');
+        $('#lsSortSelect').val('updated_desc');
         $('.ls-ms-filter').each(function () {
             $(this).find('.ls-ms-search').val('');
             $(this).find('.ls-ms-item').removeClass('d-none');
@@ -2908,7 +3287,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     });
 
     // Phone Reveal
-    $(document).on('click', '#leadSheetTable .phone-reveal-btn', function () {
+    $(document).on('click', '#leadCardsList .phone-reveal-btn', function () {
         var btn = $(this);
         var recordId = btn.data('record-id');
         var source = btn.data('source');
@@ -2916,7 +3295,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         btn.prop('disabled', true);
         $.post(REVEAL_URL, { record_id: recordId, source: source, table: tbl, csrf_token: CSRF_TOKEN }, function (resp) {
             if (resp.success && resp.mobile) {
-                btn.closest('td').html('<a href="tel:' + esc(resp.mobile) + '" class="text-decoration-none font-monospace">' + esc(resp.mobile) + '</a>');
+                btn.closest('.ls-card-phone-wrap').html('<a href="tel:' + esc(resp.mobile) + '" class="text-decoration-none font-monospace"><i class="bi bi-telephone me-1"></i>' + esc(resp.mobile) + '</a>');
             } else {
                 btn.prop('disabled', false);
                 showToast(resp.error || 'Access denied', false);
