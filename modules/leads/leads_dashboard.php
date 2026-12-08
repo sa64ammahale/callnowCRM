@@ -138,7 +138,7 @@ $pipelineSteps = [
     ['key' => 'LOGIN_QUEUE',       'icon' => 'bi-inbox',              'color' => '#4D72E8', 'label' => 'Login Queue'],
     ['key' => 'REWORK',            'icon' => 'bi-arrow-counterclockwise', 'color' => '#EF4444', 'label' => 'Rework'],
     ['key' => 'LOGIN',             'icon' => 'bi-box-arrow-in-right', 'color' => '#D89012', 'label' => 'Login'],
-    ['key' => 'HOLD',              'icon' => 'bi-pause-circle',       'color' => '#CA8A04', 'label' => 'Hold'],
+    ['key' => 'HOLD',              'icon' => 'bi-pause-circle',       'color' => '#CA8A04', 'label' => 'Hold (A.B.N.D.)'],
     ['key' => 'PENDING',           'icon' => 'bi-hourglass-split',    'color' => '#0EA5E9', 'label' => 'Pending'],
     ['key' => 'BANK_UNDERWRITING', 'icon' => 'bi-bank',               'color' => '#8C72FF', 'label' => 'Bank UW'],
     ['key' => 'SANCTIONED',        'icon' => 'bi-check-circle',       'color' => '#16A66A', 'label' => 'Sanctioned'],

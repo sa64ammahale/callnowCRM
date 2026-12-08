@@ -433,7 +433,7 @@ function loginCaseStatusMeta(): array
             'description' => 'File logged into the bank or lending partner.'
         ],
         'HOLD' => [
-            'label' => 'Hold',
+            'label' => 'Hold (A.B.N.D.)',
             'icon' => 'bi-pause-circle',
             'badge_class' => 'bg-warning text-dark',
             'color_hex' => '#D97706',

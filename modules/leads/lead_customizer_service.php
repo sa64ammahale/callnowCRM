@@ -133,7 +133,7 @@ function leadCustomizerDefaultStages(): array
         [
             'board' => 'login',
             'stage_key' => 'HOLD',
-            'display_label' => 'Hold',
+            'display_label' => 'Hold (A.B.N.D.)',
             'color_hex' => '#D97706',
             'badge_class' => 'bg-warning text-dark',
             'icon' => 'bi-pause-circle',
@@ -297,7 +297,7 @@ function ensureLeadCustomizerSchema(mysqli $link): void
     if ($done) {
         return;
     }
-    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_customizer_schema_ready_20261207_rework')) {
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_customizer_schema_ready_20261208_hold_abnd')) {
         $done = true;
         return;
     }
@@ -379,10 +379,11 @@ function ensureLeadCustomizerSchema(mysqli $link): void
 
     seedLeadCustomizerDefaults($link, false);
     mysqli_query($link, "UPDATE `{$stageTbl}` SET sort_order = 5 WHERE board = 'sales' AND stage_key = 'REJECT' AND sort_order = 4");
+    mysqli_query($link, "UPDATE `{$stageTbl}` SET display_label = 'Hold (A.B.N.D.)' WHERE board = 'login' AND stage_key = 'HOLD' AND display_label IN ('Hold', 'On Hold', 'HOLD')");
     clearLeadCustomizerCache();
 
     if (function_exists('crmMarkSchema')) {
-        crmMarkSchema($link, 'lead_customizer_schema_ready_20261207_rework');
+        crmMarkSchema($link, 'lead_customizer_schema_ready_20261208_hold_abnd');
     }
     $done = true;
 }
