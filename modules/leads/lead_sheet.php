@@ -250,26 +250,30 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-filter-card-v4 {
     background: var(--bg-surface, #ffffff);
     border: 1px solid var(--border, #e6e8f0);
-    border-radius: 16px;
-    padding: 0.75rem 0.9rem;
+    border-radius: 14px;
+    padding: 0.65rem 0.85rem;
     margin-bottom: 0.85rem;
-    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
     display: flex;
     align-items: stretch;
-    gap: 1rem;
+    gap: 0.8rem;
 }
 [data-bs-theme="dark"] .ls-filter-card-v4 {
     background: #131824 !important;
     border-color: #273043 !important;
 }
 .ls-filter-art {
-    flex: 0 0 116px;
-    border-radius: 12px;
+    flex: 0 0 88px;
+    border-radius: 11px;
     background: linear-gradient(145deg, #f5f3ff 0%, #ede9fe 100%);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0.5rem;
+    padding: 0.35rem;
+}
+.ls-filter-art svg {
+    width: 68px;
+    height: 68px;
 }
 [data-bs-theme="dark"] .ls-filter-art {
     background: linear-gradient(145deg, #1b2033 0%, #232946 100%);
@@ -280,30 +284,33 @@ include __DIR__ . '/../../php_scripts/header.php';
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 0.52rem;
+    gap: 0.45rem;
 }
 .ls-filter-row {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 0.38rem;
+    gap: 0.35rem;
 }
 .ls-filter-row-label {
-    font-size: 0.77rem;
+    font-size: 0.72rem;
     font-weight: 700;
     color: var(--text-primary, #1e293b);
-    margin-right: 0.2rem;
-    min-width: 88px;
+    margin-right: 0.1rem;
+    min-width: 78px;
+    flex-shrink: 0;
     white-space: nowrap;
 }
 [data-bs-theme="dark"] .ls-filter-row-label {
     color: #e2e8f0;
 }
-.ls-period-pills {
+.ls-period-pills,
+.ls-filter-card-v4 .ls-tabs-wrap {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.28rem;
+    min-width: 0;
 }
 .ls-period-pill,
 .ls-filter-card-v4 .ls-tab-btn {
@@ -311,15 +318,20 @@ include __DIR__ . '/../../php_scripts/header.php';
     background: #ffffff !important;
     color: #334155 !important;
     border-radius: 999px !important;
-    padding: 0.24rem 0.68rem !important;
-    font-size: 0.74rem !important;
+    padding: 0.2rem 0.54rem !important;
+    font-size: 0.71rem !important;
     font-weight: 600 !important;
+    line-height: 1.25 !important;
     display: inline-flex;
     align-items: center;
-    gap: 0.32rem;
+    gap: 0.26rem;
     cursor: pointer;
     transition: all 0.14s ease;
     white-space: nowrap;
+}
+.ls-filter-card-v4 .ls-tab-badge {
+    font-size: 0.65rem !important;
+    padding: 0.08rem 0.36rem !important;
 }
 .ls-period-pill:hover,
 .ls-filter-card-v4 .ls-tab-btn:hover {
@@ -350,22 +362,32 @@ include __DIR__ . '/../../php_scripts/header.php';
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.42rem;
+    gap: 0.38rem;
 }
 .ls-filter-dropdowns-row .ls-ms-btn {
-    height: 30px;
+    height: 30px !important;
+    min-height: 30px !important;
+    line-height: 1 !important;
     border-radius: 999px !important;
-    font-size: 0.75rem;
-    font-weight: 600;
-    padding: 0.18rem 0.75rem;
-    border-color: #e2e8f0;
-    background: #ffffff;
-    color: #334155;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+    padding: 0 0.72rem !important;
+    border: 1px solid #e2e8f0 !important;
+    background: #ffffff !important;
+    color: #334155 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.35rem !important;
+}
+.ls-filter-dropdowns-row .ls-ms-btn.active {
+    background: var(--primary, #6d45f9) !important;
+    border-color: var(--primary, #6d45f9) !important;
+    color: #ffffff !important;
 }
 [data-bs-theme="dark"] .ls-filter-dropdowns-row .ls-ms-btn {
-    background: #1b2232;
-    border-color: #2f3850;
-    color: #cbd5e1;
+    background: #1b2232 !important;
+    border-color: #2f3850 !important;
+    color: #cbd5e1 !important;
 }
 .ls-inline-search-wrap {
     position: relative;
@@ -453,6 +475,9 @@ include __DIR__ . '/../../php_scripts/header.php';
     }
     .ls-filter-art {
         display: none;
+    }
+    .ls-filter-row {
+        flex-wrap: wrap;
     }
     .ls-filter-actions {
         flex-direction: row;
