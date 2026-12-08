@@ -879,6 +879,31 @@ include __DIR__ . '/../../php_scripts/header.php';
 </div>
 <?php endif; ?>
 
+<!-- Primary Parent Date Filter -->
+<div class="card mb-2 shadow-sm">
+    <div class="card-body ls-filter-bar">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="small fw-semibold text-muted"><i class="bi bi-calendar3 me-1"></i>Date:</span>
+            <select id="lsFilterRange" class="form-select form-select-sm" title="Date Window">
+                <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>Date: All Time</option>
+                <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
+                <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
+                <option value="yesterday" <?= $leadDateFilter['range'] === 'yesterday' ? 'selected' : '' ?>>Yesterday</option>
+                <option value="last7" <?= $leadDateFilter['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
+                <option value="last30" <?= $leadDateFilter['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
+                <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
+                <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
+            </select>
+            <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateFromWrap">
+                <input type="date" id="lsFilterFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
+            </div>
+            <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateToWrap">
+                <input type="date" id="lsFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Queue Tabs -->
 <div class="ls-tabs-wrap" id="lsQueueTabs">
 <?php if ($isSalesMode): ?>
@@ -916,29 +941,19 @@ include __DIR__ . '/../../php_scripts/header.php';
     <button type="button" class="ls-tab-btn <?= $activeTab === 'rejected' ? 'active' : '' ?>" data-tab="rejected">
         <i class="bi bi-x-octagon"></i> Rejected <span class="ls-tab-badge" id="tabCount_rejected">0</span>
     </button>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'sanctioned' ? 'active' : '' ?>" data-tab="sanctioned">
+        <i class="bi bi-patch-check"></i> Sanctioned <span class="ls-tab-badge" id="tabCount_sanctioned">0</span>
+    </button>
+    <button type="button" class="ls-tab-btn <?= $activeTab === 'hold_abnd' ? 'active' : '' ?>" data-tab="hold_abnd">
+        <i class="bi bi-pause-circle"></i> Hold (A.B.N.D) <span class="ls-tab-badge" id="tabCount_hold_abnd">0</span>
+    </button>
 <?php endif; ?>
 </div>
 
-<!-- Single-Row Compact Filter Bar -->
+<!-- Subsequent Filters Bar -->
 <div class="card mb-2 shadow-sm">
     <div class="card-body ls-filter-bar">
         <div class="d-flex flex-wrap align-items-center gap-1">
-            <select id="lsFilterRange" class="form-select form-select-sm" title="Date Window">
-                <option value="all" <?= $leadDateFilter['range'] === 'all' ? 'selected' : '' ?>>Date: All Time</option>
-                <option value="this_month" <?= $leadDateFilter['range'] === 'this_month' ? 'selected' : '' ?>>This Month</option>
-                <option value="today" <?= $leadDateFilter['range'] === 'today' ? 'selected' : '' ?>>Today</option>
-                <option value="yesterday" <?= $leadDateFilter['range'] === 'yesterday' ? 'selected' : '' ?>>Yesterday</option>
-                <option value="last7" <?= $leadDateFilter['range'] === 'last7' ? 'selected' : '' ?>>Last 7 Days</option>
-                <option value="last30" <?= $leadDateFilter['range'] === 'last30' ? 'selected' : '' ?>>Last 30 Days</option>
-                <option value="last_month" <?= $leadDateFilter['range'] === 'last_month' ? 'selected' : '' ?>>Last Month</option>
-                <option value="custom" <?= $leadDateFilter['range'] === 'custom' ? 'selected' : '' ?>>Custom Range</option>
-            </select>
-            <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateFromWrap">
-                <input type="date" id="lsFilterFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['from'], ENT_QUOTES, 'UTF-8') ?>" title="From Date">
-            </div>
-            <div class="<?= $leadDateFilter['range'] === 'custom' ? '' : 'd-none' ?>" id="lsCustomDateToWrap">
-                <input type="date" id="lsFilterTo" class="form-control form-control-sm" value="<?= htmlspecialchars($leadDateFilter['to'], ENT_QUOTES, 'UTF-8') ?>" title="To Date">
-            </div>
             <?php
             $renderMsFilter = static function (string $key, string $defaultLabel, string $countLabel, array $items, array $selectedValues): void {
                 $cnt = count($selectedValues);

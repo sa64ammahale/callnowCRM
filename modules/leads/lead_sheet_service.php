@@ -18,6 +18,8 @@ function buildLeadSheetTabCondition(string $tab, string $mode = 'all'): string
         'login_cases' => "l.login_case_status IN ('LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED')",
         'disbursed' => "(l.login_case_status = 'DISBURSED' OR l.lead_status_new = 'DISBURSED')",
         'rejected' => "(l.login_case_status = 'REJECT' OR l.lead_stage_new = 'REJECT' OR l.lead_status_new = 'REJECT')",
+        'sanctioned' => "(l.login_case_status = 'SANCTIONED' OR l.lead_status_new = 'SANCTIONED')",
+        'hold_abnd' => "l.login_case_status = 'HOLD'",
         default => '1=1',
     };
 }
@@ -354,6 +356,8 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
         $tabCondCases = buildLeadSheetTabCondition('login_cases', 'login');
         $tabCondDisb = buildLeadSheetTabCondition('disbursed', 'login');
         $tabCondRej = buildLeadSheetTabCondition('rejected', 'login');
+        $tabCondSanctioned = buildLeadSheetTabCondition('sanctioned', 'login');
+        $tabCondHoldAbnd = buildLeadSheetTabCondition('hold_abnd', 'login');
 
         $tabCountRows = executePreparedLeadSheetQuery(
             $link,
@@ -363,7 +367,9 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
                 SUM(CASE WHEN {$tabCondRework} THEN 1 ELSE 0 END) AS cnt_rework,
                 SUM(CASE WHEN {$tabCondCases} THEN 1 ELSE 0 END) AS cnt_login_cases,
                 SUM(CASE WHEN {$tabCondDisb} THEN 1 ELSE 0 END) AS cnt_disbursed,
-                SUM(CASE WHEN {$tabCondRej} THEN 1 ELSE 0 END) AS cnt_rejected
+                SUM(CASE WHEN {$tabCondRej} THEN 1 ELSE 0 END) AS cnt_rejected,
+                SUM(CASE WHEN {$tabCondSanctioned} THEN 1 ELSE 0 END) AS cnt_sanctioned,
+                SUM(CASE WHEN {$tabCondHoldAbnd} THEN 1 ELSE 0 END) AS cnt_hold_abnd
              {$joins}
              {$facetSqlWhere}",
             $facetTypes,
@@ -377,6 +383,8 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
             'login_cases' => (int)($tc['cnt_login_cases'] ?? 0),
             'disbursed' => (int)($tc['cnt_disbursed'] ?? 0),
             'rejected' => (int)($tc['cnt_rejected'] ?? 0),
+            'sanctioned' => (int)($tc['cnt_sanctioned'] ?? 0),
+            'hold_abnd' => (int)($tc['cnt_hold_abnd'] ?? 0),
         ];
     } else {
         $tabCondQueue = buildLeadSheetTabCondition('login_queue', $mode);

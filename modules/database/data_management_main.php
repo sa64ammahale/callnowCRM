@@ -221,7 +221,20 @@ include __DIR__ . '/../../php_scripts/header.php';
                     <?php endif; ?>
                 </div>
             </div>
-            <!-- Bottom Row: Inline Compact Filter Strip -->
+            <!-- Primary Parent Date Filter Row -->
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top">
+                <span class="text-muted fs-xs fw-semibold"><i class="bi bi-calendar3 me-1"></i>Date:</span>
+                <select id="dateType" class="form-select form-select-sm" style="width: auto; min-width: 140px;" title="Choose date field to filter">
+                    <option value="upload" selected>Uploaded Date</option>
+                    <option value="dialed">Last Dialed Date</option>
+                </select>
+                <div class="d-flex align-items-center gap-1">
+                    <input type="date" id="dateFrom" class="form-control form-control-sm" style="width: 135px;" title="Date From">
+                    <span class="text-muted fs-xs">to</span>
+                    <input type="date" id="dateTo" class="form-control form-control-sm" style="width: 135px;" title="Date To">
+                </div>
+            </div>
+            <!-- Subsequent Filters Strip -->
             <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top">
                 <div class="input-group input-group-sm" style="max-width: 280px; flex: 1 1 200px;">
                     <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
@@ -233,15 +246,6 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <option value="<?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?></option>
                     <?php endforeach; ?>
                 </select>
-                <select id="dateType" class="form-select form-select-sm" style="width: auto; min-width: 140px;" title="Choose date field to filter">
-                    <option value="upload" selected>Uploaded Date</option>
-                    <option value="dialed">Last Dialed Date</option>
-                </select>
-                <div class="d-flex align-items-center gap-1">
-                    <input type="date" id="dateFrom" class="form-control form-control-sm" style="width: 135px;" title="Date From">
-                    <span class="text-muted fs-xs">to</span>
-                    <input type="date" id="dateTo" class="form-control form-control-sm" style="width: 135px;" title="Date To">
-                </div>
                 <button type="button" id="clearFiltersBtn" class="btn btn-link btn-sm text-decoration-none text-muted p-0 px-1" title="Clear all filters">
                     <i class="bi bi-x-circle me-1"></i>Reset
                 </button>
