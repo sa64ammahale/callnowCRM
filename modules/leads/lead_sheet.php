@@ -3038,7 +3038,6 @@ $lsUnit = static function (array $summary, string $key): string {
         var canBO = Boolean(row.can_back_office_queue);
         var html = '<div class="ls-card-actions">';
         html += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-view-details" data-id="' + id + '" data-tooltip="View Details" aria-label="View Details" aria-expanded="false"><i class="bi bi-eye"></i></button>';
-        html += '<button type="button" class="btn btn-outline-primary btn-sm ls-btn-edit" data-id="' + id + '" data-tooltip="Quick Edit" aria-label="Quick Edit"><i class="bi bi-pencil-square"></i></button>';
         if (canEdit && (!locked || CAN_OVERRIDE_FINAL)) {
             if (cs === '' || cs === 'REWORK') {
                 html += '<button type="button" class="btn btn-outline-info btn-sm ls-btn-push-queue" data-id="' + id + '" data-tooltip="Push to Login Queue" aria-label="Push to Login Queue"><i class="bi bi-send-check"></i></button>';
