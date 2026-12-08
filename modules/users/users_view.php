@@ -231,28 +231,20 @@ $totalInactive = max(0, $globalTotal - $totalActive);
         </div>
     </div>
 
-    <!-- Filter Toolbar -->
-    <div class="crm-card mb-3 p-3">
-        <form method="GET" class="row g-2 align-items-end">
-            <div class="col-12 col-md-4 col-xl-3">
-                <label class="form-label small text-muted mb-1">Search User</label>
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" name="search" class="form-control" placeholder="Name, Mobile or Login ID" value="<?= htmlspecialchars($search) ?>">
+    <div class="crm-filter-card users-filter-card">
+        <form method="GET">
+            <div class="crm-filter-inline-row users-filter-row">
+                <div class="input-group input-group-sm crm-filter-search">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" name="search" class="form-control" placeholder="Name, mobile, or login ID" value="<?= htmlspecialchars($search) ?>" title="Search user">
                 </div>
-            </div>
-            <div class="col-6 col-sm-3 col-md-2 col-xl-2">
-                <label class="form-label small text-muted mb-1">Status</label>
-                <select name="status" class="form-select form-select-sm">
+                <select name="status" class="form-select form-select-sm" title="Status">
                     <option value="">All Statuses</option>
                     <option value="Active" <?= $status==='Active'?'selected':'' ?>>Active</option>
                     <option value="Inactive" <?= $status==='Inactive'?'selected':'' ?>>Inactive</option>
                     <option value="Suspended" <?= $status==='Suspended'?'selected':'' ?>>Suspended</option>
                 </select>
-            </div>
-            <div class="col-6 col-sm-3 col-md-2 col-xl-2">
-                <label class="form-label small text-muted mb-1">Role</label>
-                <select name="role" class="form-select form-select-sm">
+                <select name="role" class="form-select form-select-sm" title="Role">
                     <option value="">All Roles</option>
                     <?php foreach($allRoles as $r): ?>
                         <option value="<?= htmlspecialchars($r['ROLE']) ?>" <?= $role===$r['ROLE']?'selected':'' ?>>
@@ -260,10 +252,7 @@ $totalInactive = max(0, $globalTotal - $totalActive);
                         </option>
                     <?php endforeach; ?>
                 </select>
-            </div>
-            <div class="col-6 col-sm-3 col-md-2 col-xl-2">
-                <label class="form-label small text-muted mb-1">Team</label>
-                <select name="team" class="form-select form-select-sm">
+                <select name="team" class="form-select form-select-sm" title="Team">
                     <option value="">All Teams</option>
                     <?php foreach($allTeams as $t): ?>
                         <option value="<?= (int)$t['ID'] ?>" <?= (string)$team_id===(string)$t['ID']?'selected':'' ?>>
@@ -271,11 +260,8 @@ $totalInactive = max(0, $globalTotal - $totalActive);
                         </option>
                     <?php endforeach; ?>
                 </select>
-            </div>
-            <?php if (!empty($allManagers)): ?>
-            <div class="col-6 col-sm-3 col-md-2 col-xl-2">
-                <label class="form-label small text-muted mb-1">Manager</label>
-                <select name="manager" class="form-select form-select-sm">
+                <?php if (!empty($allManagers)): ?>
+                <select name="manager" class="form-select form-select-sm" title="Manager">
                     <option value="">All Managers</option>
                     <?php foreach($allManagers as $m): ?>
                         <option value="<?= (int)$m['ID'] ?>" <?= (string)$manager_id===(string)$m['ID']?'selected':'' ?>>
@@ -283,12 +269,9 @@ $totalInactive = max(0, $globalTotal - $totalActive);
                         </option>
                     <?php endforeach; ?>
                 </select>
-            </div>
-            <?php endif; ?>
-            <?php if (!empty($allAdmins)): ?>
-            <div class="col-6 col-sm-3 col-md-2 col-xl-2">
-                <label class="form-label small text-muted mb-1">Admin</label>
-                <select name="admin" class="form-select form-select-sm">
+                <?php endif; ?>
+                <?php if (!empty($allAdmins)): ?>
+                <select name="admin" class="form-select form-select-sm" title="Admin">
                     <option value="">All Admins</option>
                     <?php foreach($allAdmins as $a): ?>
                         <option value="<?= (int)$a['ID'] ?>" <?= (string)$admin_id===(string)$a['ID']?'selected':'' ?>>
@@ -296,11 +279,8 @@ $totalInactive = max(0, $globalTotal - $totalActive);
                         </option>
                     <?php endforeach; ?>
                 </select>
-            </div>
-            <?php endif; ?>
-            <div class="col-6 col-sm-3 col-md-2 col-xl-2">
-                <label class="form-label small text-muted mb-1">Package</label>
-                <select name="package" class="form-select form-select-sm">
+                <?php endif; ?>
+                <select name="package" class="form-select form-select-sm" title="Package">
                     <option value="">All Packages</option>
                     <?php foreach($packages as $p): ?>
                         <option value="<?= htmlspecialchars($p['PACKAGE']) ?>" <?= $package===$p['PACKAGE']?'selected':'' ?>>
@@ -308,15 +288,13 @@ $totalInactive = max(0, $globalTotal - $totalActive);
                         </option>
                     <?php endforeach; ?>
                 </select>
-            </div>
-            <div class="col-12 col-md-auto ms-md-auto">
-                <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-primary btn-sm px-3" title="Apply Filter">
-                        <i class="bi bi-funnel me-1"></i> Filter
+                <div class="crm-filter-actions">
+                    <button type="submit" class="btn btn-primary btn-sm" title="Apply filters">
+                        <i class="bi bi-funnel me-1"></i>Filter
                     </button>
-                    <?php if ($search !== '' || $status !== '' || $role !== '' || $team_id !== '' || $package !== ''): ?>
-                        <a href="users_view.php" class="btn btn-outline-secondary btn-sm px-3" title="Clear Filters">
-                            <i class="bi bi-x-lg me-1"></i> Reset
+                    <?php if ($search !== '' || $status !== '' || $role !== '' || $team_id !== '' || $manager_id !== '' || $admin_id !== '' || $package !== ''): ?>
+                        <a href="users_view.php" class="btn btn-outline-secondary btn-sm" title="Clear filters">
+                            <i class="bi bi-arrow-counterclockwise"></i> Reset
                         </a>
                     <?php endif; ?>
                 </div>

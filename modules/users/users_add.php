@@ -390,32 +390,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
 ?>
 <?php $pageTitle = ($isEdit ? 'Edit' : 'Add New') . ' User - CallNow CRM'; include __DIR__ . '/../../php_scripts/header.php'; ?>
 
-<div class="container-fluid px-3 py-3" style="max-width: 1000px;">
+<?php
+$uaInitials = 'U';
+if ($isEdit && !empty($editUser['NAME'])) {
+    $uaNameParts = preg_split('/\s+/', trim((string)$editUser['NAME']), 2);
+    $uaInitials = strtoupper(substr($uaNameParts[0], 0, 1) . substr($uaNameParts[1] ?? '', 0, 1));
+}
+$uaStatusTone = 'secondary';
+if ($isEdit && !empty($editUser['STATUS'])) {
+    if ($editUser['STATUS'] === 'Active') {
+        $uaStatusTone = 'success';
+    } elseif ($editUser['STATUS'] === 'Suspended') {
+        $uaStatusTone = 'danger';
+    }
+}
+?>
 
-    <!-- Breadcrumb + Header -->
+<div class="container-fluid px-3 py-3 ua-user-form">
+
     <div class="module-header d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb mb-1">
                     <li class="breadcrumb-item"><a href="<?= url('dashboard.php') ?>">Home</a></li>
+                    <li class="breadcrumb-item"><a href="<?= url('modules/users/teams_dashboard.php') ?>">Teams &amp; Staff</a></li>
                     <li class="breadcrumb-item"><a href="<?= url('modules/users/users_view.php') ?>">User Accounts</a></li>
                     <li class="breadcrumb-item active" aria-current="page"><?= $isEdit ? 'Edit User' : 'New User' ?></li>
                 </ol>
             </nav>
-            <div class="d-flex align-items-center gap-2">
-                <h1 class="page-title mb-0">
-                    <i class="bi <?= $isEdit ? 'bi-person-gear text-primary' : 'bi-person-plus text-primary' ?> me-2"></i>
-                    <?= $isEdit ? 'Edit User Account' : 'Create New User' ?>
-                </h1>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h1 class="page-title mb-0"><?= $isEdit ? 'Edit User Account' : 'Create New User' ?></h1>
                 <?php if ($isEdit): ?>
-                    <span class="badge bg-secondary-subtle text-secondary border">ID: #<?= (int)$userID ?></span>
+                    <span class="badge bg-secondary-subtle text-secondary border">#<?= (int)$userID ?></span>
                 <?php endif; ?>
             </div>
-            <p class="text-muted small mb-0"><?= $isEdit ? 'Modify user details, credentials, and access configuration' : 'Set up a new telecalling agent or supervisor account' ?></p>
+            <p class="text-muted small mb-0"><?= $isEdit ? 'Update profile, access, limits, and hierarchy assignments' : 'Provision login credentials, role, team, and calling limits for a new agent' ?></p>
         </div>
         <div class="d-flex align-items-center gap-2">
             <a href="<?= url('modules/users/users_view.php') ?>" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-arrow-left me-1"></i> Back to Directory
+                <i class="bi bi-arrow-left me-1"></i>User directory
             </a>
         </div>
     </div>
@@ -435,91 +448,132 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
         </div>
     <?php endif; ?>
 
-    <!-- User Form Card (natural-primary brand wash, no backend logic changes) -->
-    <div class="crm-card natural-primary">
-        <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
-            <span class="fw-semibold text-dark">User Account Information</span>
-            <span class="text-muted small"><span class="text-danger">*</span> Required fields</span>
+    <?php if ($isEdit && $editUser): ?>
+    <div class="crm-card ua-hero mb-3">
+        <div class="crm-card-body d-flex flex-wrap align-items-center gap-3 py-3">
+            <div class="ua-avatar" aria-hidden="true"><?= htmlspecialchars($uaInitials) ?></div>
+            <div class="flex-grow-1 min-w-0">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span class="ua-hero-name"><?= htmlspecialchars($editUser['NAME'] ?? '') ?></span>
+                    <span class="badge bg-primary-subtle text-primary border"><?= htmlspecialchars($editUser['ROLE'] ?? '') ?></span>
+                    <span class="badge bg-<?= $uaStatusTone ?>-subtle text-<?= $uaStatusTone ?> border"><?= htmlspecialchars($editUser['STATUS'] ?? '') ?></span>
+                </div>
+                <div class="ua-hero-meta text-muted small">
+                    <span class="me-3"><i class="bi bi-envelope me-1"></i><?= htmlspecialchars($editUser['LOGIN_ID'] ?? '') ?></span>
+                    <span><i class="bi bi-phone me-1"></i><?= htmlspecialchars($editUser['MOBILE'] ?? '') ?></span>
+                </div>
+            </div>
+            <?php if (!empty($editUser['TEAM_NAME'])): ?>
+            <div class="ua-hero-chip">
+                <span class="ua-hero-chip-label">Team</span>
+                <span class="ua-hero-chip-value"><?= htmlspecialchars($editUser['TEAM_NAME']) ?></span>
+            </div>
+            <?php endif; ?>
         </div>
-        <div class="card-body p-4">
-            <form method="POST" novalidate>
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+    </div>
+    <?php endif; ?>
 
-                <!-- 1. Personal Information -->
-                <div class="mb-4">
-                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom position-relative">
-                        <i class="bi bi-person text-primary fs-5"></i>
-                        <h6 class="fw-bold mb-0 text-dark">Personal Information</h6>
-                    </div>
-                    <div class="row g-3">
-                        <div class="col-md-6" id="teamAssignWrap">
-                            <label class="form-label small text-muted mb-1">Full Name <span class="text-danger">*</span></label>
-                            <input type="text" name="name" class="form-control form-control-sm" placeholder="e.g. John Doe" value="<?= htmlspecialchars($editUser['NAME'] ?? '') ?>" required>
+    <nav class="ua-section-nav mb-3" aria-label="Form sections">
+        <a class="ua-section-pill" href="#uaSectionPersonal"><i class="bi bi-person"></i> Profile</a>
+        <a class="ua-section-pill" href="#uaSectionCredentials"><i class="bi bi-shield-lock"></i> Credentials</a>
+        <a class="ua-section-pill" href="#uaSectionRole"><i class="bi bi-diagram-3"></i> Access</a>
+        <a class="ua-section-pill" href="#uaSectionOps"><i class="bi bi-sliders"></i> Limits</a>
+    </nav>
+
+    <form method="POST" novalidate class="ua-form">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+
+        <div class="row g-3">
+            <div class="col-lg-6 d-flex flex-column gap-3">
+                <div class="crm-card ua-section-card ua-accent-profile" id="uaSectionPersonal">
+                    <div class="ua-section-head">
+                        <span class="ua-section-icon"><i class="bi bi-person"></i></span>
+                        <div>
+                            <h2 class="ua-section-title">Personal information</h2>
+                            <p class="ua-section-desc">Display name and registered mobile number</p>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">Mobile Number <span class="text-danger">*</span></label>
-                            <input type="text" name="mobile" class="form-control form-control-sm font-monospace" placeholder="10-digit mobile number" pattern="[6-9][0-9]{9}" value="<?= htmlspecialchars($editUser['MOBILE'] ?? '') ?>" required>
+                    </div>
+                    <div class="crm-card-body">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Full name <span class="text-danger">*</span></label>
+                                <input type="text" name="name" class="form-control" placeholder="e.g. John Doe" value="<?= htmlspecialchars($editUser['NAME'] ?? '') ?>" required autocomplete="name">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Mobile number <span class="text-danger">*</span></label>
+                                <input type="text" name="mobile" class="form-control font-monospace" placeholder="10-digit Indian mobile" pattern="[6-9][0-9]{9}" inputmode="numeric" value="<?= htmlspecialchars($editUser['MOBILE'] ?? '') ?>" required autocomplete="tel">
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- 2. Account & Credentials -->
-                <div class="mb-4">
-                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom position-relative">
-                        <i class="bi bi-shield-lock text-primary fs-5"></i>
-                        <h6 class="fw-bold mb-0 text-dark">Account Credentials</h6>
+                <div class="crm-card ua-section-card ua-accent-credentials" id="uaSectionCredentials">
+                    <div class="ua-section-head">
+                        <span class="ua-section-icon"><i class="bi bi-shield-lock"></i></span>
+                        <div>
+                            <h2 class="ua-section-title">Account credentials</h2>
+                            <p class="ua-section-desc">Portal login and optional notification email</p>
+                        </div>
                     </div>
+                    <div class="crm-card-body">
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">Login ID (Email) <span class="text-danger">*</span></label>
-                            <input type="email" name="username" class="form-control form-control-sm" placeholder="e.g. agent@company.com" value="<?= htmlspecialchars($editUser['LOGIN_ID'] ?? '') ?>" required>
-                            <div class="text-muted small mt-1">Used as primary username for portal sign-in</div>
+                            <label class="form-label">Login ID (email) <span class="text-danger">*</span></label>
+                            <input type="email" name="username" class="form-control" placeholder="agent@company.com" value="<?= htmlspecialchars($editUser['LOGIN_ID'] ?? '') ?>" required autocomplete="username">
+                            <div class="form-text">Primary sign-in username</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">
-                                Password <?= !$isEdit ? '<span class="text-danger">*</span>' : '<span class="text-muted">(leave blank to keep current)</span>' ?>
+                            <label class="form-label">
+                                Password <?php if (!$isEdit): ?><span class="text-danger">*</span><?php else: ?><span class="text-muted fw-normal">(leave blank to keep)</span><?php endif; ?>
                             </label>
-                            <div class="input-group input-group-sm">
-                                <input type="password" name="password" id="passField" class="form-control" placeholder="Min. 6 characters" <?= !$isEdit ? 'required' : '' ?> minlength="6">
-                                <button type="button" class="btn btn-outline-secondary" onclick="togglePass()" id="passToggle">
+                            <div class="input-group">
+                                <input type="password" name="password" id="passField" class="form-control" placeholder="Minimum 6 characters" <?= !$isEdit ? 'required' : '' ?> minlength="6" autocomplete="new-password">
+                                <button type="button" class="btn btn-outline-secondary" onclick="togglePass()" id="passToggle" aria-label="Show password">
                                     <i class="bi bi-eye"></i>
                                 </button>
                             </div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">Alternate Email <span class="text-muted">(Optional)</span></label>
-                            <input type="email" name="email" class="form-control form-control-sm" placeholder="e.g. backup@email.com" value="<?= htmlspecialchars($editUser['EMAIL'] ?? '') ?>">
-                            <div class="text-muted small mt-1">Optional secondary notification address</div>
+                            <label class="form-label">Alternate email</label>
+                            <input type="email" name="email" class="form-control" placeholder="Optional backup email" value="<?= htmlspecialchars($editUser['EMAIL'] ?? '') ?>" autocomplete="email">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">Company / Branch Name <span class="text-muted">(Optional)</span></label>
-                            <input type="text" name="company_name" class="form-control form-control-sm" placeholder="<?= htmlspecialchars($_SESSION['company_name'] ?? 'Company or Branch Name') ?>" value="<?= htmlspecialchars($editUser['COMPANY_NAME'] ?? ($isEdit ? '' : ($_SESSION['company_name'] ?? ''))) ?>">
+                            <label class="form-label">Company / branch</label>
+                            <input type="text" name="company_name" class="form-control" placeholder="<?= htmlspecialchars($_SESSION['company_name'] ?? 'Company or branch name') ?>" value="<?= htmlspecialchars($editUser['COMPANY_NAME'] ?? ($isEdit ? '' : ($_SESSION['company_name'] ?? ''))) ?>">
                         </div>
+                    </div>
                     </div>
                 </div>
+            </div>
 
-                <!-- 3. Role & Team Assignment -->
-                <div class="mb-4">
-                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom position-relative">
-                        <i class="bi bi-diagram-3 text-primary fs-5"></i>
-                        <h6 class="fw-bold mb-0 text-dark">Role &amp; Team Assignment</h6>
+            <div class="col-lg-6 d-flex flex-column gap-3">
+                <div class="crm-card ua-section-card ua-accent-access" id="uaSectionRole">
+                    <div class="ua-section-head">
+                        <span class="ua-section-icon"><i class="bi bi-diagram-3"></i></span>
+                        <div>
+                            <h2 class="ua-section-title">Role &amp; hierarchy</h2>
+                            <p class="ua-section-desc">System role, team, and reporting lines</p>
+                        </div>
                     </div>
+                    <div class="crm-card-body">
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">System Role <span class="text-danger">*</span></label>
+                            <label class="form-label">System role <span class="text-danger">*</span></label>
                             <?php if ($isEdit && (int)$userID === (int)USER_ID): ?>
                                 <input type="hidden" name="role" value="<?= htmlspecialchars($editUser['ROLE']) ?>">
-                                <div class="form-control form-control-sm bg-light text-muted">
-                                    <i class="bi bi-shield-check me-1 text-primary"></i><?= htmlspecialchars($editUser['ROLE']) ?> (Self - Locked)
+                                <div class="ua-field-locked">
+                                    <i class="bi bi-shield-check text-primary"></i>
+                                    <span><?= htmlspecialchars($editUser['ROLE']) ?> <span class="text-muted">(your account)</span></span>
                                 </div>
                             <?php elseif ($isEdit && isSupervisor() && (int)$userID !== (int)USER_ID): ?>
                                 <input type="hidden" name="role" value="Officer">
-                                <div class="form-control form-control-sm bg-light text-muted">
-                                    <i class="bi bi-person-badge me-1 text-primary"></i>Officer (Telecalling Staff)
+                                <div class="ua-field-locked">
+                                    <i class="bi bi-person-badge text-primary"></i>
+                                    <span>Officer</span>
                                 </div>
                             <?php elseif (count($allRoles) > 1): ?>
                                 <div class="searchable-select-wrap" id="roleSelectWrap">
-                                    <input type="text" class="form-control form-control-sm searchable-input" placeholder="Search roles..." autocomplete="off">
+                                    <input type="text" class="form-control searchable-input" placeholder="Search roles…" autocomplete="off">
                                     <select name="role" id="roleSelect" class="form-select form-select-sm d-none" required>
                                         <option value="">-- Select Role --</option>
                                         <?php foreach ($allRoles as $r): ?>
@@ -535,31 +589,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                             <?php else: ?>
                                 <?php $onlyRole = !empty($allRoles) ? $allRoles[0]['role_name'] : ($editUser['ROLE'] ?? 'Officer'); ?>
                                 <input type="hidden" name="role" value="<?= htmlspecialchars($onlyRole) ?>">
-                                <div class="form-control form-control-sm bg-light text-muted">
-                                    <i class="bi bi-person-badge me-1 text-primary"></i><?= htmlspecialchars($onlyRole) ?> (Telecalling Staff)
+                                <div class="ua-field-locked">
+                                    <i class="bi bi-person-badge text-primary"></i>
+                                    <span><?= htmlspecialchars($onlyRole) ?></span>
                                 </div>
                             <?php endif; ?>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">Operational Team <span class="text-danger" id="teamRequiredStar">*</span> <span class="text-muted d-none" id="teamOptionalHint">(Optional for Admin / Manager)</span></label>
+                        <div class="col-md-6" id="teamAssignWrap">
+                            <label class="form-label">Operational team <span class="text-danger" id="teamRequiredStar">*</span> <span class="text-muted fw-normal d-none" id="teamOptionalHint">(optional)</span></label>
                             <?php 
                             $selectedTeamId = $editUser['TEAM_ID'] ?? (!empty($allTeams) ? $allTeams[0]['ID'] : (defined('USER_TEAM_ID') ? USER_TEAM_ID : ''));
                             $isSupervisorSingleTeam = (isSupervisor() && count($allTeams) <= 1);
                             ?>
                             <?php if ($isEdit && (int)$userID === (int)USER_ID): ?>
                                 <input type="hidden" name="team_id" value="<?= (int)$selectedTeamId ?>">
-                                <div class="form-control form-control-sm bg-light text-muted">
-                                    <i class="bi bi-diagram-3 me-1 text-primary"></i><?= htmlspecialchars($editUser['TEAM_NAME'] ?? 'Current Team') ?> (Self - Locked)
+                                <div class="ua-field-locked">
+                                    <i class="bi bi-diagram-3 text-primary"></i>
+                                    <span><?= htmlspecialchars($editUser['TEAM_NAME'] ?? 'Current team') ?></span>
                                 </div>
                             <?php elseif ($isSupervisorSingleTeam && !empty($allTeams)): ?>
                                 <input type="hidden" name="team_id" value="<?= (int)$allTeams[0]['ID'] ?>">
-                                <div class="form-control form-control-sm bg-light text-muted">
-                                    <i class="bi bi-diagram-3 me-1 text-primary"></i><?= htmlspecialchars($allTeams[0]['NAME']) ?>
+                                <div class="ua-field-locked">
+                                    <i class="bi bi-diagram-3 text-primary"></i>
+                                    <span><?= htmlspecialchars($allTeams[0]['NAME']) ?></span>
                                 </div>
-                                <div class="text-muted small mt-1">Assigned directly to your supervisor team</div>
+                                <div class="form-text">Fixed to your supervisor team</div>
                             <?php else: ?>
                                 <div class="searchable-select-wrap" id="teamSelectWrap">
-                                    <input type="text" class="form-control form-control-sm searchable-input" placeholder="Search teams..." autocomplete="off">
+                                    <input type="text" class="form-control searchable-input" placeholder="Search teams…" autocomplete="off">
                                     <select name="team_id" id="teamSelect" class="form-select form-select-sm d-none">
                                         <option value="">-- Select Team --</option>
                                         <?php foreach($allTeams as $t): ?>
@@ -575,9 +632,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
 
                         <?php if (isSuperAdmin() && !empty($allAdmins)): ?>
                             <div class="col-md-6" id="adminAssignWrap">
-                                <label class="form-label small text-muted mb-1">Assigned Admin <span class="text-muted">(Branch Owner)</span></label>
+                                <label class="form-label">Assigned admin</label>
                                 <div class="searchable-select-wrap" id="adminSelectWrap">
-                                    <input type="text" class="form-control form-control-sm searchable-input" placeholder="Search admins..." autocomplete="off">
+                                    <input type="text" class="form-control searchable-input" placeholder="Search admins…" autocomplete="off">
                                     <select name="admin_id" id="adminSelect" class="form-select form-select-sm d-none">
                                         <option value="">-- Direct Super Admin / Unassigned --</option>
                                         <?php foreach ($allAdmins as $adm): ?>
@@ -593,9 +650,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
 
                         <?php if ((isSuperAdmin() || isAdmin()) && !empty($allManagers)): ?>
                             <div class="col-md-6" id="managerAssignWrap">
-                                <label class="form-label small text-muted mb-1">Assigned Manager</label>
+                                <label class="form-label">Assigned manager</label>
                                 <div class="searchable-select-wrap" id="managerSelectWrap">
-                                    <input type="text" class="form-control form-control-sm searchable-input" placeholder="Search managers..." autocomplete="off">
+                                    <input type="text" class="form-control searchable-input" placeholder="Search managers…" autocomplete="off">
                                     <select name="manager_id" id="managerSelect" class="form-select form-select-sm d-none">
                                         <option value="">-- No Direct Manager / Team Default --</option>
                                         <?php foreach ($allManagers as $mgr): ?>
@@ -607,10 +664,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                                     <div class="searchable-list" id="managerSelectList"></div>
                                 </div>
                             </div>
-                            <div class="col-md-6 d-none" id="backOfficeManagerAssignWrap">
-                                <label class="form-label small text-muted mb-1">Manager Branch Access</label>
+                            <div class="col-12 d-none" id="backOfficeManagerAssignWrap">
+                                <label class="form-label">Manager branch access</label>
                                 <div class="searchable-select-wrap" id="backOfficeManagerSelectWrap">
-                                    <input type="text" class="form-control form-control-sm searchable-input" placeholder="Search managers..." autocomplete="off">
+                                    <input type="text" class="form-control searchable-input" placeholder="Search managers…" autocomplete="off">
                                     <select name="back_office_manager_ids[]" id="backOfficeManagerSelect" class="form-select form-select-sm d-none" multiple size="5">
                                         <?php foreach ($allManagers as $mgr): ?>
                                             <option value="<?= (int)$mgr['ID'] ?>" data-label="<?= htmlspecialchars($mgr['NAME']) ?> (<?= htmlspecialchars($mgr['LOGIN_ID']) ?>)" <?= in_array((int)$mgr['ID'], $selectedBackOfficeManagerIds, true) ? 'selected' : '' ?>>
@@ -619,67 +676,73 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                                         <?php endforeach; ?>
                                     </select>
                                     <div class="searchable-list" id="backOfficeManagerSelectList"></div>
-                                    <div class="form-text">Select one or more Managers. Back Office users are not assigned to a team or supervisor.</div>
+                                    <div class="form-text">Select one or more managers. Back Office users are not assigned to a team.</div>
                                 </div>
                             </div>
                         <?php endif; ?>
                     </div>
+                    </div>
                 </div>
 
-                <!-- 4. Operational Configuration -->
-                <div class="mb-4">
-                    <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom position-relative">
-                        <i class="bi bi-sliders text-primary fs-5"></i>
-                        <h6 class="fw-bold mb-0 text-dark">Operational Configuration</h6>
+                <div class="crm-card ua-section-card ua-accent-ops" id="uaSectionOps">
+                    <div class="ua-section-head">
+                        <span class="ua-section-icon"><i class="bi bi-sliders"></i></span>
+                        <div>
+                            <h2 class="ua-section-title">Limits &amp; status</h2>
+                            <p class="ua-section-desc">Calling quotas synced to the mobile app</p>
+                        </div>
                     </div>
+                    <div class="crm-card-body">
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">Package Tier <span class="text-muted">(Optional)</span></label>
-                            <input type="text" name="package" class="form-control form-control-sm" placeholder="e.g. Standard, Premium, Enterprise" value="<?= htmlspecialchars($editUser['PACKAGE'] ?? ($isEdit ? '' : 'Standard')) ?>">
+                            <label class="form-label">Package tier</label>
+                            <input type="text" name="package" class="form-control" placeholder="Standard, Premium…" value="<?= htmlspecialchars($editUser['PACKAGE'] ?? ($isEdit ? '' : 'Standard')) ?>">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">Account Status</label>
-                            <select name="status" id="statusSelect" class="form-select form-select-sm">
-                                <option value="Active" <?= ($editUser['STATUS'] ?? '')=='Active'?'selected':'' ?>>Active (Enabled)</option>
-                                <option value="Inactive" <?= ($editUser['STATUS'] ?? '')=='Inactive'?'selected':'' ?>>Inactive (Deactivated)</option>
-                                <option value="Suspended" <?= ($editUser['STATUS'] ?? '')=='Suspended'?'selected':'' ?>>Suspended (Access Blocked)</option>
+                            <label class="form-label">Account status</label>
+                            <select name="status" id="statusSelect" class="form-select">
+                                <option value="Active" <?= ($editUser['STATUS'] ?? '')=='Active'?'selected':'' ?>>Active</option>
+                                <option value="Inactive" <?= ($editUser['STATUS'] ?? '')=='Inactive'?'selected':'' ?>>Inactive</option>
+                                <option value="Suspended" <?= ($editUser['STATUS'] ?? '')=='Suspended'?'selected':'' ?>>Suspended</option>
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">Daily Calling Limit (Connected Calls) <span class="text-danger">*</span></label>
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text"><i class="bi bi-telephone-outbound text-primary"></i></span>
+                            <label class="form-label">Daily connected calls <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-telephone-outbound"></i></span>
                                 <input type="number" min="0" step="1" name="daily_calling_limit" class="form-control" value="<?= htmlspecialchars((string)($editUser['daily_calling_limit'] ?? 250)) ?>" required>
-                                <span class="input-group-text">calls/day</span>
+                                <span class="input-group-text">/ day</span>
                             </div>
-                            <div class="text-muted fs-xs mt-1">Default: 250 connected calls/day. Synced to Mobile App.</div>
+                            <div class="form-text">Default 250</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small text-muted mb-1">Monthly Disbursement Limit <span class="text-danger">*</span></label>
-                            <div class="input-group input-group-sm">
+                            <label class="form-label">Monthly disbursement <span class="text-danger">*</span></label>
+                            <div class="input-group">
                                 <span class="input-group-text">₹</span>
                                 <input type="number" min="0" step="1000" name="monthly_disbursement_limit" class="form-control" value="<?= htmlspecialchars((string)($editUser['monthly_disbursement_limit'] ?? 1500000)) ?>" required>
-                                <span class="input-group-text">INR/mo</span>
+                                <span class="input-group-text">/ mo</span>
                             </div>
-                            <div class="text-muted fs-xs mt-1">Default: ₹15,00,000 (15 Lakhs). Synced to Mobile App.</div>
+                            <div class="form-text">Default ₹15,00,000</div>
                         </div>
                     </div>
+                    </div>
                 </div>
+            </div>
+        </div>
 
-                <!-- Form Action Buttons -->
-                <div class="d-flex justify-content-end gap-2 pt-3 border-top">
-                    <a href="<?= url('modules/users/users_view.php') ?>" class="btn btn-outline-secondary btn-sm px-3">
-                        Cancel
-                    </a>
-                    <button type="submit" name="submit" class="btn btn-primary btn-sm px-4">
+        <div class="crm-card ua-form-footer mt-3">
+            <div class="crm-card-body d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
+                <span class="text-muted small mb-0"><span class="text-danger">*</span> Required fields</span>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="<?= url('modules/users/users_view.php') ?>" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                    <button type="submit" name="submit" class="btn btn-primary btn-sm">
                         <i class="bi <?= $isEdit ? 'bi-check-lg' : 'bi-person-plus' ?> me-1"></i>
-                        <?= $isEdit ? 'Save Changes' : 'Create Account' ?>
+                        <?= $isEdit ? 'Save changes' : 'Create account' ?>
                     </button>
                 </div>
-
-            </form>
+            </div>
         </div>
-    </div>
+    </form>
 </div>
 
 <?php include __DIR__ . '/../../php_scripts/footer.php'; ?>
@@ -758,6 +821,12 @@ function togglePass() {
             if (e.key === 'Escape') list.classList.remove('open');
             if (e.key === 'Enter') { e.preventDefault(); list.classList.remove('open'); }
         });
+        if (!multi && select.value) {
+            var selOpt = select.options[select.selectedIndex];
+            if (selOpt) {
+                input.value = selOpt.dataset.label || selOpt.text;
+            }
+        }
         render('');
     }
 
@@ -804,22 +873,3 @@ function togglePass() {
 })();
 </script>
 
-<style>
-/* Searchable select drop-down styling (app theme) */
-.searchable-select-wrap { position: relative; width: 100%; }
-.searchable-list {
-    position: absolute; z-index: 1055; max-height: 240px; overflow-y: auto;
-    border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 8px 8px;
-    background: #FFFFFF; box-shadow: 0 8px 24px rgba(15,23,42,0.08); display: none;
-    margin-top: 2px;
-}
-.searchable-list.open { display: block; }
-.searchable-option {
-    padding: 6px 10px; cursor: pointer; font-size: 0.875rem; color: var(--text-secondary);
-    display: flex; align-items: center; justify-content: space-between;
-}
-.searchable-option:hover { background: #FAF5FF; color: #6D45F9; }
-.searchable-option.selected { background: #F0E7FF; color: #5B21B6; font-weight: 600; }
-.searchable-option.disabled { color: #94A3B8; cursor: not-allowed; opacity: 0.6; }
-.searchable-option .opt-check { color: #5B21B6; }
-</style>

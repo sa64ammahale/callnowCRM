@@ -230,47 +230,36 @@ include __DIR__ . '/../../php_scripts/header.php';
                     <?php endif; ?>
                 </div>
             </div>
-            <!-- Standardized Filter Grid: Column 1 = Dedicated Date | Column 2+ = 2x2 Filters Grid -->
-            <div class="crm-filter-shell">
-                <div class="crm-filter-date-col">
-                    <span class="crm-filter-section-hdr"><i class="bi bi-calendar3"></i> Date Range</span>
-                    <select id="dateType" class="form-select form-select-sm" title="Choose date field to filter">
+            <div class="dm-filter-row">
+                <div class="dm-date-cluster">
+                    <span class="dm-date-label"><i class="bi bi-calendar3 me-1"></i>Date range</span>
+                    <select id="dateType" class="form-select form-select-sm dm-date-type" title="Choose date field to filter">
                         <option value="upload" <?= $dmDateType === 'upload' ? 'selected' : '' ?>>Uploaded Date</option>
                         <option value="dialed" <?= $dmDateType === 'dialed' ? 'selected' : '' ?>>Last Dialed Date</option>
                     </select>
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text px-1" style="font-size:0.68rem;">From</span>
-                        <input type="date" id="dateFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateFrom, ENT_QUOTES, 'UTF-8') ?>" title="Date From">
-                    </div>
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text px-1" style="font-size:0.68rem;">To</span>
-                        <input type="date" id="dateTo" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateTo, ENT_QUOTES, 'UTF-8') ?>" title="Date To">
-                    </div>
+                    <input type="date" id="dateFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateFrom, ENT_QUOTES, 'UTF-8') ?>" title="From" aria-label="From date">
+                    <input type="date" id="dateTo" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateTo, ENT_QUOTES, 'UTF-8') ?>" title="To" aria-label="To date">
                 </div>
-                <div class="crm-filter-main-col">
-                    <div class="crm-filters-box">
-                        <div class="crm-filter-2x2">
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                                <input type="text" id="searchQ" class="form-control border-start-0 ps-0" value="<?= htmlspecialchars($dmSearchQ, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search name, mobile, company, package...">
-                            </div>
-                            <select id="status" class="form-select form-select-sm">
-                                <option value="">All Statuses</option>
-                                <?php foreach ($statusOptions as $statusOption): ?>
-                                    <option value="<?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?>" <?= $dmStatus === $statusOption ? 'selected' : '' ?>><?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                            <select id="perPage" class="form-select form-select-sm" title="Rows per page">
-                                <option value="100" <?= $dmPerPage === 100 ? 'selected' : '' ?>>Show: 100</option>
-                                <option value="250" <?= $dmPerPage === 250 ? 'selected' : '' ?>>Show: 250</option>
-                                <option value="500" <?= $dmPerPage === 500 ? 'selected' : '' ?>>Show: 500</option>
-                                <option value="1000" <?= $dmPerPage === 1000 ? 'selected' : '' ?>>Show: 1000</option>
-                            </select>
-                            <button type="button" id="clearFiltersBtn" class="btn btn-outline-secondary btn-sm" title="Clear all filters">
-                                <i class="bi bi-arrow-counterclockwise"></i> Reset
-                            </button>
-                        </div>
-                    </div>
+                <div class="input-group input-group-sm dm-search">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" id="searchQ" class="form-control" value="<?= htmlspecialchars($dmSearchQ, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search name, mobile, company, package...">
+                </div>
+                <select id="status" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    <?php foreach ($statusOptions as $statusOption): ?>
+                        <option value="<?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?>" <?= $dmStatus === $statusOption ? 'selected' : '' ?>><?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <div class="dm-filter-actions">
+                    <select id="perPage" class="form-select form-select-sm" title="Rows per page">
+                        <option value="100" <?= $dmPerPage === 100 ? 'selected' : '' ?>>Show: 100</option>
+                        <option value="250" <?= $dmPerPage === 250 ? 'selected' : '' ?>>Show: 250</option>
+                        <option value="500" <?= $dmPerPage === 500 ? 'selected' : '' ?>>Show: 500</option>
+                        <option value="1000" <?= $dmPerPage === 1000 ? 'selected' : '' ?>>Show: 1000</option>
+                    </select>
+                    <button type="button" id="clearFiltersBtn" class="btn btn-outline-secondary btn-sm" title="Clear all filters">
+                        <i class="bi bi-arrow-counterclockwise"></i> Reset
+                    </button>
                 </div>
             </div>
         </div>

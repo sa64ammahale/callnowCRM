@@ -210,8 +210,8 @@ Custom procedural PHP + MySQL telecalling CRM. No framework. ~40 files across ro
 ### modules/users/
 | File | Purpose | Notes |
 |---|---|---|
-| `users_view.php` | List/filter users (Admin) | Prepared, escaped, Excel export. System Admin (ID=1) and other Admin accounts are non-editable (Protected badge shown). Table enhanced with client-side DataTables (search, sort, paging, copy/csv/excel/print). |
-| `users_add.php` | Add/edit user | Admin full; Supervisor limited to own team. Server-side guard prevents editing ID=1 or other Admin accounts. |
+| `users_view.php` | List/filter users (Admin) | `crm-filter-inline-row` toolbar (search + status/role/team/manager/admin/package + filter/reset). Prepared, escaped, Excel export. System Admin (ID=1) and other Admin accounts are non-editable (Protected badge shown). Table enhanced with client-side DataTables (search, sort, paging, copy/csv/excel/print). |
+| `users_add.php` | Add/edit user | Sectioned `.ua-user-form` layout (profile, credentials, access, limits), edit-mode hero summary, jump nav, sticky save bar, searchable hierarchy selects. Admin full; Supervisor limited to own team. Server-side guard prevents editing ID=1 or other Admin accounts. |
 | `DeleteRow.php` | Legacy destructive delete | **DELETED** — SQL injection + schema corruption |
 | `teams_dashboard.php` | Team CRUD + reassignment | Was missing role guard |
 | `team_members.php` | Member assignment, supervisor changes | Admin/Manager only |
@@ -222,7 +222,7 @@ Custom procedural PHP + MySQL telecalling CRM. No framework. ~40 files across ro
 | `Reports.php` | Call performance reports (gated `view_reports`) | Modern reports hub: interactive Report Navigation Directory with themed micro-icon pills & live count badges; 3-tier multi-dimensional KPI cards relocated below charts inside Overview & Trends; presets, drilldowns, Doughnut breakdown, CSV export; properly scopes `$isManager`, `$isAdmin`, `$isSupervisor`, `$isOfficer`. |
 | `call_history.php` | Real-time call logs audit trail (gated `view_reports`) | Log of all dialed calls from mobile app & web CRM; status badges, duration pills, audio playback, pagination. Table enhanced with server-side DataTables (copy/csv/excel/print); JSON endpoint at `call_history_data.php`. |
 | `ViewDialList.php` | Legacy per-user dial list | **DELETED** — broken schema + SQLi on dates |
-| `manage_activity.php` | Activity log viewer/admin | CSRF-protected, sort whitelist. Table enhanced with server-side DataTables (copy/csv/excel/print + reuse existing `?export=csv`); JSON endpoint at `manage_activity_data.php`. |
+| `manage_activity.php` | Activity log viewer/admin | CSRF-protected, sort whitelist. Unified `crm-filter-inline-row` filter strip (date range, user/action/table, search, apply/reset). Table enhanced with server-side DataTables (copy/csv/excel/print + reuse existing `?export=csv`); JSON endpoint at `manage_activity_data.php`. |
 | `call_history_data.php` | DataTables server-side JSON for call_history.php | GET-only, read-only; reuses existing WHERE/COUNT logic + role scoping; supports `length=-1` full export. |
 | `manage_activity_data.php` | DataTables server-side JSON for manage_activity.php | GET-only, read-only; reuses existing WHERE/COUNT logic + role scoping; supports `length=-1` full export. |
 
@@ -254,7 +254,7 @@ Custom procedural PHP + MySQL telecalling CRM. No framework. ~40 files across ro
 | `ViewDND.php` | Permanent DND numbers list (gated `manage_database`) | Dual-database listing (queries `temporary_database` & `main_database` for 'Do Not Call'/'DND'/'DNC' and `dnd_registry`), origin badges (Main DB vs Temp DB), search, pagination, CSRF-protected. Conditional phone masking with reveal button for non-admins. Table enhanced with server-side DataTables (copy/csv/excel/print); JSON endpoint at `ViewDND_data.php`. |
 | `ViewDND_data.php` | DataTables server-side JSON for ViewDND.php | GET-only, read-only; DND union (TEMP+MAIN+dnd_registry) SELECT/COUNT + search; returns permanent DND status badge (restoration disabled); supports `length=-1` full export. |
 | `data_management_temporary.php` | AJAX CRUD on TEMPORARY_DATABASE | Was missing role guard; now Admin/Manager |
-| `data_management_main.php` | Main DB DataTables view + bulk ops | Compact 2-tier toolbar matching Temp DB layout, date range filtering (`upload` vs `dialed`), debounced search, per-page selector, row click to `#editModal`, Quick Export dropdown (`Copy`, `CSV`, `Excel`), `Export Filtered CSV`, and `Export Full DB` redirect. Phone masking applied for non-admins. |
+| `data_management_main.php` | Main DB DataTables view + bulk ops | Compact 2-tier toolbar; unified `dm-filter-row` strip (date type + range, search, status, show/reset at 34px) aligned with Temp DB. Date range filtering (`upload` vs `dialed`), debounced search, per-page selector, row click to `#editModal`, Quick Export dropdown (`Copy`, `CSV`, `Excel`), `Export Filtered CSV`, and `Export Full DB` redirect. Phone masking applied for non-admins. |
 | `add_update_status.php` | Insert/Update + bulk status by ID range (Admin) | CSRF-protected |
 | `add_single_number.php` | Add/Edit single customer record | Now role-guarded |
 
