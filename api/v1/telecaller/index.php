@@ -1697,7 +1697,8 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         }
         $bankRmName = $canEditBank ? trim((string)($input['bank_rm_name'] ?? '')) : '';
         $dsaName = $canEditBank ? trim((string)($input['dsa_name'] ?? '')) : '';
-        $loginMode = $canEditBank ? trim((string)($input['login_mode'] ?? '')) : '';
+        $rawLoginMode = $canEditBank ? strtoupper(trim((string)($input['login_mode'] ?? ''))) : '';
+        $loginMode = ($rawLoginMode !== '' && in_array($rawLoginMode, loginModeOptions(), true)) ? $rawLoginMode : null;
         $loginLocation = $canEditBank ? trim((string)($input['login_location'] ?? '')) : '';
         $loanAppNo = $canEditBank ? trim((string)($input['loan_app_no'] ?? '')) : '';
 
@@ -1745,18 +1746,22 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                         net_salary, salary_account, priority, lead_stage, next_followup_at, remarks, custom_fields_json, stage_dates,
                         created_by, updated_by, created_at, updated_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
-                    if ($lStmt) {
-                        $lStmt->bind_param('isssssiisssssssssssssssssssssssii',
-                            $createdId, $name, $mobile, $company, $otherInfo, $otherInfo2, $userId, $userId,
-                            $leadStatusNew, $leadStageNew, $package, $loanType, $loanTenure, $promoCode, $btDetails,
-                            $loginDate, $loginBank, $bankName, $bankRmName, $dsaName, $loginMode, $loginLocation, $loanAppNo,
-                            $netSalary, $salaryAccount, $priority, $leadStage, $nextFollowupAt, $remarksText, $customFieldsJson, $apiStageDates,
-                            $userId, $userId
-                        );
-                        $lStmt->execute();
-                        $newLeadId = (int)$lStmt->insert_id;
-                        $lStmt->close();
+                    if (!$lStmt) {
+                        apiError(500, 'Failed to prepare lead insert.');
                     }
+                    $lStmt->bind_param('isssssiisssssssssssssssssssssssii',
+                        $createdId, $name, $mobile, $company, $otherInfo, $otherInfo2, $userId, $userId,
+                        $leadStatusNew, $leadStageNew, $package, $loanType, $loanTenure, $promoCode, $btDetails,
+                        $loginDate, $loginBank, $bankName, $bankRmName, $dsaName, $loginMode, $loginLocation, $loanAppNo,
+                        $netSalary, $salaryAccount, $priority, $leadStage, $nextFollowupAt, $remarksText, $customFieldsJson, $apiStageDates,
+                        $userId, $userId
+                    );
+                    if (!$lStmt->execute()) {
+                        $lStmt->close();
+                        apiError(500, 'Failed to save lead.');
+                    }
+                    $newLeadId = (int)$lStmt->insert_id;
+                    $lStmt->close();
                 } else {
                     $newLeadId = (int)$lExist['lead_id'];
                     $existingCf = !empty($lExist['custom_fields_json']) ? (json_decode((string)$lExist['custom_fields_json'], true) ?: []) : [];
@@ -1800,39 +1805,43 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                         updated_by = ?,
                         updated_at = NOW()
                         WHERE lead_id = ?");
-                    if ($lUpd) {
-                        $lUpd->bind_param('sssssssssssssssssssssssssssssssssssssssssssssssii',
-                            $name, $name,
-                            $mobile, $mobile,
-                            $company, $company,
-                            $otherInfo, $otherInfo,
-                            $otherInfo2, $otherInfo2,
-                            $package, $package,
-                            $loanType, $loanType,
-                            $loanTenure, $loanTenure,
-                            $promoCode, $promoCode,
-                            $btDetails, $btDetails,
-                            $loginDate,
-                            $loginBank, $loginBank,
-                            $bankName, $bankName,
-                            $bankRmName, $bankRmName,
-                            $dsaName, $dsaName,
-                            $loginMode, $loginMode,
-                            $loginLocation, $loginLocation,
-                            $loanAppNo, $loanAppNo,
-                            $netSalary, $netSalary,
-                            $salaryAccount, $salaryAccount,
-                            $priority, $priority,
-                            $leadStage, $leadStage,
-                            $nextFollowupAt,
-                            $remarksText, $remarksText,
-                            $customFieldsJson,
-                            $userId,
-                            $newLeadId
-                        );
-                        $lUpd->execute();
-                        $lUpd->close();
+                    if (!$lUpd) {
+                        apiError(500, 'Failed to prepare lead update.');
                     }
+                    $lUpd->bind_param('sssssssssssssssssssssssssssssssssssssssssssssssii',
+                        $name, $name,
+                        $mobile, $mobile,
+                        $company, $company,
+                        $otherInfo, $otherInfo,
+                        $otherInfo2, $otherInfo2,
+                        $package, $package,
+                        $loanType, $loanType,
+                        $loanTenure, $loanTenure,
+                        $promoCode, $promoCode,
+                        $btDetails, $btDetails,
+                        $loginDate,
+                        $loginBank, $loginBank,
+                        $bankName, $bankName,
+                        $bankRmName, $bankRmName,
+                        $dsaName, $dsaName,
+                        $loginMode, $loginMode,
+                        $loginLocation, $loginLocation,
+                        $loanAppNo, $loanAppNo,
+                        $netSalary, $netSalary,
+                        $salaryAccount, $salaryAccount,
+                        $priority, $priority,
+                        $leadStage, $leadStage,
+                        $nextFollowupAt,
+                        $remarksText, $remarksText,
+                        $customFieldsJson,
+                        $userId,
+                        $newLeadId
+                    );
+                    if (!$lUpd->execute()) {
+                        $lUpd->close();
+                        apiError(500, 'Failed to update lead.');
+                    }
+                    $lUpd->close();
                 }
             }
         }

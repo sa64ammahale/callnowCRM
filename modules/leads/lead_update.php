@@ -321,7 +321,7 @@ try {
     $loginBankName = $payload['login_bank_name'];
     $leadStageNew = $payload['lead_stage_new'];
     $leadStatusNew = $payload['lead_status_new'];
-    $loginMode = $payload['login_mode'];
+    $loginMode = $payload['login_mode'] !== '' ? $payload['login_mode'] : null;
     $loanType = $payload['loan_type'];
     $loanAppNo = $payload['loan_app_no'];
     $loginLocation = $payload['login_location'];
@@ -331,9 +331,9 @@ try {
     $dsaName = $payload['dsa_name'];
     $otherInfo2 = $payload['other_info_2'];
     $nextFollowupAt = $payload['next_followup_at'];
-    $loginStatus = $payload['login_status'];
+    $loginStatus = $payload['login_status'] !== '' ? $payload['login_status'] : null;
     $reworkFlag = $payload['rework_flag'];
-    $reworkStage = $payload['rework_stage'];
+    $reworkStage = $payload['rework_stage'] !== '' ? $payload['rework_stage'] : null;
     $updatedBy = USER_ID;
     mysqli_stmt_bind_param(
         $stmt,

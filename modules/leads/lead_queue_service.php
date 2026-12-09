@@ -585,26 +585,22 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
 
     if ($canEditBank) {
         $loginBankName = trim((string)($payload['login_bank_name'] ?? ''));
-        $loginMode = strtoupper(trim((string)($payload['login_mode'] ?? '')));
-        if ($loginMode !== '' && !in_array($loginMode, loginModeOptions(), true)) {
-            $loginMode = '';
-        }
+        $rawLoginMode = strtoupper(trim((string)($payload['login_mode'] ?? '')));
+        $loginMode = ($rawLoginMode !== '' && in_array($rawLoginMode, loginModeOptions(), true)) ? $rawLoginMode : null;
         $loanAppNo = trim((string)($payload['loan_app_no'] ?? ''));
         $loginLocation = trim((string)($payload['login_location'] ?? ''));
         $bankRmName = trim((string)($payload['bank_rm_name'] ?? ''));
         $dsaName = trim((string)($payload['dsa_name'] ?? ''));
-        $loginStatus = strtoupper(trim((string)($payload['login_status'] ?? '')));
-        if ($loginStatus !== '' && !in_array($loginStatus, ['PENDING', 'SUCCESS', 'REWORK_PENDING', 'REJECTED'], true)) {
-            $loginStatus = '';
-        }
+        $rawLoginStatus = strtoupper(trim((string)($payload['login_status'] ?? '')));
+        $loginStatus = ($rawLoginStatus !== '' && in_array($rawLoginStatus, ['PENDING', 'SUCCESS', 'REWORK_PENDING', 'REJECTED'], true)) ? $rawLoginStatus : null;
     } else {
         $loginBankName = '';
-        $loginMode = '';
+        $loginMode = null;
         $loanAppNo = '';
         $loginLocation = '';
         $bankRmName = '';
         $dsaName = '';
-        $loginStatus = '';
+        $loginStatus = null;
     }
 
     $isFinal = ($salesStage === 'REJECT') || in_array((string)$caseStatus, ['DISBURSED', 'REJECT'], true);

@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-09): Strict-mode ENUM empty-string fix on lead create/update
+- `modules/leads/lead_queue_service.php`, `modules/leads/lead_update.php`, `api/v1/telecaller/index.php`: `crmEnableStrictMode()` (`STRICT_TRANS_TABLES`) rejected `''` (empty string) for nullable ENUM columns (`login_mode`, `login_status`, `rework_stage`), causing `INSERT`/`UPDATE` into `leads` to fail while `api/v1/telecaller/index.php` (`POST /leads`) still returned HTTP 201 `"Lead created successfully"` after inserting only into `main_database`/`temporary_database`. Normalized empty ENUM values to `null` across all three files and made `POST /leads` return HTTP 500 if `$lStmt`/`$lUpd` prepare or execute fails.
+
 ## Completed Fix (2026-12-09): Sales Leads sales-only stages, edit scoping & Send to Login button
 - `modules/leads/lead_sheet.php`: When `$isSalesMode` is true (`sales_leads.php`), the card **View** progress rail shows only Sales stages (`NEW`, `FOLLOWUP`, `DOC_PICKUP`, plus `REWORK`/`REJECT` when active); `#sheetQuickEditModal` hides `Login / case status` and `Login status` (preserving hidden values); and the expand panel footer renders a **Send to Login** (`push_to_login_queue`) button stacked above **Edit** once a lead reaches `DOC_PICKUP` (or `REWORK`).
 - `modules/leads/lead_view.php`, `modules/leads/lead_update.php`: Opening a lead with `?mode=sales` (linked from Sales Leads cards) scopes the workflow stepper and stage form to Sales stages only (hiding `Login / Case Status` and `Login Status`) and preserves `mode=sales` across saves.
