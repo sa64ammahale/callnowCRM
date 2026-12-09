@@ -1150,7 +1150,7 @@ function getLeadDateFilterConfig(?string $range = null, ?string $from = null, ?s
         $range = 'this_month';
     }
 
-    $col = "COALESCE({$tableAlias}.updated_at, {$tableAlias}.created_at)";
+    $col = "COALESCE(CONCAT({$tableAlias}.login_date, ' 00:00:00'), {$tableAlias}.created_at, {$tableAlias}.updated_at)";
     $sql = "1=1";
     $label = "This Month";
     $startDate = null;
@@ -1271,22 +1271,33 @@ function parseLeadFilterMultiValues($raw, bool $intOnly = false): array
     return array_values(array_unique($result));
 }
 
-function appendLeadMultiFilterClauses(array &$whereClauses, string &$types, array &$values, array $input): array
+function appendLeadMultiFilterClauses(array &$whereClauses, string &$types, array &$values, array $input, string $mode = 'all'): array
 {
+    $mode = strtolower(trim($mode));
     $banks = parseLeadFilterMultiValues($input['bank'] ?? null);
     if (!empty($banks)) {
         $ph = implode(', ', array_fill(0, count($banks), '?'));
-        $whereClauses[] = "(l.login_bank_name IN ({$ph}) OR l.bank_name IN ({$ph}))";
-        $types .= str_repeat('s', count($banks) * 2);
-        $values = array_merge($values, $banks, $banks);
+        $whereClauses[] = "COALESCE(NULLIF(l.login_bank_name, ''), NULLIF(l.bank_name, ''), '') IN ({$ph})";
+        $types .= str_repeat('s', count($banks));
+        $values = array_merge($values, $banks);
     }
 
     $statuses = array_values(array_unique(array_map('strtoupper', parseLeadFilterMultiValues($input['status'] ?? null))));
     if (!empty($statuses)) {
         $ph = implode(', ', array_fill(0, count($statuses), '?'));
-        $whereClauses[] = "(l.login_case_status IN ({$ph}) OR l.lead_stage_new IN ({$ph}) OR l.lead_status_new IN ({$ph}))";
-        $types .= str_repeat('s', count($statuses) * 3);
-        $values = array_merge($values, $statuses, $statuses, $statuses);
+        if ($mode === 'sales') {
+            $whereClauses[] = "COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW') IN ({$ph})";
+            $types .= str_repeat('s', count($statuses));
+            $values = array_merge($values, $statuses);
+        } elseif ($mode === 'login') {
+            $whereClauses[] = "l.login_case_status IN ({$ph})";
+            $types .= str_repeat('s', count($statuses));
+            $values = array_merge($values, $statuses);
+        } else {
+            $whereClauses[] = "(l.login_case_status IN ({$ph}) OR ((l.login_case_status IS NULL OR l.login_case_status = '') AND COALESCE(NULLIF(l.lead_stage_new, ''), 'NEW') IN ({$ph})))";
+            $types .= str_repeat('s', count($statuses) * 2);
+            $values = array_merge($values, $statuses, $statuses);
+        }
     }
 
     $officerIds = parseLeadFilterMultiValues($input['officer_id'] ?? $input['assigned_to'] ?? null, true);

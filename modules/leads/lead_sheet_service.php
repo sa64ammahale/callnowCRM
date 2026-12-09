@@ -16,9 +16,9 @@ function buildLeadSheetTabCondition(string $tab, string $mode = 'all'): string
             ? "((l.login_case_status IS NULL OR l.login_case_status = '') AND (l.lead_stage_new = 'REWORK' OR l.rework_flag = 1))"
             : "(l.login_case_status = 'REWORK' OR (l.rework_flag = 1 AND (l.login_case_status IS NULL OR l.login_case_status NOT IN ('DISBURSED', 'REJECT'))))",
         'login_cases' => "l.login_case_status IN ('LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED')",
-        'disbursed' => "(l.login_case_status = 'DISBURSED' OR l.lead_status_new = 'DISBURSED')",
-        'rejected' => "(l.login_case_status = 'REJECT' OR l.lead_stage_new = 'REJECT' OR l.lead_status_new = 'REJECT')",
-        'sanctioned' => "(l.login_case_status = 'SANCTIONED' OR l.lead_status_new = 'SANCTIONED')",
+        'disbursed' => "l.login_case_status = 'DISBURSED'",
+        'rejected' => $mode === 'sales' ? "l.lead_stage_new = 'REJECT'" : "l.login_case_status = 'REJECT'",
+        'sanctioned' => "l.login_case_status = 'SANCTIONED'",
         'hold_abnd' => "l.login_case_status = 'HOLD'",
         default => '1=1',
     };
@@ -329,7 +329,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     $facetTypes = $baseTypes;
     $facetValues = $baseValues;
 
-    appendLeadMultiFilterClauses($facetWhere, $facetTypes, $facetValues, $params);
+    appendLeadMultiFilterClauses($facetWhere, $facetTypes, $facetValues, $params, $mode);
 
     if ($search !== '') {
         $like = '%' . $search . '%';
@@ -602,7 +602,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
         $rows[] = $r;
     }
 
-    $kpiSummary = fetchLeadSheetKpiSummaryFromWhere($link, $joins, $baseSqlWhere, $baseTypes, $baseValues, $mode);
+    $kpiSummary = fetchLeadSheetKpiSummaryFromWhere($link, $joins, $facetSqlWhere, $facetTypes, $facetValues, $mode);
 
     return [
         'recordsTotal' => $recordsTotal,
