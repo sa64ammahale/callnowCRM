@@ -213,6 +213,11 @@ if (!function_exists('getTenantConnection')) {
         }
 
         mysqli_set_charset($link, 'utf8mb4');
+        if (function_exists('crmEnableStrictMode')) {
+            crmEnableStrictMode($link);
+        } else {
+            error_log('getTenantConnection: STRICT_TRANS_TABLES not applied; crmEnableStrictMode is not loaded');
+        }
         @mysqli_query($link, "SET time_zone = '+05:30'");
 
         $tenantLinks[$resolvedCode] = $link;

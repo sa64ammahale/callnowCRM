@@ -98,4 +98,14 @@ if (!str_contains($api, 'ensureLoginSchemaHeal($link)')) {
     heal_fail('api login does not call ensureLoginSchemaHeal');
 }
 
+$modeRes = $link->query('SELECT @@SESSION.sql_mode AS m');
+$modeRow = $modeRes ? $modeRes->fetch_assoc() : null;
+if (!str_contains((string)($modeRow['m'] ?? ''), 'STRICT_TRANS_TABLES')) {
+    heal_fail('session sql_mode is missing STRICT_TRANS_TABLES');
+}
+$tenantSrc = file_get_contents(__DIR__ . '/../php_scripts/tenant.php');
+if (!str_contains($tenantSrc, 'STRICT_TRANS_TABLES')) {
+    heal_fail('getTenantConnection does not set STRICT_TRANS_TABLES');
+}
+
 echo "PASS login schema heal on {$dbName}\n";

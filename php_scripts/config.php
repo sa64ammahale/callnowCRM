@@ -46,27 +46,6 @@ date_default_timezone_set('Asia/Kolkata');
         startAppSession();
     }
 
-    $DB_SERVERNAME = getenv('DB_SERVERNAME') ?: (getenv('DB_HOST') ?: "localhost");
-    $DB_PORT = getenv('DB_PORT') ?: "3306";
-    $DB_USERNAME = getenv('DB_USERNAME') ?: "root";
-    $DB_PASSWORD = getenv('DB_PASSWORD') !== false ? (string)getenv('DB_PASSWORD') : "";
-    $DB_NAME = getenv('DB_NAME') ?: "callnow_incredit";
-
-    if (getenv('DB_NAME') && str_starts_with(getenv('DB_NAME'), 'callnow_audit_')) {
-        $link = mysqli_connect($DB_SERVERNAME, $DB_USERNAME, $DB_PASSWORD, getenv('DB_NAME'), (int)$DB_PORT);
-        if ($link === false) {
-            if (defined('APP_DEBUG') && APP_DEBUG) {
-                die("ERROR: Could Not Connect to Database, Reason:- " . mysqli_connect_error());
-            }
-            die("ERROR: Could not connect to the database. Please contact the administrator.");
-        }
-        mysqli_set_charset($link, 'utf8mb4');
-        @mysqli_query($link, "SET time_zone = '+05:30'");
-        mysqli_report(MYSQLI_REPORT_OFF);
-    } else {
-        $link = getTenantConnection();
-    }
-
     $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
         || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
         || (isset($_SERVER['HTTP_X_FORWARDED_SSL']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_SSL']) === 'on')
@@ -245,6 +224,32 @@ date_default_timezone_set('Asia/Kolkata');
         }
     }
     unset($__cn_tbl, $__cn_k, $__cn_v, $__cn_cur);
+
+    if (!function_exists('ensureLoginSchemaHeal')) {
+        require_once __DIR__ . '/login_schema_heal.php';
+    }
+
+    $DB_SERVERNAME = getenv('DB_SERVERNAME') ?: (getenv('DB_HOST') ?: "localhost");
+    $DB_PORT = getenv('DB_PORT') ?: "3306";
+    $DB_USERNAME = getenv('DB_USERNAME') ?: "root";
+    $DB_PASSWORD = getenv('DB_PASSWORD') !== false ? (string)getenv('DB_PASSWORD') : "";
+    $DB_NAME = getenv('DB_NAME') ?: "callnow_incredit";
+
+    if (getenv('DB_NAME') && str_starts_with(getenv('DB_NAME'), 'callnow_audit_')) {
+        $link = mysqli_connect($DB_SERVERNAME, $DB_USERNAME, $DB_PASSWORD, getenv('DB_NAME'), (int)$DB_PORT);
+        if ($link === false) {
+            if (defined('APP_DEBUG') && APP_DEBUG) {
+                die("ERROR: Could Not Connect to Database, Reason:- " . mysqli_connect_error());
+            }
+            die("ERROR: Could not connect to the database. Please contact the administrator.");
+        }
+        mysqli_set_charset($link, 'utf8mb4');
+        crmEnableStrictMode($link);
+        @mysqli_query($link, "SET time_zone = '+05:30'");
+        mysqli_report(MYSQLI_REPORT_OFF);
+    } else {
+        $link = getTenantConnection();
+    }
 
     // ─────────────────────────────────────────────────────────────
     // Shared AJAX helpers. Call api_init() at the top of any JSON

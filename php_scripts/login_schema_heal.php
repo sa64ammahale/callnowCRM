@@ -2,7 +2,28 @@
 
 require_once __DIR__ . '/config.php';
 
+function crmEnableStrictMode(mysqli $link): void {
+    $res = $link->query('SELECT @@SESSION.sql_mode AS m');
+    $row = $res ? $res->fetch_assoc() : null;
+    $mode = (string)($row['m'] ?? '');
+    if (str_contains($mode, 'STRICT_TRANS_TABLES')) {
+        return;
+    }
+    $next = $mode === '' ? 'STRICT_TRANS_TABLES' : $mode . ',STRICT_TRANS_TABLES';
+    $stmt = $link->prepare('SET SESSION sql_mode = ?');
+    if (!$stmt) {
+        error_log('strict sql_mode prepare: ' . $link->error);
+        return;
+    }
+    $stmt->bind_param('s', $next);
+    if (!$stmt->execute()) {
+        error_log('strict sql_mode: ' . $stmt->error);
+    }
+    $stmt->close();
+}
+
 function ensureLoginSchemaHeal(mysqli $link): bool {
+    crmEnableStrictMode($link);
     static $done = false;
     if ($done) {
         return true;
