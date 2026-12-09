@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-09): Self-healing nullable lead workflow columns
+- `modules/leads/lead_common.php`: Added `healLeadNullableColumns()` (run in `ensureLeadModuleSchema()` under marker `lead_module_schema_ready_20261209_nullable_heal`) and `healLeadSchemaOnError()` to detect and `MODIFY COLUMN ... NULL DEFAULT NULL` any legacy `NOT NULL` workflow columns (`rework_stage`, `login_case_status`, `login_mode`, `login_status`, `pushed_to_login_at`, `pushed_to_login_by`, `locked_at`, `locked_by`, `cust_id`, `parent_lead_id`, `back_office_user_id`, `rework_reason`, `stage_dates`, `login_date`).
+- `modules/leads/lead_queue_service.php`: `pushLeadToLoginQueue()` and `cloneLeadToBank()` automatically invoke `healLeadSchemaOnError()` and retry once on `cannot be null` / `Unknown column` / `Data truncated` errors.
+
 ## Completed Fix (2026-12-09): Strict-mode ENUM empty-string fix on lead create/update
 - `modules/leads/lead_queue_service.php`, `modules/leads/lead_update.php`, `api/v1/telecaller/index.php`: `crmEnableStrictMode()` (`STRICT_TRANS_TABLES`) rejected `''` (empty string) for nullable ENUM columns (`login_mode`, `login_status`, `rework_stage`), causing `INSERT`/`UPDATE` into `leads` to fail while `api/v1/telecaller/index.php` (`POST /leads`) still returned HTTP 201 `"Lead created successfully"` after inserting only into `main_database`/`temporary_database`. Normalized empty ENUM values to `null` across all three files and made `POST /leads` return HTTP 500 if `$lStmt`/`$lUpd` prepare or execute fails.
 

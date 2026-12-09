@@ -10,7 +10,7 @@ function ensureLeadModuleSchema(mysqli $link): void
         return;
     }
     ensureLeadCustomizerSchema($link);
-    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261209_stage_dates')) {
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261209_nullable_heal')) {
         $done = true;
         return;
     }
@@ -58,9 +58,11 @@ function ensureLeadModuleSchema(mysqli $link): void
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
     $columns = [];
+    $columnMeta = [];
     $result = mysqli_query($link, "SHOW COLUMNS FROM " . tn('TBL_LEADS'));
     while ($result && ($row = mysqli_fetch_assoc($result))) {
         $columns[$row['Field']] = $row['Type'];
+        $columnMeta[$row['Field']] = $row;
     }
 
     $addColumn = static function (string $name, string $definition) use ($link, &$columns): void {
@@ -129,6 +131,7 @@ function ensureLeadModuleSchema(mysqli $link): void
     $addColumn('locked_by', "INT NULL AFTER locked_at");
     $addColumn('other_info_2', "VARCHAR(255) NULL AFTER locked_by");
     $addColumn('stage_dates', "LONGTEXT NULL");
+    healLeadNullableColumns($link, $columnMeta);
 
     if (isset($columns['login_mode']) && stripos($columns['login_mode'], "'EXPRESS'") === false) {
         mysqli_query($link, "ALTER TABLE " . tn('TBL_LEADS') . " MODIFY COLUMN login_mode ENUM('ONLINE','MAIL','EXPRESS','PHYSICALLY') DEFAULT NULL");
@@ -287,9 +290,75 @@ function ensureLeadModuleSchema(mysqli $link): void
     }
 
     if (function_exists('crmMarkSchema')) {
-        crmMarkSchema($link, 'lead_module_schema_ready_20261209_stage_dates');
+        crmMarkSchema($link, 'lead_module_schema_ready_20261209_nullable_heal');
     }
     $done = true;
+}
+
+function healLeadNullableColumns(mysqli $link, ?array $columnMeta = null): bool
+{
+    $table = tn('TBL_LEADS');
+    if ($columnMeta === null) {
+        $columnMeta = [];
+        $res = mysqli_query($link, "SHOW COLUMNS FROM {$table}");
+        while ($res && ($row = mysqli_fetch_assoc($res))) {
+            $columnMeta[$row['Field']] = $row;
+        }
+    }
+
+    $nullableSpecs = [
+        'rework_stage' => "ENUM('INTERNAL','BANK') NULL DEFAULT NULL",
+        'login_case_status' => "ENUM('LOGIN_QUEUE','REWORK','LOGIN','HOLD','PENDING','BANK_UNDERWRITING','SANCTIONED','DISBURSED','REJECT') NULL DEFAULT NULL",
+        'login_mode' => "ENUM('ONLINE','MAIL','EXPRESS','PHYSICALLY') NULL DEFAULT NULL",
+        'login_status' => "ENUM('PENDING','SUCCESS','REWORK_PENDING','REJECTED') NULL DEFAULT NULL",
+        'pushed_to_login_at' => "DATETIME NULL DEFAULT NULL",
+        'pushed_to_login_by' => "INT NULL DEFAULT NULL",
+        'locked_at' => "DATETIME NULL DEFAULT NULL",
+        'locked_by' => "INT NULL DEFAULT NULL",
+        'cust_id' => "INT NULL DEFAULT NULL",
+        'parent_lead_id' => "INT NULL DEFAULT NULL",
+        'back_office_user_id' => "INT NULL DEFAULT NULL",
+        'rework_reason' => "TEXT NULL",
+        'stage_dates' => "LONGTEXT NULL",
+        'login_date' => "DATE NULL DEFAULT NULL",
+    ];
+
+    $healed = false;
+    foreach ($nullableSpecs as $colName => $definition) {
+        if (!isset($columnMeta[$colName])) {
+            if (mysqli_query($link, "ALTER TABLE {$table} ADD COLUMN {$colName} {$definition}")) {
+                $healed = true;
+            }
+            continue;
+        }
+        $isNull = strtoupper((string)($columnMeta[$colName]['Null'] ?? 'YES'));
+        if ($isNull === 'NO') {
+            $existingType = trim((string)($columnMeta[$colName]['Type'] ?? ''));
+            $modifyDef = $definition;
+            if ($colName === 'rework_stage' && $existingType !== '' && stripos($existingType, 'enum') === 0) {
+                $modifyDef = "ENUM('INTERNAL','BANK') NULL DEFAULT NULL";
+                mysqli_query($link, "UPDATE {$table} SET rework_stage = NULL WHERE rework_stage = ''");
+            } elseif (in_array($colName, ['login_mode', 'login_status', 'login_case_status'], true)) {
+                mysqli_query($link, "UPDATE {$table} SET {$colName} = NULL WHERE {$colName} = ''");
+            }
+            if (mysqli_query($link, "ALTER TABLE {$table} MODIFY COLUMN {$colName} {$modifyDef}")) {
+                $healed = true;
+            }
+        }
+    }
+    return $healed;
+}
+
+function healLeadSchemaOnError(mysqli $link, string $errorMessage): bool
+{
+    if (
+        stripos($errorMessage, 'cannot be null') !== false
+        || stripos($errorMessage, 'Unknown column') !== false
+        || stripos($errorMessage, 'Data truncated') !== false
+    ) {
+        return healLeadNullableColumns($link);
+    }
+    return false;
 }
 
 function resolveLeadActiveStageKey(?string $salesStage, ?string $caseStatus): string

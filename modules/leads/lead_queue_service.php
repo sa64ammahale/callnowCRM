@@ -149,30 +149,42 @@ function pushLeadToLoginQueue(mysqli $link, int $leadId, int $actorId, string $a
         $stageDatesJson = appendLeadStageDate($stageDatesJson, 'LOGIN_QUEUE', $actorId);
     }
 
-    $stmt = mysqli_prepare(
-        $link,
-        "UPDATE " . tn('TBL_LEADS') . "
+    $sql = "UPDATE " . tn('TBL_LEADS') . "
          SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?,
              stage_dates = ?,
              pushed_to_login_at = NOW(), pushed_to_login_by = ?,
              rework_flag = 0, rework_stage = NULL,
              is_locked_final = 0, locked_at = NULL, locked_by = NULL,
              updated_by = ?, updated_at = NOW()
-         WHERE lead_id = ?"
-    );
-    if (!$stmt) {
-        $prepErr = mysqli_error($link);
-        error_log("pushLeadToLoginQueue prepare failed for lead #{$leadId}: {$prepErr}");
-        return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Login Queue' . ($prepErr !== '' ? ": {$prepErr}" : '.')];
-    }
-    mysqli_stmt_bind_param($stmt, 'sssssiii', $salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $leadId);
-    if (!mysqli_stmt_execute($stmt)) {
-        $execErr = mysqli_stmt_error($stmt) ?: mysqli_error($link);
+         WHERE lead_id = ?";
+    $executed = false;
+    $lastErr = '';
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        $stmt = mysqli_prepare($link, $sql);
+        if (!$stmt) {
+            $lastErr = mysqli_error($link);
+            if ($attempt === 0 && function_exists('healLeadSchemaOnError') && healLeadSchemaOnError($link, $lastErr)) {
+                continue;
+            }
+            break;
+        }
+        mysqli_stmt_bind_param($stmt, 'sssssiii', $salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $leadId);
+        if (mysqli_stmt_execute($stmt)) {
+            mysqli_stmt_close($stmt);
+            $executed = true;
+            break;
+        }
+        $lastErr = mysqli_stmt_error($stmt) ?: mysqli_error($link);
         mysqli_stmt_close($stmt);
-        error_log("pushLeadToLoginQueue execute failed for lead #{$leadId}: {$execErr}");
-        return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Login Queue' . ($execErr !== '' ? ": {$execErr}" : '.')];
+        if ($attempt === 0 && function_exists('healLeadSchemaOnError') && healLeadSchemaOnError($link, $lastErr)) {
+            continue;
+        }
+        break;
     }
-    mysqli_stmt_close($stmt);
+    if (!$executed) {
+        error_log("pushLeadToLoginQueue failed for lead #{$leadId}: {$lastErr}");
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Login Queue' . ($lastErr !== '' ? ": {$lastErr}" : '.')];
+    }
 
     $auditText = ($currentCase === 'REWORK' || $currentSalesStage === 'REWORK')
         ? "Re-pushed from Rework to Login Queue" . ($note !== '' ? " — {$note}" : '')
@@ -516,23 +528,34 @@ function cloneLeadToBank(mysqli $link, int $leadId, int $actorId, string $actorR
                 NOW(), ?, NOW(), NOW()
             )";
 
-    $stmt = mysqli_prepare($link, $sql);
-    if (!$stmt) {
-        return ['ok' => false, 'code' => 500, 'message' => 'Failed to prepare clone statement.'];
-    }
-
     $types = str_repeat('s', count($copyCols)) . 'siiiiii';
     $params = array_merge($vals, [$cloneStageDates, $leadId, $boUser, $boTeamId, $actorId, $actorId, $actorId]);
-    mysqli_stmt_bind_param($stmt, $types, ...$params);
 
-    if (!mysqli_stmt_execute($stmt)) {
-        $execErr = mysqli_stmt_error($stmt) ?: mysqli_error($link);
+    $newId = 0;
+    $lastErr = '';
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        $stmt = mysqli_prepare($link, $sql);
+        if (!$stmt) {
+            $lastErr = mysqli_error($link);
+            if ($attempt === 0 && function_exists('healLeadSchemaOnError') && healLeadSchemaOnError($link, $lastErr)) {
+                continue;
+            }
+            return ['ok' => false, 'code' => 500, 'message' => 'Failed to prepare clone statement' . ($lastErr !== '' ? ": {$lastErr}" : '.')];
+        }
+        mysqli_stmt_bind_param($stmt, $types, ...$params);
+        if (mysqli_stmt_execute($stmt)) {
+            $newId = (int)mysqli_insert_id($link);
+            mysqli_stmt_close($stmt);
+            break;
+        }
+        $lastErr = mysqli_stmt_error($stmt) ?: mysqli_error($link);
         mysqli_stmt_close($stmt);
-        error_log("cloneLeadToBank execute failed for lead #{$leadId}: {$execErr}");
-        return ['ok' => false, 'code' => 500, 'message' => 'Failed to clone lead for another bank' . ($execErr !== '' ? ": {$execErr}" : '.')];
+        if ($attempt === 0 && function_exists('healLeadSchemaOnError') && healLeadSchemaOnError($link, $lastErr)) {
+            continue;
+        }
+        error_log("cloneLeadToBank execute failed for lead #{$leadId}: {$lastErr}");
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to clone lead for another bank' . ($lastErr !== '' ? ": {$lastErr}" : '.')];
     }
-    $newId = (int)mysqli_insert_id($link);
-    mysqli_stmt_close($stmt);
 
     $bankLabel = trim((string)($overrides['login_bank_name'] ?? ''));
     $auditText = "Cloned lead #{$leadId} into new bank login #{$newId}" . ($bankLabel !== '' ? " ({$bankLabel})" : '');
