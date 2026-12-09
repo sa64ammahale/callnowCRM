@@ -362,7 +362,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 .ls-filter-row {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: flex-start;
     gap: 0.45rem;
 }
@@ -1197,7 +1197,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-qe-modal {
     border: none;
     border-radius: 14px;
-    overflow: hidden;
+    overflow: visible;
     box-shadow: 0 24px 48px rgba(15, 23, 42, 0.18);
 }
 .ls-qe-modal-header {
@@ -1306,7 +1306,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     }
 }
 @media (max-width: 767.98px) {
-    .ls-filter-card-v2 {
+    .ls-filter-card-v4 {
         padding: 0.65rem 0.75rem;
     }
     .ls-filter-top-row {
@@ -1319,21 +1319,20 @@ include __DIR__ . '/../../php_scripts/header.php';
         width: 100%;
         justify-content: flex-end;
     }
-    .ls-filter-period-row,
-    .ls-filter-queue-row {
+    .ls-filter-row.ls-filter-row-scroll {
         flex-wrap: nowrap;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
         padding-bottom: 0.15rem;
     }
-    .ls-filter-period-row::-webkit-scrollbar,
-    .ls-filter-queue-row::-webkit-scrollbar {
+    .ls-filter-row.ls-filter-row-scroll::-webkit-scrollbar {
         display: none;
     }
     .ls-period-pills,
     .ls-tabs-wrap {
-        flex-wrap: wrap !important;
+        flex-wrap: nowrap !important;
+        min-width: max-content;
     }
     .ls-filter-dropdowns-row {
         gap: 0.35rem;
@@ -1612,9 +1611,10 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 #lsColVisMenu {
     min-width: 230px;
-    background-color: #171923;
-    border: 1px solid #2d3348;
-    color: #e2e8f0;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    color: #0f172a;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
     z-index: 1060;
 }
 .ls-colvis-list {
@@ -1884,7 +1884,7 @@ $lsUnit = static function (array $summary, string $key): string {
         <input type="hidden" id="lsFilterRange" value="<?= htmlspecialchars($leadDateFilter['range'], ENT_QUOTES, 'UTF-8') ?>">
 
         <!-- Row 1: Select Period -->
-        <div class="ls-filter-row">
+        <div class="ls-filter-row ls-filter-row-scroll">
             <span class="ls-filter-row-label">Select Period:</span>
             <div class="ls-period-pills" id="lsPeriodPills">
                 <?php
@@ -1917,7 +1917,7 @@ $lsUnit = static function (array $summary, string $key): string {
         </div>
 
         <!-- Row 2: Select Queue -->
-        <div class="ls-filter-row">
+        <div class="ls-filter-row ls-filter-row-scroll">
             <span class="ls-filter-row-label">Select Queue:</span>
             <div class="ls-tabs-wrap mb-0" id="lsQueueTabs">
             <?php if ($isSalesMode): ?>
@@ -2643,6 +2643,10 @@ $lsUnit = static function (array $summary, string $key): string {
     }
 
     function showToast(msg, ok) {
+        if (typeof window.crmShowToast === 'function') {
+            window.crmShowToast(msg, ok);
+            return;
+        }
         var id = 'lsToast_' + Date.now();
         var cls = ok ? 'bg-success text-white' : 'bg-danger text-white';
         var el = $('<div id="' + id + '" class="toast align-items-center ' + cls + ' border-0 position-fixed bottom-0 end-0 m-3" role="alert" style="z-index:1090;"><div class="d-flex"><div class="toast-body small fw-semibold">' + esc(msg) + '</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div></div>');

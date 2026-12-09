@@ -1801,13 +1801,13 @@ body[data-sidebar="collapsed"] .app-sidebar {
     font-size: 11px;
     padding: 0.125rem 0.45rem;
     border-radius: var(--radius-pill);
-    background: rgba(255, 255, 255, 0.08);
-    color: #F8FAFC;
+    background: #EEF2FF;
+    color: #4338CA;
     font-weight: 700;
 }
 
 .app-sidebar-link.active .link-badge {
-    background: rgba(109, 69, 249, 0.4);
+    background: #16A34A;
     color: #FFFFFF;
 }
 
@@ -2006,6 +2006,10 @@ body[data-sidebar="collapsed"] .app-sidebar-link {
     transform: translateY(-1px);
 }
 
+.app-topbar-omni-mobile {
+    display: none;
+}
+
 .app-topbar-icon-btn {
     display: inline-flex;
     align-items: center;
@@ -2081,6 +2085,7 @@ body[data-sidebar="collapsed"] .app-sidebar-link {
 
 @media (max-width: 767.98px) {
     .app-topbar-search, .app-topbar-user-name, .app-topbar-breadcrumb { display: none; }
+    .app-topbar-omni-mobile { display: inline-flex !important; }
 }
 
 /* ==========================================================================
@@ -3603,7 +3608,7 @@ select.form-control:focus {
     border-radius: 16px;
     box-shadow: var(--shadow-modal);
     color: var(--text-primary);
-    overflow: hidden;
+    overflow: visible;
 }
 
 .modal-header {
@@ -3614,7 +3619,13 @@ select.form-control:focus {
     justify-content: space-between;
 }
 .modal-title { font-size: 0.95rem; font-weight: 700; color: var(--text-primary); letter-spacing: -0.015em; }
-.modal-body { padding: 1rem; font-size: 0.85rem; }
+.modal-body {
+    padding: 1rem;
+    font-size: 0.85rem;
+    max-height: min(72vh, 760px);
+    overflow-x: visible;
+    overflow-y: auto;
+}
 .modal-footer {
     border-top: 1px solid var(--border-subtle);
     padding: 0.7rem 1rem;
@@ -4471,12 +4482,17 @@ table.dataTable .badge {
 
 .lv-sticky-actions {
     position: sticky;
-    bottom: 0;
+    bottom: 0.75rem;
     z-index: 100;
     backdrop-filter: blur(8px);
     background-color: rgba(255, 255, 255, 0.95) !important;
     border-top: 1px solid var(--border-default);
     box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+    margin-bottom: 1.25rem;
+}
+
+.lv-form-compact {
+    padding-bottom: 5.5rem;
 }
 
 /* Status-colored Lead Cards across CRM */
@@ -5052,8 +5068,9 @@ table.dataTable-dark .table-responsive {
 }
 
 /* ==========================================================================
-   Global Dark Theme for All DataTables Across the Project
+   Dark-theme DataTables (light pages use table rules above)
    ========================================================================== */
+[data-bs-theme="dark"] {
 .card:has(table.dataTable),
 .card:has(.dataTables_wrapper),
 .card:has(.dt-container),
@@ -5521,6 +5538,7 @@ table.dataTable .btn-link {
 table.dataTable .btn-link:hover,
 table.dataTable .btn-link:focus {
     color: #c4b5fd !important;
+}
 }
 
 /* Standardized Compact Filter Architecture: Column 1 = Dedicated Date, Column 2 = Compact Quick Options + Inline Filters */

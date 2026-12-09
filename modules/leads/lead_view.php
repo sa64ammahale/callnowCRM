@@ -1135,6 +1135,14 @@ include __DIR__ . '/../../php_scripts/header.php';
         }
     }
 
+    function lvToast(msg, ok) {
+        if (typeof window.crmShowToast === 'function') {
+            window.crmShowToast(msg, ok);
+            return;
+        }
+        alert(msg);
+    }
+
     function lvPost(url, data, done) {
         fetch(url, {
             method: 'POST',
@@ -1143,10 +1151,10 @@ include __DIR__ . '/../../php_scripts/header.php';
         })
         .then(function (r) { return r.json(); })
         .then(function (j) {
-            if (j.error) { alert(j.message); }
+            if (j.error) { lvToast(j.message || 'Request failed', false); }
             else if (done) { done(j); }
         })
-        .catch(function (e) { alert('Request failed: ' + e.message); });
+        .catch(function (e) { lvToast('Request failed: ' + e.message, false); });
     }
 
     // Quick Add note
@@ -1221,7 +1229,7 @@ include __DIR__ . '/../../php_scripts/header.php';
         reworkForm.addEventListener('submit', function (e) {
             e.preventDefault();
             var reason = (document.getElementById('lvReworkReasonInput').value || '').trim();
-            if (!reason) { alert('Rework reason is required.'); return; }
+            if (!reason) { lvToast('Rework reason is required.', false); return; }
             lvPost('modules/leads/php_scripts/lead_queue_action.php', {
                 csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
                 lead_id: <?= $leadId ?>,
@@ -1333,14 +1341,14 @@ include __DIR__ . '/../../php_scripts/header.php';
                 .then(function (j) {
                     if (!j || j.ok === false) {
                         confirmDeleteBtn.disabled = false;
-                        alert((j && j.message) ? j.message : 'Delete failed');
+                        lvToast((j && j.message) ? j.message : 'Delete failed', false);
                         return;
                     }
                     window.location.href = '<?= htmlspecialchars(url(!empty($_GET['mode']) && $_GET['mode'] === 'sales' ? 'modules/leads/sales_leads.php' : 'modules/leads/lead_sheet.php'), ENT_QUOTES, 'UTF-8') ?>';
                 })
                 .catch(function () {
                     confirmDeleteBtn.disabled = false;
-                    alert('Network error deleting lead');
+                    lvToast('Network error deleting lead', false);
                 });
             });
         }

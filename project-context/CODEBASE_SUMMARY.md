@@ -1,5 +1,12 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-09): UI/UX polish (tables, modals, mobile filters, toasts)
+- `assets/css/app-theme.css`: DataTables “dark card” chrome is scoped to `[data-bs-theme="dark"]` so Activity Log and other light pages stay readable; modals allow overflowing dropdowns; sidebar count badges use light-theme contrast; mobile topbar exposes a search icon; lead sticky save bar leaves room above the footer.
+- `php_scripts/topbar.php` + `php_scripts/footer.php`: Mobile search button opens Omni-Search; shared `crmShowToast()` stacks toast notifications.
+- `modules/leads/lead_sheet.php`: Filter rows wrap on tablet; period/queue pills scroll horizontally on phones; column menu and quick-edit modal match light UI.
+- `modules/leads/lead_view.php`: AJAX errors use toasts instead of blocking `alert()`.
+- `assets/css/dashboard-premium.css`: Dashboard can scroll horizontally on narrow screens instead of clipping KPI rows.
+
 ## Completed Fix (2026-12-09): Lead delete for Supervisor and above
 - Sales Leads, Login Entry Sheet, and lead view show a **Delete** action for Back Office, Supervisor, Manager, Admin, and Super Admin (`canDeleteLeadsByRole()`). Officers do not see it. The button opens a confirmation dialog before `modules/leads/php_scripts/lead_delete.php` removes the lead.
 - The delete is written to `activity_log` with the customer name, stage, and the actor's name.

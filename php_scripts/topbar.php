@@ -27,6 +27,10 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
     </div>
 
     <div class="app-topbar-actions">
+        <button type="button" class="app-topbar-icon-btn app-topbar-omni-mobile d-none" onclick="openOmniSearch()" aria-label="Search">
+            <i class="bi bi-search"></i>
+        </button>
+
         <!-- Quick Create Button -->
         <div class="dropdown">
             <button class="btn btn-topbar-create dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">

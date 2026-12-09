@@ -189,6 +189,49 @@ document.addEventListener('keydown', function(e) {
         openOmniSearch();
     }
 });
+
+(function () {
+    var toastStack = 0;
+    window.crmShowToast = function (msg, ok) {
+        var text = String(msg || '');
+        if (!text) return;
+        var host = document.getElementById('crmToastStack');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'crmToastStack';
+            host.className = 'position-fixed end-0 p-3 d-flex flex-column gap-2';
+            host.style.cssText = 'bottom:0;z-index:1090;max-width:min(92vw,380px);pointer-events:none;';
+            document.body.appendChild(host);
+        }
+        var el = document.createElement('div');
+        el.className = 'toast align-items-center border-0 shadow ' + (ok ? 'text-bg-success' : 'text-bg-danger');
+        el.setAttribute('role', 'alert');
+        el.style.pointerEvents = 'auto';
+        el.innerHTML = '<div class="d-flex"><div class="toast-body small fw-semibold"></div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>';
+        el.querySelector('.toast-body').textContent = text;
+        host.appendChild(el);
+        toastStack += 1;
+        var updateOffsets = function () {
+            var items = host.querySelectorAll('.toast');
+            var offset = 12;
+            items.forEach(function (node) {
+                node.style.marginBottom = '0';
+            });
+            for (var i = items.length - 1; i >= 0; i--) {
+                items[i].style.marginBottom = offset + 'px';
+                offset += items[i].offsetHeight + 8;
+            }
+        };
+        var toast = bootstrap.Toast.getOrCreateInstance(el, { delay: 3200 });
+        el.addEventListener('shown.bs.toast', updateOffsets);
+        el.addEventListener('hidden.bs.toast', function () {
+            el.remove();
+            toastStack = Math.max(0, toastStack - 1);
+            updateOffsets();
+        });
+        toast.show();
+    };
+})();
 </script>
 </body>
 </html>
