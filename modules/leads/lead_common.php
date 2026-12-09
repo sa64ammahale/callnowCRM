@@ -986,7 +986,7 @@ function canEditLead(array $lead): bool
         return $link ? canBackOfficeAccessLead($link, $lead) : false;
     }
 
-    if ($assignedTo === (int)USER_ID) {
+    if ($assignedTo === (int)USER_ID || ($assignedTo <= 0 && (int)($lead['created_by'] ?? 0) === (int)USER_ID)) {
         return true;
     }
 
@@ -1012,7 +1012,7 @@ function canViewLead(mysqli $link, array $lead): bool
         return canBackOfficeAccessLead($link, $lead);
     }
 
-    if ($assignedTo === (int)USER_ID) {
+    if ($assignedTo === (int)USER_ID || ($assignedTo <= 0 && (int)($lead['created_by'] ?? 0) === (int)USER_ID)) {
         return true;
     }
 

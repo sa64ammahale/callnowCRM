@@ -243,42 +243,73 @@ try {
     }
     $customFieldsJson = $customRes['json'] ?? null;
 
-    $custIdExclude = (int)$leadRow['cust_id'];
-    $stmtDup = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE = ? AND ID <> ? LIMIT 1");
-    mysqli_stmt_bind_param($stmtDup, "si", $payload['mobile'], $custIdExclude);
-    mysqli_stmt_execute($stmtDup);
-    $resDup = mysqli_stmt_get_result($stmtDup);
-    $checkDuplicate = mysqli_fetch_assoc($resDup);
-    mysqli_stmt_close($stmtDup);
-    if ($checkDuplicate) {
-        throw new RuntimeException('Another customer already uses this mobile number in the main database.');
+    $custIdExclude = (int)($leadRow['cust_id'] ?? 0);
+    if ($custIdExclude > 0) {
+        $stmtDup = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE = ? AND ID <> ? LIMIT 1");
+        mysqli_stmt_bind_param($stmtDup, "si", $payload['mobile'], $custIdExclude);
+        mysqli_stmt_execute($stmtDup);
+        $resDup = mysqli_stmt_get_result($stmtDup);
+        $checkDuplicate = mysqli_fetch_assoc($resDup);
+        mysqli_stmt_close($stmtDup);
+        if ($checkDuplicate) {
+            throw new RuntimeException('Another customer already uses this mobile number in the main database.');
+        }
     }
 
     mysqli_begin_transaction($link);
     $transactionStarted = true;
 
-    $stmt = mysqli_prepare(
-        $link,
-        "UPDATE " . tn('TBL_MAIN') . "
-         SET MAINDATABASE_NAME = ?, MAINDATABASE_MOBILE = ?, MAINDATABASE_COMPANY = ?, MAINDATABASE_OTHER_INFO = ?
-         WHERE ID = ?"
-    );
     $mainCustomerName = $payload['customer_name'];
     $mainMobile = $payload['mobile'];
     $mainCompany = $payload['company_name'];
     $mainOtherInfo = $payload['other_info'];
-    $mainCustId = (int)$leadRow['cust_id'];
-    mysqli_stmt_bind_param(
-        $stmt,
-        'ssssi',
-        $mainCustomerName,
-        $mainMobile,
-        $mainCompany,
-        $mainOtherInfo,
-        $mainCustId
-    );
-    mysqli_stmt_execute($stmt);
-    mysqli_stmt_close($stmt);
+    $mainCustId = $custIdExclude;
+
+    if ($mainCustId <= 0) {
+        $stmtFind = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE = ? LIMIT 1");
+        if ($stmtFind) {
+            mysqli_stmt_bind_param($stmtFind, 's', $mainMobile);
+            mysqli_stmt_execute($stmtFind);
+            $foundMain = mysqli_stmt_get_result($stmtFind)->fetch_assoc();
+            mysqli_stmt_close($stmtFind);
+            if ($foundMain && !empty($foundMain['ID'])) {
+                $mainCustId = (int)$foundMain['ID'];
+            }
+        }
+        if ($mainCustId <= 0) {
+            $stmtInsMain = mysqli_prepare(
+                $link,
+                "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_OTHER_INFO, MAINDATABASE_UPLOAD_DATETIME)
+                 VALUES (?, ?, ?, ?, NOW())"
+            );
+            if ($stmtInsMain) {
+                mysqli_stmt_bind_param($stmtInsMain, 'ssss', $mainCustomerName, $mainMobile, $mainCompany, $mainOtherInfo);
+                mysqli_stmt_execute($stmtInsMain);
+                $mainCustId = (int)mysqli_insert_id($link);
+                mysqli_stmt_close($stmtInsMain);
+            }
+        }
+    }
+
+    if ($mainCustId > 0) {
+        $stmt = mysqli_prepare(
+            $link,
+            "UPDATE " . tn('TBL_MAIN') . "
+             SET MAINDATABASE_NAME = ?, MAINDATABASE_MOBILE = ?, MAINDATABASE_COMPANY = ?, MAINDATABASE_OTHER_INFO = ?
+             WHERE ID = ?"
+        );
+        mysqli_stmt_bind_param(
+            $stmt,
+            'ssssi',
+            $mainCustomerName,
+            $mainMobile,
+            $mainCompany,
+            $mainOtherInfo,
+            $mainCustId
+        );
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+    }
 
     $legacyStatus = match ($payload['lead_status_new']) {
         'DISBURSED' => 'Converted',
@@ -299,7 +330,7 @@ try {
     $stmt = mysqli_prepare(
         $link,
         "UPDATE " . tn('TBL_LEADS') . "
-         SET assigned_to = ?, team_id = ?, login_date = ?, net_salary = ?, salary_account = ?, bank_name = ?,
+         SET cust_id = NULLIF(?, 0), assigned_to = ?, team_id = ?, login_date = ?, net_salary = ?, salary_account = ?, bank_name = ?,
               loan_amount = ?, loan_tenure = ?, promo_code = ?, login_bank_name = ?,
               lead_stage_new = ?, login_case_status = ?, lead_status_new = ?,
               login_mode = ?, loan_type = ?, loan_app_no = ?, login_location = ?, bank_rm_name = ?,
@@ -337,7 +368,8 @@ try {
     $updatedBy = USER_ID;
     mysqli_stmt_bind_param(
         $stmt,
-        'iisssssssssssssssssssssssisisissii',
+        'iiisssssssssssssssssssssssisisissii',
+        $mainCustId,
         $assignedTo,
         $teamId,
         $loginDate,

@@ -1946,7 +1946,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
 
     $reqCaseStatus = strtoupper(trim((string)($input['login_case_status'] ?? '')));
     $reqSalesStage = strtoupper(trim((string)($input['lead_stage_new'] ?? '')));
-    $reqLegacy = strtoupper(trim((string)($input['lead_status_new'] ?? ($input['status'] ?? ''))));
+    $reqLegacy = strtoupper(trim((string)($input['lead_status_new'] ?? ($input['status'] ?? ($input['stage'] ?? '')))));
 
     if ($reqCaseStatus === '' && $reqSalesStage === '' && $reqLegacy !== '') {
         if (in_array($reqLegacy, loginCaseStatusOptions(), true) && ($reqLegacy !== 'REJECT' || !empty($leadRecord['login_case_status']))) {
