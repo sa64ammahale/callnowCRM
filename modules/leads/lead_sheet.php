@@ -3699,7 +3699,7 @@ $lsUnit = static function (array $summary, string $key): string {
         .then(function (r) { return r.json(); })
         .then(function (j) {
             if (!j.success) {
-                showToast(j.error || j.message || 'Action failed', false);
+                showToast(extractApiError(j, 'Action failed'), false);
                 return;
             }
             showToast(j.message || 'Updated successfully', true);
@@ -4057,7 +4057,7 @@ $lsUnit = static function (array $summary, string $key): string {
         .then(function (res) { return res.json(); })
         .then(function (data) {
             if (!data.success) {
-                throw new Error(data.error || 'Failed to update stage');
+                throw new Error(extractApiError(data, 'Failed to update stage'));
             }
             showToast(data.message || 'Lead moved successfully', true);
             if (data.is_locked_final === 1 && !CAN_OVERRIDE_FINAL) {
@@ -4161,7 +4161,7 @@ $lsUnit = static function (array $summary, string $key): string {
                     btnEl.disabled = false;
                     btnEl.innerHTML = origHtml;
                     if (!data.success) {
-                        showToast(data.error || 'Failed to load more leads', false);
+                        showToast(extractApiError(data, 'Failed to load more leads'), false);
                         return;
                     }
                     var colBody = btnEl.closest('.pl-col-body');
@@ -4623,7 +4623,7 @@ $lsUnit = static function (array $summary, string $key): string {
                 btn.closest('.ls-card-phone-wrap').html('<a href="tel:' + esc(resp.mobile) + '" class="text-decoration-none font-monospace"><i class="bi bi-telephone me-1"></i>' + esc(resp.mobile) + '</a>');
             } else {
                 btn.prop('disabled', false);
-                showToast(resp.error || 'Access denied', false);
+                showToast(extractApiError(resp, 'Access denied'), false);
             }
         }, 'json').fail(function () {
             btn.prop('disabled', false);
@@ -4644,7 +4644,7 @@ $lsUnit = static function (array $summary, string $key): string {
                 btn.remove();
             } else {
                 btn.prop('disabled', false);
-                showToast(resp.error || 'Access denied', false);
+                showToast(extractApiError(resp, 'Access denied'), false);
             }
         }, 'json').fail(function () {
             btn.prop('disabled', false);

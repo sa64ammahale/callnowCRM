@@ -269,9 +269,10 @@ function pushLeadToBankLogin(mysqli $link, int $leadId, int $actorId, string $ac
     $loanAppNo = isset($extra['loan_app_no']) && trim((string)$extra['loan_app_no']) !== ''
         ? trim((string)$extra['loan_app_no'])
         : ($lead['loan_app_no'] ?? null);
+    $existingLoginMode = strtoupper(trim((string)($lead['login_mode'] ?? '')));
     $loginMode = isset($extra['login_mode']) && in_array(strtoupper(trim((string)$extra['login_mode'])), loginModeOptions(), true)
         ? strtoupper(trim((string)$extra['login_mode']))
-        : ($lead['login_mode'] ?? null);
+        : (in_array($existingLoginMode, loginModeOptions(), true) ? $existingLoginMode : null);
     $stageDatesJson = appendLeadStageDate($lead['stage_dates'] ?? null, 'LOGIN', $actorId);
 
     $stmt = mysqli_prepare(
@@ -351,7 +352,10 @@ function updateLeadCaseStatus(mysqli $link, int $leadId, string $newCaseStatus, 
     $legacyStatus = mapLegacyLeadStatusFromNew($leadStatusNew);
     $isFinal = in_array($newCaseStatus, ['DISBURSED', 'REJECT'], true);
 
-    $loginStatus = $lead['login_status'] ?? null;
+    $existingLoginStatus = strtoupper(trim((string)($lead['login_status'] ?? '')));
+    $loginStatus = in_array($existingLoginStatus, ['PENDING', 'SUCCESS', 'REWORK_PENDING', 'REJECTED'], true)
+        ? $existingLoginStatus
+        : null;
     if (in_array($newCaseStatus, ['LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED'], true) && empty($loginStatus)) {
         $loginStatus = 'SUCCESS';
     } elseif ($newCaseStatus === 'REJECT') {
