@@ -16,11 +16,16 @@ function ensureLoginSchemaHeal(mysqli $link): bool {
     $ok = true;
 
     $tokenCol = $link->query("SELECT CHARACTER_MAXIMUM_LENGTH AS len FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'api_tokens' AND COLUMN_NAME = 'token'");
-    $tokenColRow = $tokenCol ? $tokenCol->fetch_assoc() : null;
-    if ($tokenColRow && (int)$tokenColRow['len'] < 128) {
-        if ($link->query("ALTER TABLE api_tokens MODIFY token VARCHAR(128) NOT NULL") === false) {
-            error_log('login_schema_heal token widen: ' . $link->error);
-            $ok = false;
+    if ($tokenCol === false) {
+        error_log('login_schema_heal token length: ' . $link->error);
+        $ok = false;
+    } else {
+        $tokenColRow = $tokenCol->fetch_assoc();
+        if ($tokenColRow && (int)$tokenColRow['len'] < 128) {
+            if ($link->query("ALTER TABLE api_tokens MODIFY token VARCHAR(128) NOT NULL") === false) {
+                error_log('login_schema_heal token widen: ' . $link->error);
+                $ok = false;
+            }
         }
     }
 
@@ -30,11 +35,16 @@ function ensureLoginSchemaHeal(mysqli $link): bool {
     }
 
     $mobileIdx = $link->query("SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'leads_table' AND COLUMN_NAME = 'MOBILE'");
-    $mobileIdxRow = $mobileIdx ? $mobileIdx->fetch_assoc() : null;
-    if ($mobileIdxRow && (int)$mobileIdxRow['n'] === 0) {
-        if ($link->query("ALTER TABLE leads_table ADD INDEX idx_leads_mobile (MOBILE)") === false) {
-            error_log('login_schema_heal leads mobile index: ' . $link->error);
-            $ok = false;
+    if ($mobileIdx === false) {
+        error_log('login_schema_heal leads mobile index: ' . $link->error);
+        $ok = false;
+    } else {
+        $mobileIdxRow = $mobileIdx->fetch_assoc();
+        if ($mobileIdxRow && (int)$mobileIdxRow['n'] === 0) {
+            if ($link->query("ALTER TABLE leads_table ADD INDEX idx_leads_mobile (MOBILE)") === false) {
+                error_log('login_schema_heal leads mobile index: ' . $link->error);
+                $ok = false;
+            }
         }
     }
 
@@ -47,15 +57,38 @@ function ensureLoginSchemaHeal(mysqli $link): bool {
         $ok = false;
     }
 
-    $fk = $link->query("SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'activity_log' AND CONSTRAINT_NAME = 'activity_log_ibfk_1'");
-    $fkRow = $fk ? $fk->fetch_assoc() : null;
-    if ($fkRow && $fkRow['DELETE_RULE'] === 'CASCADE') {
+    $fkProbe = "SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'activity_log' AND CONSTRAINT_NAME = 'activity_log_ibfk_1'";
+    $fk = $link->query($fkProbe);
+    if ($fk === false) {
+        error_log('login_schema_heal activity_log fk: ' . $link->error);
+        $ok = false;
+    } else {
+        $fkRow = $fk->fetch_assoc();
         $users = tn('TBL_USERS');
-        $dropFk = $link->query("ALTER TABLE activity_log DROP FOREIGN KEY activity_log_ibfk_1");
-        $addFk = $dropFk !== false && $link->query("ALTER TABLE activity_log ADD CONSTRAINT activity_log_ibfk_1 FOREIGN KEY (USER_ID) REFERENCES `{$users}` (ID) ON DELETE RESTRICT ON UPDATE RESTRICT");
-        if ($dropFk === false || $addFk === false) {
+        $addFkSql = "ALTER TABLE activity_log ADD CONSTRAINT activity_log_ibfk_1 FOREIGN KEY (USER_ID) REFERENCES `{$users}` (ID) ON DELETE RESTRICT ON UPDATE RESTRICT";
+        if (!$fkRow) {
+            if ($link->query($addFkSql) === false) {
+                error_log('login_schema_heal activity_log fk: ' . $link->error);
+                $ok = false;
+            }
+        } elseif ($fkRow['DELETE_RULE'] === 'CASCADE') {
+            $dropFk = $link->query("ALTER TABLE activity_log DROP FOREIGN KEY activity_log_ibfk_1");
+            $addFk = $dropFk !== false && $link->query($addFkSql);
+            if ($dropFk === false || $addFk === false) {
+                error_log('login_schema_heal activity_log fk: ' . $link->error);
+                $ok = false;
+            }
+        }
+        $fkAfter = $link->query($fkProbe);
+        if ($fkAfter === false) {
             error_log('login_schema_heal activity_log fk: ' . $link->error);
             $ok = false;
+        } else {
+            $fkAfterRow = $fkAfter->fetch_assoc();
+            if (!$fkAfterRow || $fkAfterRow['DELETE_RULE'] !== 'RESTRICT') {
+                error_log('login_schema_heal activity_log fk: DELETE_RULE is not RESTRICT');
+                $ok = false;
+            }
         }
     }
 
@@ -79,8 +112,18 @@ function ensureLoginSchemaHeal(mysqli $link): bool {
     }
     foreach ($dupes as [$table, $index]) {
         $exists->bind_param('ss', $table, $index);
-        $exists->execute();
-        $existsRow = $exists->get_result()->fetch_assoc();
+        if ($exists->execute() === false) {
+            error_log('login_schema_heal index lookup: ' . $link->error);
+            $ok = false;
+            continue;
+        }
+        $existsResult = $exists->get_result();
+        if ($existsResult === false) {
+            error_log('login_schema_heal index lookup: ' . $link->error);
+            $ok = false;
+            continue;
+        }
+        $existsRow = $existsResult->fetch_assoc();
         if ((int)($existsRow['n'] ?? 0) === 0) {
             continue;
         }
@@ -95,6 +138,9 @@ function ensureLoginSchemaHeal(mysqli $link): bool {
         return false;
     }
     crmMarkSchema($link, $marker);
+    if (!crmSchemaMarked($link, $marker)) {
+        return false;
+    }
     $done = true;
-    return crmSchemaMarked($link, $marker);
+    return true;
 }
