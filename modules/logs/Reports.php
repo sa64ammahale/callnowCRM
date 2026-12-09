@@ -188,7 +188,7 @@ if ($isSuperAdmin) {
         $tRes = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_TEAMS') . " WHERE ID IN ($tIn) ORDER BY NAME");
         if ($tRes) $TBL_TEAMS = mysqli_fetch_all($tRes, MYSQLI_ASSOC);
 
-        $sRes = mysqli_query($link, "SELECT ID, NAME, ROLE FROM " . tn('TBL_USERS') . " WHERE ID IN (SELECT SUPERVISOR_ID FROM " . tn('TBL_TEAMS') . " WHERE ID IN ($tIn) AND SUPERVISOR_ID IS NOT NULL) AND STATUS = 'Active' ORDER BY NAME");
+        $sRes = mysqli_query($link, "SELECT ID, NAME, ROLE FROM " . tn('TBL_USERS') . " WHERE ID IN (SELECT SUPERVISOR_ID FROM " . tn('TBL_TEAMS') . " WHERE ID IN ($tIn) AND SUPERVISOR_ID IS NOT NULL) AND ROLE NOT IN ('Super Admin', 'Admin') AND STATUS = 'Active' ORDER BY NAME");
         if ($sRes) $allSupervisors = mysqli_fetch_all($sRes, MYSQLI_ASSOC);
     }
 } elseif ($isSupervisor) {
@@ -268,9 +268,9 @@ if ($userRole === 'Officer') {
     $cParams[] = $selected_user_id;
     $cTypes .= 'i';
 } elseif ($managerIdParam) {
-    $cWhere[] = "m.MAINDATABASE_CALL_DIALED_USER IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE manager_id = ?)";
-    $cParams[] = $managerIdParam;
-    $cTypes .= 'i';
+    $mgrScopeIds = getAuthorizedUserIds($link, (int)$managerIdParam, 'Manager');
+    $mgrIn = implode(',', array_map('intval', !empty($mgrScopeIds) ? $mgrScopeIds : [(int)$managerIdParam]));
+    $cWhere[] = "m.MAINDATABASE_CALL_DIALED_USER IN ($mgrIn)";
 } elseif ($teamIdParam) {
     $cWhere[] = "m.MAINDATABASE_CALL_DIALED_USER IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE TEAM_ID = ? OR ID IN (SELECT SUPERVISOR_ID FROM " . tn('TBL_TEAMS') . " WHERE ID = ?))";
     $cParams[] = $teamIdParam;
@@ -320,9 +320,9 @@ if ($userRole === 'Officer') {
     $lParams[] = $selected_user_id;
     $lTypes .= 'i';
 } elseif ($managerIdParam) {
-    $lWhere[] = "l.assigned_to IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE manager_id = ?)";
-    $lParams[] = $managerIdParam;
-    $lTypes .= 'i';
+    $mgrScopeIds = getAuthorizedUserIds($link, (int)$managerIdParam, 'Manager');
+    $mgrIn = implode(',', array_map('intval', !empty($mgrScopeIds) ? $mgrScopeIds : [(int)$managerIdParam]));
+    $lWhere[] = "l.assigned_to IN ($mgrIn)";
 } elseif ($teamIdParam) {
     $lWhere[] = "(l.team_id = ? OR l.assigned_to IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE TEAM_ID = ? OR ID IN (SELECT SUPERVISOR_ID FROM " . tn('TBL_TEAMS') . " WHERE ID = ?)))";
     $lParams[] = $teamIdParam;
@@ -381,9 +381,9 @@ if ($userRole === 'Officer') {
     $dParams[] = $selected_user_id;
     $dTypes .= 'i';
 } elseif ($managerIdParam) {
-    $dWhere[] = "cl.user_id IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE manager_id = ?)";
-    $dParams[] = $managerIdParam;
-    $dTypes .= 'i';
+    $mgrScopeIds = getAuthorizedUserIds($link, (int)$managerIdParam, 'Manager');
+    $mgrIn = implode(',', array_map('intval', !empty($mgrScopeIds) ? $mgrScopeIds : [(int)$managerIdParam]));
+    $dWhere[] = "cl.user_id IN ($mgrIn)";
 } elseif ($teamIdParam) {
     $dWhere[] = "cl.user_id IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE TEAM_ID = ? OR ID IN (SELECT SUPERVISOR_ID FROM " . tn('TBL_TEAMS') . " WHERE ID = ?))";
     $dParams[] = $teamIdParam;

@@ -223,6 +223,9 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
 $TBL_USERSList = [];
 $accessibleUserIds = getAccessibleUserIds($link);
 $actUserWhere = ["ROLE != 'Super Admin'"];
+if (isManager() || isSupervisor()) {
+    $actUserWhere[] = "ROLE != 'Admin'";
+}
 if (function_exists('getSuperAdminUserIds')) {
     $sAdminIds = getSuperAdminUserIds($link);
     if (!empty($sAdminIds)) {

@@ -44,11 +44,12 @@ if ($team_id !== '' && is_numeric($team_id)) {
     $types   .= "i";
 }
 if ($manager_id !== '' && is_numeric($manager_id)) {
-    $where .= " AND u.manager_id = ?";
-    $params[] = (int)$manager_id;
-    $types   .= "i";
+    $where .= " AND (u.manager_id = ? OR t.MANAGER_ID = ? OR u.ID = ?)";
+    $mIdInt = (int)$manager_id;
+    array_push($params, $mIdInt, $mIdInt, $mIdInt);
+    $types   .= "iii";
 }
-if ($admin_id !== '' && is_numeric($admin_id)) {
+if (isSuperAdmin() && $admin_id !== '' && is_numeric($admin_id)) {
     $where .= " AND u.admin_id = ?";
     $params[] = (int)$admin_id;
     $types   .= "i";
@@ -130,25 +131,19 @@ if (isSuperAdmin()) {
     $mgrRes = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Manager' AND STATUS = 'Active' ORDER BY NAME");
     if ($mgrRes) $allManagers = mysqli_fetch_all($mgrRes, MYSQLI_ASSOC);
 } elseif (isAdmin()) {
-    $mgrRes = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Manager' AND admin_id = $userId AND STATUS = 'Active' ORDER BY NAME");
-    if ($mgrRes) $allManagers = mysqli_fetch_all($mgrRes, MYSQLI_ASSOC);
+    $adminMgrIds = getAdminAssignedManagerIds($link, $userId);
+    if (!empty($adminMgrIds)) {
+        $mIn = implode(',', array_map('intval', $adminMgrIds));
+        $mgrRes = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " WHERE ID IN ($mIn) AND STATUS = 'Active' ORDER BY NAME");
+        if ($mgrRes) $allManagers = mysqli_fetch_all($mgrRes, MYSQLI_ASSOC);
+    }
 }
 
-// All admins for admin filter dropdown
+// All admins for admin filter dropdown (Super Admin only)
 $allAdmins = [];
 if (isSuperAdmin()) {
     $admRes = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Admin' AND STATUS = 'Active' ORDER BY NAME");
     if ($admRes) $allAdmins = mysqli_fetch_all($admRes, MYSQLI_ASSOC);
-} elseif (isAdmin()) {
-    $admRes = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " WHERE ID = $userId AND STATUS = 'Active'");
-    if ($admRes) $allAdmins = mysqli_fetch_all($admRes, MYSQLI_ASSOC);
-} elseif (isManager() || isSupervisor()) {
-    $ua = mysqli_fetch_assoc(mysqli_query($link, "SELECT admin_id FROM " . tn('TBL_USERS') . " WHERE ID = $userId"));
-    $admId = $ua['admin_id'] ?? null;
-    if ($admId) {
-        $admRes = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " WHERE ID = $admId AND STATUS = 'Active'");
-        if ($admRes) $allAdmins = mysqli_fetch_all($admRes, MYSQLI_ASSOC);
-    }
 }
 
 // Role description lookup

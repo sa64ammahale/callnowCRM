@@ -12,7 +12,7 @@ $persistedLr = resolvePersistedGetFilters(
     $link,
     (int)USER_ID,
     'leads_reports_filters',
-    ['tab', 'range', 'from', 'to', 'bank', 'team_id', 'officer_id', 'loan_type', 'pivot_axis', 'pivot_metric'],
+    ['tab', 'range', 'from', 'to', 'bank', 'team_id', 'manager_id', 'officer_id', 'loan_type', 'pivot_axis', 'pivot_metric'],
     [
         'tab' => 'overview',
         'range' => 'this_month',
@@ -20,6 +20,7 @@ $persistedLr = resolvePersistedGetFilters(
         'to' => '',
         'bank' => [],
         'team_id' => [],
+        'manager_id' => [],
         'officer_id' => [],
         'loan_type' => [],
         'pivot_axis' => 'officer',
@@ -44,6 +45,7 @@ $leadDateFilter = getLeadDateFilterConfig($range, $from, $to);
 
 $selectedBanks = parseLeadFilterMultiValues($persistedLr['bank'] ?? null);
 $selectedTeamIds = parseLeadFilterMultiValues($persistedLr['team_id'] ?? null, true);
+$selectedManagerIds = parseLeadFilterMultiValues($persistedLr['manager_id'] ?? null, true);
 $selectedOfficerIds = parseLeadFilterMultiValues($persistedLr['officer_id'] ?? null, true);
 $selectedLoanTypes = parseLeadFilterMultiValues($persistedLr['loan_type'] ?? null);
 
@@ -77,6 +79,7 @@ $filters = [
     'to' => $leadDateFilter['to'],
     'bank' => $selectedBanks,
     'team_id' => $selectedTeamIds,
+    'manager_id' => $selectedManagerIds,
     'officer_id' => $selectedOfficerIds,
     'loan_type' => $selectedLoanTypes,
 ];
@@ -341,6 +344,7 @@ $bankFilterOptions = indianBankOptions();
 
 $officerOptions = getLeadAssignableUsers($link);
 $teamOptions = getLeadAuthorizedTeamOptions($link);
+$managerOptions = getLeadAuthorizedManagerOptions($link);
 
 $loanTypeFilterOptions = loanTypeOptions();
 
@@ -1261,6 +1265,11 @@ include __DIR__ . '/../../php_scripts/header.php';
 
                         $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
                         $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $selectedTeamIds, 'bi-diagram-3');
+
+                        if (!empty($managerOptions)) {
+                            $managerItems = array_map(static fn (array $mg): array => ['value' => (string)(int)$mg['ID'], 'cmp' => (int)$mg['ID'], 'label' => (string)$mg['NAME']], $managerOptions);
+                            $renderMsFilter('manager_id', 'All Managers', 'Manager', $managerItems, $selectedManagerIds, 'bi-person-workspace');
+                        }
 
                         $officerItems = array_map(static fn (array $u): array => ['value' => (string)(int)$u['ID'], 'cmp' => (int)$u['ID'], 'label' => (string)$u['NAME']], $officerOptions);
                         $renderMsFilter('officer_id', 'All Officers', 'Officer', $officerItems, $selectedOfficerIds, 'bi-person-badge');

@@ -666,6 +666,9 @@ function getAllActiveNonSuperAdminUsers(mysqli $link): array
     if (!empty($superAdminIds)) {
         $whereParts[] = 'ID NOT IN (' . implode(',', array_map('intval', $superAdminIds)) . ')';
     }
+    if (isManager() || isSupervisor() || (function_exists('isBackOffice') && isBackOffice())) {
+        $whereParts[] = "ROLE != 'Admin'";
+    }
     $sql = "SELECT ID, NAME, LOGIN_ID, ROLE, TEAM_ID FROM " . tn('TBL_USERS') . " WHERE " . implode(' AND ', $whereParts) . " ORDER BY NAME";
     $result = mysqli_query($link, $sql);
     return $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
@@ -682,6 +685,9 @@ function getLeadAssignableTBL_USERS(mysqli $link, bool $isCreateMode = false): a
     $whereParts = ["(STATUS = 'Active' OR STATUS = '1' OR STATUS = 1)", "ROLE != 'Super Admin'"];
     if (!empty($superAdminIds)) {
         $whereParts[] = 'ID NOT IN (' . implode(',', array_map('intval', $superAdminIds)) . ')';
+    }
+    if (isManager() || isSupervisor() || (function_exists('isBackOffice') && isBackOffice())) {
+        $whereParts[] = "ROLE != 'Admin'";
     }
 
     if (isOfficer()) {
@@ -786,6 +792,25 @@ function getLeadAuthorizedTeamOptions(mysqli $link): array
     $in = implode(',', $teamIds);
     $res = mysqli_query($link, $sqlBase . " WHERE ID IN ({$in}) ORDER BY TEAM_NAME");
     return $res ? mysqli_fetch_all($res, MYSQLI_ASSOC) : [];
+}
+
+function getLeadAuthorizedManagerOptions(mysqli $link): array
+{
+    if (isSuperAdmin()) {
+        $res = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Manager' AND STATUS = 'Active' ORDER BY NAME");
+        return $res ? mysqli_fetch_all($res, MYSQLI_ASSOC) : [];
+    }
+    if (isAdmin() && function_exists('getAdminAssignedManagerIds')) {
+        $mgrIds = getAdminAssignedManagerIds($link, (int)USER_ID);
+        $mgrIds = array_values(array_unique(array_filter(array_map('intval', $mgrIds), static fn (int $id): bool => $id > 0)));
+        if (empty($mgrIds)) {
+            return [];
+        }
+        $in = implode(',', $mgrIds);
+        $res = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " WHERE ID IN ({$in}) AND STATUS = 'Active' ORDER BY NAME");
+        return $res ? mysqli_fetch_all($res, MYSQLI_ASSOC) : [];
+    }
+    return [];
 }
 
 function getLeadAccessCondition(mysqli $link, string $alias = 'l'): ?string

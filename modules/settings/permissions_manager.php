@@ -443,12 +443,12 @@ $backOfficeManagerOptions = [];
 $assignedBackOfficeManagerIds = [];
 if ($selectedBackOfficeUser) {
     $branchAdminId = (int)$selectedBackOfficeUser['admin_id'];
-    $managerOptionsStmt = mysqli_prepare($link, "SELECT ID, NAME, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Manager' AND STATUS = 'Active' AND admin_id = ? ORDER BY NAME");
-    mysqli_stmt_bind_param($managerOptionsStmt, 'i', $branchAdminId);
-    mysqli_stmt_execute($managerOptionsStmt);
-    $managerOptionsResult = mysqli_stmt_get_result($managerOptionsStmt);
-    while ($managerOptionsResult && $managerOption = mysqli_fetch_assoc($managerOptionsResult)) $backOfficeManagerOptions[] = $managerOption;
-    mysqli_stmt_close($managerOptionsStmt);
+    $adminMgrIds = function_exists('getAdminAssignedManagerIds') ? getAdminAssignedManagerIds($link, $branchAdminId) : [];
+    if (!empty($adminMgrIds)) {
+        $mIn = implode(',', array_map('intval', $adminMgrIds));
+        $managerOptionsResult = mysqli_query($link, "SELECT ID, NAME, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE ID IN ($mIn) AND STATUS = 'Active' ORDER BY NAME");
+        while ($managerOptionsResult && $managerOption = mysqli_fetch_assoc($managerOptionsResult)) $backOfficeManagerOptions[] = $managerOption;
+    }
     $assignedBackOfficeManagerIds = getBackOfficeManagerIds($link, (int)$selectedBackOfficeUser['ID']);
 }
 ?>

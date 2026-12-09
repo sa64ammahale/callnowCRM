@@ -55,8 +55,12 @@ if (isSuperAdmin()) {
     $mgrRes = mysqli_query($link, "SELECT ID, NAME, LOGIN_ID, admin_id FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Manager' AND STATUS = 'Active' ORDER BY NAME");
     if ($mgrRes) $allManagers = mysqli_fetch_all($mgrRes, MYSQLI_ASSOC);
 } elseif (isAdmin()) {
-    $mgrRes = mysqli_query($link, "SELECT ID, NAME, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Manager' AND admin_id = " . (int)USER_ID . " AND STATUS = 'Active' ORDER BY NAME");
-    if ($mgrRes) $allManagers = mysqli_fetch_all($mgrRes, MYSQLI_ASSOC);
+    $adminMgrIds = getAdminAssignedManagerIds($link, (int)USER_ID);
+    if (!empty($adminMgrIds)) {
+        $mIn = implode(',', array_map('intval', $adminMgrIds));
+        $mgrRes = mysqli_query($link, "SELECT ID, NAME, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE ID IN ($mIn) AND STATUS = 'Active' ORDER BY NAME");
+        if ($mgrRes) $allManagers = mysqli_fetch_all($mgrRes, MYSQLI_ASSOC);
+    }
 }
 
 $editUser = null;

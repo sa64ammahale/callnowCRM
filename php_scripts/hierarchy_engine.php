@@ -289,11 +289,15 @@ function getAdminAssignedManagerIds(mysqli $link, int $adminId): array {
         SELECT DISTINCT u.ID 
         FROM " . tn('TBL_USERS') . " u
         LEFT JOIN " . tn('TBL_TEAMS') . " t ON (t.MANAGER_ID = u.ID)
+        LEFT JOIN " . tn('TBL_TEAMS') . " ut ON (ut.ID = u.TEAM_ID)
         WHERE u.ROLE = 'Manager'
-          AND (u.admin_id = ? OR t.admin_id = ?)
+          AND (
+              u.admin_id = ?
+              OR ((u.admin_id IS NULL OR u.admin_id = 0) AND (t.admin_id = ? OR ut.admin_id = ?))
+          )
     ");
     if ($stmt) {
-        $stmt->bind_param('ii', $adminId, $adminId);
+        $stmt->bind_param('iii', $adminId, $adminId, $adminId);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($r = $res->fetch_assoc()) {
@@ -517,20 +521,24 @@ function getAuthorizedUserIds(mysqli $link, int $userId, string $role, ?int $use
 
     if ($normRole === 'Admin') {
         $adminTeams = getAdminManagedTeamIds($link, $userId);
+        $adminManagers = getAdminAssignedManagerIds($link, $userId);
         $teamClause = !empty($adminTeams) ? "OR u.TEAM_ID IN (" . implode(',', array_map('intval', $adminTeams)) . ")" : "";
+        $mgrClause = !empty($adminManagers)
+            ? "OR u.ID IN (" . implode(',', array_map('intval', $adminManagers)) . ") OR u.manager_id IN (" . implode(',', array_map('intval', $adminManagers)) . ")"
+            : "";
 
         $stmt = $link->prepare("
             SELECT DISTINCT u.ID FROM " . tn('TBL_USERS') . " u
             WHERE u.ID = ?
                OR (u.ROLE != 'Super Admin' AND u.ROLE != 'Admin' AND (
                    u.admin_id = ?
-                   OR u.manager_id IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ? AND ROLE = 'Manager')
+                   $mgrClause
                    $teamClause
                ))
         ");
         $all = [$userId];
         if ($stmt) {
-            $stmt->bind_param('iii', $userId, $userId, $userId);
+            $stmt->bind_param('ii', $userId, $userId);
             $stmt->execute();
             $res = $stmt->get_result();
             while ($r = $res->fetch_assoc()) $all[] = (int)$r['ID'];

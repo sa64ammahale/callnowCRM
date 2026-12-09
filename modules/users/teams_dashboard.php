@@ -318,21 +318,13 @@ if ($canViewAll) {
 $mgr_res = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " u $mgrWhere ORDER BY NAME");
 if ($mgr_res) while ($m = mysqli_fetch_assoc($mgr_res)) $all_managers[] = $m;
 
-// All admins for admin dropdown
+// All admins for admin dropdown (Super Admin only)
 $all_admins = [];
 if ($canViewAll) {
     $admWhere = "WHERE ROLE = 'Admin' AND STATUS = 'Active'";
-} elseif (isAdmin()) {
-    $admWhere = "WHERE ID = $userId AND STATUS = 'Active'";
-} elseif (isManager() || isSupervisor()) {
-    $ua = mysqli_fetch_assoc(mysqli_query($link, "SELECT admin_id FROM " . tn('TBL_USERS') . " WHERE ID = $userId"));
-    $admId = $ua['admin_id'] ?? null;
-    $admWhere = $admId ? "WHERE ID = $admId AND STATUS = 'Active'" : "WHERE 1=0";
-} else {
-    $admWhere = "WHERE 1=0";
+    $adm_res = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " u $admWhere ORDER BY NAME");
+    if ($adm_res) while ($a = mysqli_fetch_assoc($adm_res)) $all_admins[] = $a;
 }
-$adm_res = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " u $admWhere ORDER BY NAME");
-if ($adm_res) while ($a = mysqli_fetch_assoc($adm_res)) $all_admins[] = $a;
 
 // All teams for reassign dropdown
 $all_teams = [];
@@ -485,6 +477,7 @@ if ($members_res) {
                                 <?php endforeach; ?>
                             </select>
                         </div>
+                        <?php if ($canViewAll && !empty($all_admins)): ?>
                         <div class="mb-3">
                             <label class="form-label small text-muted mb-1">Admin Owner</label>
                             <select name="admin_id" class="form-select form-select-sm">
@@ -497,6 +490,7 @@ if ($members_res) {
                             </select>
                             <div class="text-muted small mt-1">Admin who owns this team and its data</div>
                         </div>
+                        <?php endif; ?>
 
                         <div class="d-flex gap-2 pt-2 border-top">
                             <button type="submit" class="btn btn-primary btn-sm flex-grow-1">

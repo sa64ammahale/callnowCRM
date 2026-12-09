@@ -531,6 +531,10 @@ function getEmployeePerformanceRows(mysqli $link, string $from, string $to, ?int
         "u.ROLE NOT IN ('Super Admin')",
         "u.ID NOT IN (" . implode(',', $superAdminIds) . ")"
     ];
+    $actorNormRole = getNormalizedRole($userRole);
+    if (in_array($actorNormRole, ['Manager', 'Supervisor', 'Officer'], true)) {
+        $where[] = "u.ROLE NOT IN ('Admin')";
+    }
 
     if (!empty($scope['user_ids'])) {
         $inU = implode(',', array_map('intval', $scope['user_ids']));
@@ -814,11 +818,23 @@ function getAdminPerformanceRows(mysqli $link, string $from, string $to, ?int $s
 
     if ($normRole === 'Admin') {
         $actorAdminId = $scopedAdminId ?: (defined('USER_ID') ? (int)USER_ID : 0);
-        $whereAdmin[] = "u.ID = $actorAdminId";
+        $allowedMgrIds = getAdminAssignedManagerIds($link, $actorAdminId);
+        if ($managerId) {
+            if (in_array((int)$managerId, $allowedMgrIds, true)) {
+                $whereAdmin[] = "u.ID = " . (int)$managerId;
+            } else {
+                $whereAdmin[] = "1=0";
+            }
+        } else {
+            $allowedBranchIds = array_values(array_unique(array_merge([$actorAdminId], array_map('intval', $allowedMgrIds))));
+            $whereAdmin[] = "u.ID IN (" . implode(',', $allowedBranchIds) . ")";
+        }
     } elseif ($scopedAdminId && !in_array($scopedAdminId, $superAdminIds, true)) {
         $whereAdmin[] = "u.ID = " . (int)$scopedAdminId;
-    }
-    if ($managerId) {
+        if ($managerId) {
+            $whereAdmin[] = "u.ID = " . (int)$managerId;
+        }
+    } elseif ($managerId) {
         $whereAdmin[] = "u.ID = " . (int)$managerId;
     }
 
@@ -835,10 +851,31 @@ function getAdminPerformanceRows(mysqli $link, string $from, string $to, ?int $s
 
     foreach ($admins as $adm) {
         $aId = (int)$adm['ID'];
-        $teamIds = getAdminManagedTeamIds($link, $aId);
-        $supIds  = getAdminAssignedSupervisorIds($link, $aId);
-        $offIds  = getAdminAssignedOfficerIds($link, $aId);
-        $allStaffIds = array_unique(array_merge($supIds, $offIds));
+        if (getNormalizedRole((string)($adm['ROLE'] ?? '')) === 'Manager') {
+            $teamIds = getAuthorizedTeamIds($link, $aId, 'Manager');
+            $allStaffIds = getAuthorizedUserIds($link, $aId, 'Manager');
+            $supIds = [];
+            $offIds = [];
+            if (!empty($allStaffIds)) {
+                $uIn = implode(',', array_map('intval', $allStaffIds));
+                $rRes = $link->query("SELECT ID, ROLE FROM " . tn('TBL_USERS') . " WHERE ID IN ($uIn) AND ID != $aId");
+                if ($rRes) {
+                    while ($ur = $rRes->fetch_assoc()) {
+                        $urNorm = getNormalizedRole((string)($ur['ROLE'] ?? ''));
+                        if ($urNorm === 'Supervisor') {
+                            $supIds[] = (int)$ur['ID'];
+                        } elseif ($urNorm !== 'Manager' && $urNorm !== 'Admin' && $urNorm !== 'Super Admin') {
+                            $offIds[] = (int)$ur['ID'];
+                        }
+                    }
+                }
+            }
+        } else {
+            $teamIds = getAdminManagedTeamIds($link, $aId);
+            $supIds  = getAdminAssignedSupervisorIds($link, $aId);
+            $offIds  = getAdminAssignedOfficerIds($link, $aId);
+            $allStaffIds = array_unique(array_merge($supIds, $offIds));
+        }
 
         if (empty($allStaffIds)) {
             $rows[] = [
