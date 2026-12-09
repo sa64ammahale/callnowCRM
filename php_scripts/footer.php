@@ -72,6 +72,101 @@
 </div>
 
 <script src="<?= vnd('js/bootstrap.bundle.min.js') ?>"></script>
+<?php
+if (empty($_SESSION['plan_validity_modal_shown']) && isset($link) && $link instanceof mysqli && function_exists('getAccountPlanStatus')) {
+    $_SESSION['plan_validity_modal_shown'] = true;
+    $pvStatus = getAccountPlanStatus($link);
+    $pvPlanName = htmlspecialchars((string)($pvStatus['plan_name'] ?? 'Starter'), ENT_QUOTES, 'UTF-8');
+    $pvDays = $pvStatus['days_remaining'] ?? null;
+    $pvExpiresAt = $pvStatus['expires_at'] ?? null;
+    $pvIsExpired = !empty($pvStatus['is_expired']);
+    $pvIsWarning = !$pvIsExpired && $pvDays !== null && (int)$pvDays <= 7;
+
+    if ($pvIsExpired) {
+        $pvHeaderBg = 'linear-gradient(135deg, #DC2626 0%, #E11D48 100%)';
+        $pvAccentSoft = '#FEF2F2';
+        $pvAccentBorder = '#FECACA';
+        $pvAccentText = '#B91C1C';
+        $pvIcon = 'bi-x-octagon-fill';
+        $pvHeadline = 'Plan Expired';
+        $pvSubtext = 'Your subscription validity has ended.';
+        $pvBtnClass = 'btn-danger';
+    } elseif ($pvIsWarning) {
+        $pvHeaderBg = 'linear-gradient(135deg, #D97706 0%, #F59E0B 100%)';
+        $pvAccentSoft = '#FFFBEB';
+        $pvAccentBorder = '#FDE68A';
+        $pvAccentText = '#B45309';
+        $pvIcon = 'bi-exclamation-triangle-fill';
+        $pvHeadline = ((int)$pvDays === 0) ? 'Expires Today' : ((int)$pvDays . ' day(s) remaining');
+        $pvSubtext = 'Your plan is nearing expiration. Please renew soon.';
+        $pvBtnClass = 'btn-warning text-dark';
+    } else {
+        $pvHeaderBg = 'linear-gradient(135deg, #5B21B6 0%, #6D45F9 55%, #0090DF 100%)';
+        $pvAccentSoft = '#F5F3FF';
+        $pvAccentBorder = '#DDD6FE';
+        $pvAccentText = '#5B21B6';
+        $pvIcon = 'bi-shield-check';
+        $pvHeadline = ($pvDays === null) ? 'Lifetime Validity' : ((int)$pvDays . ' day(s) remaining');
+        $pvSubtext = 'Your CRM workspace subscription is active and operational.';
+        $pvBtnClass = 'btn-primary';
+    }
+    $pvExpiryLabel = ($pvExpiresAt !== null && $pvExpiresAt !== '') ? date('d M Y', strtotime($pvExpiresAt)) : 'No Expiry';
+?>
+<div class="modal fade" id="planValidityModal" tabindex="-1" aria-labelledby="planValidityModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 430px;">
+        <div class="modal-content border-0 shadow-lg overflow-hidden" style="border-radius: 16px;">
+            <div class="modal-header border-0 text-white px-4 py-3" style="background: <?= $pvHeaderBg ?>;">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle" style="width: 34px; height: 34px; background: rgba(255,255,255,0.2);">
+                        <i class="bi <?= $pvIcon ?> fs-6"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title text-white mb-0 fw-bold" id="planValidityModalLabel" style="font-size: 1rem;">Plan Validity Notice</h5>
+                        <div class="text-white-50" style="font-size: 0.72rem;">Active Subscription Status</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body px-4 py-3 bg-white">
+                <div class="rounded-3 p-3 mb-3" style="background: <?= $pvAccentSoft ?>; border: 1px solid <?= $pvAccentBorder ?>;">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="text-uppercase fw-bold" style="font-size: 0.68rem; letter-spacing: 0.06em; color: <?= $pvAccentText ?>;">Current Plan</span>
+                        <span class="badge rounded-pill px-2 py-1 text-white" style="background: <?= $pvHeaderBg ?>; font-size: 0.72rem;"><?= $pvPlanName ?></span>
+                    </div>
+                    <div class="fw-bold mb-1" style="font-size: 1.25rem; color: #0F172A;"><?= htmlspecialchars($pvHeadline, ENT_QUOTES, 'UTF-8') ?></div>
+                    <div class="d-flex align-items-center justify-content-between text-muted" style="font-size: 0.78rem;">
+                        <span><i class="bi bi-calendar-event me-1"></i>Expires on</span>
+                        <span class="fw-semibold text-dark"><?= htmlspecialchars($pvExpiryLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                    </div>
+                </div>
+                <p class="text-muted mb-0" style="font-size: 0.8rem;">
+                    <i class="bi bi-info-circle me-1 text-primary"></i><?= htmlspecialchars($pvSubtext, ENT_QUOTES, 'UTF-8') ?> Click <strong>OK</strong> or <strong>Close</strong> to proceed with your tasks.
+                </p>
+            </div>
+            <div class="modal-footer border-top bg-light px-4 py-2 d-flex justify-content-between align-items-center">
+                <?php if (function_exists('isSuperAdmin') && isSuperAdmin()): ?>
+                    <a href="<?= url('modules/settings/super_admin_panel.php') ?>" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-sliders me-1"></i>Manage Plan
+                    </a>
+                <?php else: ?>
+                    <span></span>
+                <?php endif; ?>
+                <button type="button" class="btn <?= $pvBtnClass ?> btn-sm px-4 fw-semibold" data-bs-dismiss="modal">
+                    <i class="bi bi-check2-circle me-1"></i>OK
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var pvModalEl = document.getElementById('planValidityModal');
+    if (pvModalEl && window.bootstrap && bootstrap.Modal) {
+        new bootstrap.Modal(pvModalEl, { backdrop: 'static', keyboard: false }).show();
+    }
+});
+</script>
+<?php } ?>
 <script>window.APP_BASE = <?= json_encode(APP_BASE) ?>;</script>
 <script>window.APP_CSRF = <?= json_encode($_SESSION['csrf_token'] ?? '') ?>;</script>
 <script src="<?= url('assets/js/theme.js') ?>?v=<?= file_exists(__DIR__ . '/../assets/js/theme.js') ? filemtime(__DIR__ . '/../assets/js/theme.js') : '5.1' ?>"></script>
