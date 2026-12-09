@@ -4,6 +4,7 @@ error_reporting(E_ALL);
 require_once __DIR__ . '/php_scripts/config.php';
 require_once __DIR__ . '/php_scripts/rate_limiter.php';
 require_once __DIR__ . '/php_scripts/super_admin.php';
+require_once __DIR__ . '/php_scripts/login_schema_heal.php';
 
 // Show errors on POST so login failures don't produce a blank 500
 ini_set('display_errors', APP_DEBUG ? '1' : '0');
@@ -70,6 +71,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                                     }
                                                 }
                                                 if ($ErrorMessage === '') {
+                                                    ensureLoginSchemaHeal($link);
                                                     clearWebRateLimit($link, 'login', $username);
                                                     session_regenerate_id(true);
                                                     $_SESSION["loggedin"]     = true;

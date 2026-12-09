@@ -3,6 +3,7 @@ define('API_SKIP_AUTO_AUTH', true);
 require_once __DIR__ . '/../../../php_scripts/api_auth.php';
 require_once __DIR__ . '/../../../php_scripts/banks_helper.php';
 require_once __DIR__ . '/../../../php_scripts/super_admin.php';
+require_once __DIR__ . '/../../../php_scripts/login_schema_heal.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -114,6 +115,8 @@ if ($endpoint === '/login') {
             apiError(403, $planStatus['message'], ['code' => 'PLAN_EXPIRED']);
         }
     }
+
+    ensureLoginSchemaHeal($link);
 
     $userId = (int)$user['ID'];
     

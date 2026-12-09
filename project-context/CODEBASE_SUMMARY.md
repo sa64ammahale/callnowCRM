@@ -1,5 +1,10 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-09): Login schema heal
+- `php_scripts/login_schema_heal.php`: `ensureLoginSchemaHeal()` runs once per tenant after a successful web or API login. Marker `login_schema_heal_20261209` in `app_settings`. Widens `api_tokens.token` to `VARCHAR(128)` when shorter, deactivates `sha256:` tokens whose stored length is not 71, backfills `users.role_id` from `roles.role_name`, adds `leads_table.idx_leads_mobile` when `MOBILE` is unindexed, switches `activity_log_ibfk_1` from `ON DELETE CASCADE` to `ON DELETE RESTRICT`, and drops duplicate indexes `main_database.idx_mobile`, `main_database.idx_user`, the same two on `main_database_archive`, `temporary_database.idx_cust_mobile`, `idx_temp_mobile`, `idx_dial_status`, `users.idx_login_id`, `api_tokens.idx_token`, `call_logs.idx_user_id`, and `leads_table.idx_assigned_to`.
+- `crmEnableStrictMode()` sets `STRICT_TRANS_TABLES` on the session from `getTenantConnection()` and the audit connect path.
+- Called from `index.php` and `api/v1/auth/index.php` only after the password is accepted. A failed statement is logged and the marker stays unset.
+
 ## Completed Fix (2026-12-08): Leads reports filter dropdowns outside card clip
 - Report **Quick Options** stay in a small card; **date/bank/team/officer/type** filters sit in a full-width `.lr-filter-open` strip with `overflow: visible`. Multi-select menus portal to `document.body` with fixed positioning so search and checklists are not cut off by horizontal scroll. Touched `modules/leads/leads_reports.php`.
 
