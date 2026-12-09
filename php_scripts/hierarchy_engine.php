@@ -255,19 +255,30 @@ function getSuperAdminUserIds(mysqli $link): array {
 function getAdminManagedTeamIds(mysqli $link, int $adminId): array {
     $teamIds = [];
     $stmt = $link->prepare("
-        SELECT ID FROM " . tn('TBL_TEAMS') . " 
-        WHERE admin_id = ? 
+        SELECT DISTINCT t.ID FROM " . tn('TBL_TEAMS') . " t
+        WHERE t.admin_id = ?
            OR (
-               (admin_id IS NULL OR admin_id = 0 OR admin_id = ?)
+               (t.admin_id IS NULL OR t.admin_id = 0 OR t.admin_id NOT IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Admin' AND ID != ?))
                AND (
-                   MANAGER_ID IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ?)
-                   OR SUPERVISOR_ID IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ?)
-                   OR ID IN (SELECT DISTINCT TEAM_ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ? AND TEAM_ID IS NOT NULL AND TEAM_ID > 0)
+                   t.MANAGER_ID IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ?)
+                   OR t.SUPERVISOR_ID IN (
+                       SELECT ID FROM " . tn('TBL_USERS') . "
+                       WHERE admin_id = ?
+                          OR manager_id IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ? AND ROLE = 'Manager')
+                   )
+                   OR t.ID IN (
+                       SELECT DISTINCT TEAM_ID FROM " . tn('TBL_USERS') . "
+                       WHERE TEAM_ID IS NOT NULL AND TEAM_ID > 0
+                         AND (
+                             admin_id = ?
+                             OR manager_id IN (SELECT ID FROM " . tn('TBL_USERS') . " WHERE admin_id = ? AND ROLE = 'Manager')
+                         )
+                   )
                )
            )
     ");
     if ($stmt) {
-        $stmt->bind_param('iiiii', $adminId, $adminId, $adminId, $adminId, $adminId);
+        $stmt->bind_param('iiiiiii', $adminId, $adminId, $adminId, $adminId, $adminId, $adminId, $adminId);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($r = $res->fetch_assoc()) {

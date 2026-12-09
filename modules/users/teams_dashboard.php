@@ -119,6 +119,16 @@ if (($_POST['action'] ?? '') === 'add') {
         $currentActorId = (int)USER_ID;
         if (isSuperAdmin()) {
             $targetAdminId = $admin_id_post;
+            if ($targetAdminId === null && $manager_id !== null) {
+                $mAdmStmt = $link->prepare("SELECT admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ? LIMIT 1");
+                if ($mAdmStmt) {
+                    $mAdmStmt->bind_param("i", $manager_id);
+                    $mAdmStmt->execute();
+                    $mAdmRow = $mAdmStmt->get_result()->fetch_assoc();
+                    $targetAdminId = !empty($mAdmRow['admin_id']) ? (int)$mAdmRow['admin_id'] : null;
+                    $mAdmStmt->close();
+                }
+            }
         } elseif (isAdmin()) {
             $targetAdminId = $currentActorId;
         } elseif (isManager() || isSupervisor()) {
@@ -178,6 +188,16 @@ if (($_POST['action'] ?? '') === 'edit') {
         $currentActorId = (int)USER_ID;
         if (isSuperAdmin()) {
             $targetAdminId = $admin_id_post;
+            if ($targetAdminId === null && $manager_id !== null) {
+                $mAdmStmt = $link->prepare("SELECT admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ? LIMIT 1");
+                if ($mAdmStmt) {
+                    $mAdmStmt->bind_param("i", $manager_id);
+                    $mAdmStmt->execute();
+                    $mAdmRow = $mAdmStmt->get_result()->fetch_assoc();
+                    $targetAdminId = !empty($mAdmRow['admin_id']) ? (int)$mAdmRow['admin_id'] : null;
+                    $mAdmStmt->close();
+                }
+            }
         } elseif (isAdmin()) {
             $targetAdminId = $currentActorId;
         } elseif (isManager() || isSupervisor()) {
