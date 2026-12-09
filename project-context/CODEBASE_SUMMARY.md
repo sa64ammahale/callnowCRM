@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-09): Upload CSV page UX refresh
+- `modules/database/upload_data.php`: Sticky import summary column on desktop, fixed step-4 completion bug, readiness checklist before import, mobile sticky **Start Import** bar, quick links to Staging/Main/single-number pages, keyboard-accessible dropzone and destination cards, toast-based validation feedback, example CSV layout moved into Instructions (removed duplicate card).
+
 ## Completed Fix (2026-12-09): UI/UX polish (tables, modals, mobile filters, toasts)
 - `assets/css/app-theme.css`: DataTables “dark card” chrome is scoped to `[data-bs-theme="dark"]` so Activity Log and other light pages stay readable; modals allow overflowing dropdowns; sidebar count badges use light-theme contrast; mobile topbar exposes a search icon; lead sticky save bar leaves room above the footer.
 - `php_scripts/topbar.php` + `php_scripts/footer.php`: Mobile search button opens Omni-Search; shared `crmShowToast()` stacks toast notifications.

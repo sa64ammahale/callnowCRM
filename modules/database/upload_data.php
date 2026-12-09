@@ -1083,7 +1083,106 @@ include __DIR__ . '/../../php_scripts/header.php';
 /* Preview Table */
 .upload-csv-page .uc-preview-table-wrapper {
   max-height: 380px;
-  overflow-y: auto;
+  overflow: auto;
+}
+.upload-csv-page .uc-summary-column {
+  position: relative;
+}
+@media (min-width: 992px) {
+  .upload-csv-page .uc-summary-column {
+    position: sticky;
+    top: 0.75rem;
+    align-self: flex-start;
+    max-height: calc(100vh - 1.5rem);
+    overflow-y: auto;
+    padding-bottom: 0.25rem;
+  }
+}
+.upload-csv-page .uc-ready-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  background: #F8FAFC;
+  border: 1px solid var(--uc-border);
+  margin-bottom: 0.85rem;
+}
+.upload-csv-page .uc-ready-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #94A3B8;
+}
+.upload-csv-page .uc-ready-item.is-ok {
+  color: #15803D;
+}
+.upload-csv-page .uc-ready-item.is-ok .uc-ready-dot {
+  background: #16A34A;
+  border-color: #16A34A;
+  color: #fff;
+}
+.upload-csv-page .uc-ready-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid #CBD5E1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  flex-shrink: 0;
+}
+.upload-csv-page .uc-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+.upload-csv-page .uc-quick-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid var(--uc-border);
+  background: #fff;
+  color: #475569;
+  text-decoration: none;
+}
+.upload-csv-page .uc-quick-link:hover {
+  border-color: var(--uc-primary-border);
+  color: var(--uc-primary);
+  background: var(--uc-primary-light);
+}
+.upload-csv-page .uc-mobile-import-bar {
+  display: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1040;
+  padding: 0.65rem 0.85rem calc(0.65rem + env(safe-area-inset-bottom, 0px));
+  background: rgba(255, 255, 255, 0.96);
+  border-top: 1px solid var(--uc-border);
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(10px);
+}
+.upload-csv-page .uc-mobile-import-bar .uc-btn-import {
+  width: 100%;
+  justify-content: center;
+}
+.upload-csv-page .uc-target-card:focus-visible {
+  outline: 2px solid var(--uc-primary);
+  outline-offset: 2px;
+}
+.upload-csv-page .uc-dropzone:focus-visible {
+  outline: 2px solid var(--uc-primary);
+  outline-offset: 2px;
 }
 .upload-csv-page .uc-table {
   font-size: 0.785rem;
@@ -1145,7 +1244,11 @@ include __DIR__ . '/../../php_scripts/header.php';
   border: 1px solid var(--uc-border);
   border-radius: var(--uc-radius-lg);
   box-shadow: var(--uc-shadow-md);
-  overflow: hidden;
+  overflow: visible;
+}
+.upload-csv-modal .modal-body {
+  max-height: min(72vh, 560px);
+  overflow-y: auto;
 }
 .upload-csv-modal .modal-header {
   background: #FAF9FF;
@@ -1168,6 +1271,12 @@ include __DIR__ . '/../../php_scripts/header.php';
   }
 }
 @media (max-width: 767.98px) {
+  .upload-csv-page {
+    padding-bottom: 5.5rem;
+  }
+  .upload-csv-page .uc-mobile-import-bar {
+    display: block;
+  }
   .upload-csv-page .uc-stepper {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -1210,6 +1319,11 @@ include __DIR__ . '/../../php_scripts/header.php';
                 </nav>
                 <h1 class="uc-page-title">Upload Customer Database</h1>
                 <div class="uc-page-subtitle">Batch import records into Temporary Staging, Main Database, or Parallel Repositories</div>
+                <div class="uc-quick-links">
+                    <a class="uc-quick-link" href="<?= url('modules/database/data_management_temporary.php') ?>"><i class="bi bi-shield-check"></i> Staging DB</a>
+                    <a class="uc-quick-link" href="<?= url('modules/database/data_management_main.php') ?>"><i class="bi bi-database"></i> Main DB</a>
+                    <a class="uc-quick-link" href="<?= url('modules/database/add_single_number.php') ?>"><i class="bi bi-telephone-plus"></i> Single number</a>
+                </div>
             </div>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -1236,7 +1350,26 @@ include __DIR__ . '/../../php_scripts/header.php';
                     &bull; <strong>Header Detection:</strong> Supports column aliases: <code>Name</code>, <code>Mobile</code>, <code>Company</code>, <code>Package</code>, <code>Other Info</code>.<br>
                     &bull; <strong>Positional Fallback:</strong> If headerless, order follows: 1=Name, 2=Mobile, 3=Company, 4=Package, 5=Other Info.<br>
                     &bull; <strong>Indian Mobile Normalization:</strong> Numbers are scrubbed to 10 Indian digits (starting 6, 7, 8, or 9). Prefixes like +91 or 0 are auto-cleaned.<br>
-                    &bull; <strong>Dry-Run Mode:</strong> Enable to simulate duplicates and invalid rows safely without inserting records.
+                    &bull; <strong>Dry-Run Mode:</strong> Enable to simulate duplicates and invalid rows safely without inserting records.<br>
+                    &bull; <strong>DND Registry:</strong> Numbers on the Do-Not-Call list are skipped automatically during import.
+                </div>
+                <div class="table-responsive mt-3 rounded-3 border">
+                    <table class="table table-sm align-middle uc-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Mobile</th>
+                                <th>Company</th>
+                                <th>Package</th>
+                                <th>Other Info</th>
+                            </tr>
+                        </thead>
+                        <tbody class="fs-xs">
+                            <tr><td>Rajesh Kumar</td><td>9876543210</td><td>Tech Corp Ltd</td><td>Personal Loan</td><td>Interested in 5 Lakhs</td></tr>
+                            <tr><td><span class="text-muted">(Optional)</span></td><td>9123456789</td><td>Self Employed</td><td>Business Loan</td><td>Follow up Monday</td></tr>
+                            <tr><td>Pooja Sharma</td><td>9811223344</td><td>Apex Logistics</td><td>Home Loan</td><td>Call after 5 PM</td></tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
@@ -1311,7 +1444,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <label class="form-label fs-xs fw-semibold text-secondary mb-2">Select Target Database Destination:</label>
                         <div class="uc-target-grid mb-3">
                             <!-- Card 1: Temporary (Staging) -->
-                            <div class="uc-target-card selected" id="card_t_temp" onclick="selectTargetDatabase('temporary')">
+                            <div class="uc-target-card selected" id="card_t_temp" role="button" tabindex="0" aria-pressed="true" onclick="selectTargetDatabase('temporary')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectTargetDatabase('temporary');}">
                                 <div class="d-flex justify-content-between align-items-start mb-1">
                                     <div class="uc-target-icon">
                                         <i class="bi bi-shield-check"></i>
@@ -1324,7 +1457,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             </div>
 
                             <!-- Card 2: Main Database -->
-                            <div class="uc-target-card" id="card_t_main" onclick="selectTargetDatabase('main')">
+                            <div class="uc-target-card" id="card_t_main" role="button" tabindex="0" aria-pressed="false" onclick="selectTargetDatabase('main')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectTargetDatabase('main');}">
                                 <div class="d-flex justify-content-between align-items-start mb-1">
                                     <div class="uc-target-icon">
                                         <i class="bi bi-database"></i>
@@ -1336,7 +1469,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             </div>
 
                             <!-- Card 3: Both Databases -->
-                            <div class="uc-target-card" id="card_t_both" onclick="selectTargetDatabase('both')">
+                            <div class="uc-target-card" id="card_t_both" role="button" tabindex="0" aria-pressed="false" onclick="selectTargetDatabase('both')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectTargetDatabase('both');}">
                                 <div class="d-flex justify-content-between align-items-start mb-1">
                                     <div class="uc-target-icon">
                                         <i class="bi bi-layers"></i>
@@ -1386,7 +1519,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                     </div>
                     <div class="uc-card-body">
                         <!-- Drop Zone -->
-                        <div id="dropZone" class="uc-dropzone mb-3" tabindex="0">
+                        <div id="dropZone" class="uc-dropzone mb-3" tabindex="0" role="button" aria-label="Upload CSV file. Drag and drop or press Enter to browse.">
                             <div id="dropInfoContent">
                                 <div class="uc-dropzone-icon">
                                     <i class="bi bi-cloud-arrow-up"></i>
@@ -1441,12 +1574,18 @@ include __DIR__ . '/../../php_scripts/header.php';
                             </div>
                         </div>
 
+                        <div class="uc-ready-strip" id="uploadReadyStrip" aria-live="polite">
+                            <span class="uc-ready-item" id="readyTarget"><span class="uc-ready-dot"><i class="bi bi-check-lg"></i></span> Destination selected</span>
+                            <span class="uc-ready-item" id="readyFile"><span class="uc-ready-dot"></span> CSV file attached</span>
+                            <span class="uc-ready-item" id="readyConsent"><span class="uc-ready-dot"></span> Consent confirmed</span>
+                        </div>
+
                         <!-- Action Row -->
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
                             <span class="fs-xs text-muted d-flex align-items-center gap-1">
                                 <i class="bi bi-eye text-primary"></i> Previewing first 10 rows before final commit
                             </span>
-                            <button type="submit" name="import" value="1" id="uploadBtn" class="uc-btn-import" disabled>
+                            <button type="submit" name="import" value="1" id="uploadBtn" class="uc-btn-import d-none d-lg-inline-flex" disabled>
                                 <i class="bi bi-arrow-right-circle me-2"></i> Start Import
                             </button>
                         </div>
@@ -1484,39 +1623,10 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <div class="fs-xs text-muted py-2 px-3 border-top bg-light" id="previewMeta"></div>
             </div>
 
-            <!-- Standard Column Layout Example Card -->
-            <div class="uc-card">
-                <div class="uc-card-header">
-                    <div class="uc-card-title">
-                        <span class="uc-header-badge-icon"><i class="bi bi-file-earmark-spreadsheet"></i></span>
-                        Standard Column Layout Example
-                    </div>
-                </div>
-                <div class="uc-card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle uc-table">
-                            <thead>
-                                <tr>
-                                    <th>Name</th>
-                                    <th>Mobile</th>
-                                    <th>Company</th>
-                                    <th>Package</th>
-                                    <th>Other Info</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr><td>Rajesh Kumar</td><td>9876543210</td><td>Tech Corp Ltd</td><td>Personal Loan</td><td>Interested in 5 Lakhs</td></tr>
-                                <tr><td><span class="text-muted">(Optional)</span></td><td>9123456789</td><td>Self Employed</td><td>Business Loan</td><td>Follow up Monday</td></tr>
-                                <tr><td>Pooja Sharma</td><td>9811223344</td><td>Apex Logistics</td><td>Home Loan</td><td>Call after 5 PM</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
         </div>
 
         <!-- Right Column: Summary, Metrics, Logs & Archival (35-40%) -->
-        <div class="col-lg-5">
+        <div class="col-lg-5 uc-summary-column">
             <!-- Import Execution Summary Card -->
             <div class="uc-card">
                 <div class="uc-card-header">
@@ -1679,6 +1789,12 @@ include __DIR__ . '/../../php_scripts/header.php';
             </div>
         </div>
     </div>
+
+    <div class="uc-mobile-import-bar d-lg-none">
+        <button type="button" class="uc-btn-import" id="uploadBtnMobile" disabled>
+            <i class="bi bi-arrow-right-circle me-2"></i> Start Import
+        </button>
+    </div>
 </div>
 
 <!-- Terms and Conditions Modal -->
@@ -1761,9 +1877,12 @@ const terms = document.getElementById('exampleCheck1');
 const fileSelectedCard = document.getElementById('fileSelectedCard');
 const replaceFileBtn = document.getElementById('replaceFileBtn');
 const removeFileBtn = document.getElementById('removeFileBtn');
+const uploadBtnMobile = document.getElementById('uploadBtnMobile');
 
 /* Stepper state management */
 function setStep(stepNum) {
+    const allComplete = stepNum > 4;
+    const current = allComplete ? 5 : Math.max(1, Math.min(4, stepNum));
     for (let i = 1; i <= 4; i++) {
         const step = document.getElementById('step' + i);
         const conn = document.getElementById('conn' + (i - 1));
@@ -1771,10 +1890,10 @@ function setStep(stepNum) {
         step.classList.remove('step-active', 'step-completed', 'step-upcoming');
         if (conn) conn.classList.remove('conn-active', 'conn-completed');
 
-        if (i < stepNum) {
+        if (allComplete || i < current) {
             step.classList.add('step-completed');
             if (conn) conn.classList.add('conn-completed');
-        } else if (i === stepNum) {
+        } else if (i === current) {
             step.classList.add('step-active');
             if (conn) conn.classList.add('conn-active');
         } else {
@@ -1786,9 +1905,15 @@ function setStep(stepNum) {
 /* Target database visual selection */
 function selectTargetDatabase(target) {
     const key = (target === 'temporary') ? 'temp' : target;
-    document.querySelectorAll('.uc-target-card').forEach(c => c.classList.remove('selected'));
+    document.querySelectorAll('.uc-target-card').forEach(function (c) {
+        c.classList.remove('selected');
+        c.setAttribute('aria-pressed', 'false');
+    });
     const card = document.getElementById('card_t_' + key);
-    if (card) card.classList.add('selected');
+    if (card) {
+        card.classList.add('selected');
+        card.setAttribute('aria-pressed', 'true');
+    }
     const radio = document.getElementById('t_' + key);
     if (radio) {
         radio.checked = true;
@@ -1810,13 +1935,25 @@ function updateTempIsolationBanner() {
 document.querySelectorAll('input[name="target_database"]').forEach(function(r) {
     r.addEventListener('change', function() {
         const key = (this.value === 'temporary') ? 'temp' : this.value;
-        document.querySelectorAll('.uc-target-card').forEach(c => c.classList.remove('selected'));
+        document.querySelectorAll('.uc-target-card').forEach(function (c) {
+            c.classList.remove('selected');
+            c.setAttribute('aria-pressed', 'false');
+        });
         const card = document.getElementById('card_t_' + key);
-        if (card) card.classList.add('selected');
+        if (card) {
+            card.classList.add('selected');
+            card.setAttribute('aria-pressed', 'true');
+        }
         updateTempIsolationBanner();
     });
 });
 updateTempIsolationBanner();
+setStep(1);
+document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+    if (window.bootstrap && bootstrap.Tooltip) {
+        bootstrap.Tooltip.getOrCreateInstance(el);
+    }
+});
 
 /* Summary progress & live stats */
 function updateSummaryProgress(percent, msg) {
@@ -1861,13 +1998,47 @@ function renderLiveLogs(logs) {
     }
 }
 
+function updateReadyStrip() {
+    const hasFile = fileInput.files && fileInput.files.length > 0;
+    const consentAgreed = terms.checked;
+    const readyTarget = document.getElementById('readyTarget');
+    const readyFile = document.getElementById('readyFile');
+    const readyConsent = document.getElementById('readyConsent');
+    if (readyTarget) {
+        readyTarget.classList.add('is-ok');
+        const dot = readyTarget.querySelector('.uc-ready-dot');
+        if (dot && !dot.querySelector('.bi-check-lg')) dot.innerHTML = '<i class="bi bi-check-lg"></i>';
+    }
+    if (readyFile) {
+        readyFile.classList.toggle('is-ok', hasFile);
+        const dot = readyFile.querySelector('.uc-ready-dot');
+        if (dot) dot.innerHTML = hasFile ? '<i class="bi bi-check-lg"></i>' : '';
+    }
+    if (readyConsent) {
+        readyConsent.classList.toggle('is-ok', consentAgreed);
+        const dot = readyConsent.querySelector('.uc-ready-dot');
+        if (dot) dot.innerHTML = consentAgreed ? '<i class="bi bi-check-lg"></i>' : '';
+    }
+}
+
 /* File selection & ready state checks */
 function checkReadyState() {
     const hasFile = fileInput.files && fileInput.files.length > 0;
     const consentAgreed = terms.checked;
-    uploadBtn.disabled = !(hasFile && consentAgreed);
+    const ready = hasFile && consentAgreed;
+    uploadBtn.disabled = !ready;
+    if (uploadBtnMobile) uploadBtnMobile.disabled = !ready;
+    updateReadyStrip();
 }
 terms.addEventListener('change', checkReadyState);
+if (uploadBtnMobile) {
+    uploadBtnMobile.addEventListener('click', function () {
+        if (!uploadBtn.disabled) {
+            document.getElementById('uploadForm').requestSubmit();
+        }
+    });
+}
+checkReadyState();
 
 function onFileSelected(file) {
     if (!file) return;
@@ -1897,7 +2068,13 @@ function onFileSelected(file) {
     updateSummaryProgress(0, 'File loaded. Review preview and click Start Import.');
 }
 
-dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('click', function () { fileInput.click(); });
+dropZone.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+    }
+});
 
 fileInput.addEventListener('change', () => {
     if (fileInput.files.length) {
@@ -2081,8 +2258,13 @@ downloadExampleBtn.addEventListener('click', function(e) {
     URL.revokeObjectURL(url);
 });
 
-/* Modal Notifications */
+/* Toast-first notifications (modal fallback) */
 function showNotification(title, message, type = 'success') {
+    const text = message ? (title + ': ' + message) : title;
+    if (typeof window.crmShowToast === 'function') {
+        window.crmShowToast(text, type === 'success' || type === 'info');
+        return;
+    }
     const iconMap = {
         success: '<i class="bi bi-check-circle-fill text-success"></i>',
         danger: '<i class="bi bi-x-circle-fill text-danger"></i>',
