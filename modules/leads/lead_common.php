@@ -298,22 +298,10 @@ function ensureLeadModuleSchema(mysqli $link): void
 
 function leadNullableColumnSpecs(): array
 {
-    return [
-        'rework_stage' => "ENUM('','INTERNAL','BANK') NULL DEFAULT NULL",
-        'login_case_status' => "ENUM('LOGIN_QUEUE','REWORK','LOGIN','HOLD','PENDING','BANK_UNDERWRITING','SANCTIONED','DISBURSED','REJECT') NULL DEFAULT NULL",
-        'login_mode' => "ENUM('','ONLINE','MAIL','EXPRESS','PHYSICALLY') NULL DEFAULT NULL",
-        'login_status' => "ENUM('','PENDING','SUCCESS','REWORK_PENDING','REJECTED') NULL DEFAULT NULL",
-        'pushed_to_login_at' => "DATETIME NULL DEFAULT NULL",
-        'pushed_to_login_by' => "INT NULL DEFAULT NULL",
-        'locked_at' => "DATETIME NULL DEFAULT NULL",
-        'locked_by' => "INT NULL DEFAULT NULL",
-        'cust_id' => "INT NULL DEFAULT NULL",
-        'parent_lead_id' => "INT NULL DEFAULT NULL",
-        'back_office_user_id' => "INT NULL DEFAULT NULL",
-        'rework_reason' => "TEXT NULL",
-        'stage_dates' => "LONGTEXT NULL",
-        'login_date' => "DATE NULL DEFAULT NULL",
-    ];
+    if (!function_exists('crmLeadNullableColumnSpecs')) {
+        require_once __DIR__ . '/../../php_scripts/schema_null_heal.php';
+    }
+    return crmLeadNullableColumnSpecs();
 }
 
 function healLeadNullableColumns(mysqli $link, ?array $columnMeta = null): bool

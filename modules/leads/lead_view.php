@@ -214,6 +214,7 @@ $flashClass = $_SESSION['flash_class'] ?? 'success';
 unset($_SESSION['success_message'], $_SESSION['flash_class']);
 
 $isSalesContext = (($_GET['mode'] ?? '') === 'sales');
+$isLoginContext = (($_GET['mode'] ?? '') === 'login') || (!$isSalesContext && !$isCreateMode && $currentCaseStatus !== '');
 if ($isSalesContext) {
     $salesMetaForStepper = leadSalesStageMeta();
     $salesStepKeys = ['NEW', 'FOLLOWUP', 'DOC_PICKUP'];
@@ -234,6 +235,25 @@ if ($isSalesContext) {
     $currentStatus = (string)($lead['lead_status_new'] ?? 'LEAD');
     $stepKeys = array_column($workflowSteps, 'key');
     $currentStepIndex = array_search($currentSalesStage ?: 'NEW', $stepKeys, true);
+    if ($currentStepIndex === false) {
+        $currentStepIndex = 0;
+    }
+} elseif ($isLoginContext) {
+    $loginMetaForStepper = loginCaseStatusMeta();
+    $workflowSteps = [];
+    $workflowStepStageKeys = [];
+    foreach (loginCaseStatusOptions() as $lk) {
+        $lm = $loginMetaForStepper[$lk] ?? [];
+        $workflowSteps[] = [
+            'key' => $lk,
+            'label' => (string)($lm['label'] ?? $lk),
+            'icon' => (string)($lm['icon'] ?? 'bi-circle'),
+        ];
+        $workflowStepStageKeys[$lk] = [$lk];
+    }
+    $currentStatus = (string)($lead['lead_status_new'] ?? 'LEAD');
+    $stepKeys = array_column($workflowSteps, 'key');
+    $currentStepIndex = array_search($currentCaseStatus ?: 'LOGIN_QUEUE', $stepKeys, true);
     if ($currentStepIndex === false) {
         $currentStepIndex = 0;
     }
@@ -498,6 +518,8 @@ include __DIR__ . '/../../php_scripts/header.php';
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
     <?php if ($isSalesContext): ?>
         <input type="hidden" name="mode" value="sales">
+    <?php elseif ($isLoginContext): ?>
+        <input type="hidden" name="mode" value="login">
     <?php endif; ?>
     <?php if (!$isCreateMode): ?>
         <input type="hidden" name="lead_id" value="<?= $leadId ?>">
@@ -522,6 +544,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                         $caseStatusDisabled = ($isLockedFinal && !$canOverrideFinal) || !$canEditBankFields;
                         $bankBadge = !$canEditBankFields ? '<span class="badge bg-light text-secondary border ms-1" style="font-size:0.65rem;">Back Office / TL+</span>' : '';
                         ?>
+                        <?php if ($isLoginContext): ?>
+                            <input type="hidden" name="lead_stage_new" value="<?= htmlspecialchars($currentSalesStage) ?>">
+                        <?php else: ?>
                         <div class="col-sm-6">
                             <label class="form-label">Sales Stage</label>
                             <select name="lead_stage_new" id="lvSalesStage" class="form-select" <?= $statusDisabled ? 'disabled' : '' ?>>
@@ -533,6 +558,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <input type="hidden" name="lead_stage_new" value="<?= htmlspecialchars($currentSalesStage) ?>">
                             <?php endif; ?>
                         </div>
+                        <?php endif; ?>
                         <?php if ($isSalesContext): ?>
                             <input type="hidden" name="login_case_status" value="<?= htmlspecialchars($currentCaseStatus) ?>">
                         <?php else: ?>
@@ -787,6 +813,8 @@ include __DIR__ . '/../../php_scripts/header.php';
 
             <?php if ($isSalesContext): ?>
         <input type="hidden" name="mode" value="sales">
+    <?php elseif ($isLoginContext): ?>
+        <input type="hidden" name="mode" value="login">
     <?php endif; ?>
     <?php if (!$isCreateMode): ?>
             <!-- Notes & Follow-ups Accordion / Tabs -->

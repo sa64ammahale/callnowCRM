@@ -117,6 +117,7 @@ if ($endpoint === '/login') {
     }
 
     ensureLoginSchemaHeal($link);
+    ensureDailySchemaNullHeal($link);
 
     $userId = (int)$user['ID'];
     

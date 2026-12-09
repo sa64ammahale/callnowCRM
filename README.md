@@ -252,20 +252,37 @@ All 28 tables are created per tenant:
 
 ## Self-healing NULL columns
 
-Strict SQL mode rejects a `NULL` write into a `NOT NULL` column. Sales Leads push to Login Queue hit this as `Failed to push lead to Login Queue: Column 'rework_stage' cannot be null` when `rework_stage` was still `ENUM(...) NOT NULL DEFAULT ''`.
+Strict SQL mode rejects a `NULL` write into a `NOT NULL` column, and it rejects a value that is not in an ENUM. Two live cases were confirmed:
 
-The repair lives in the codebase and runs on every request:
+- Sales Leads push to Login Queue failed with `Column 'rework_stage' cannot be null` while `rework_stage` was `ENUM(...) NOT NULL DEFAULT ''`.
+- Activity log inserts such as `LEAD_ACCESS` failed with `Data truncated for column 'ACTION_TYPE'` because the live column was a short ENUM. `leads_table.lead_stage_new` on an older tenant was also missing `REWORK`.
 
-- `php_scripts/schema_null_heal.php` is loaded from `config.php`.
-- `crmHealNullableColumns()` makes registered columns nullable and keeps their existing ENUM members. Empty strings are converted to `NULL` only after the column allows `NULL`.
-- `crmExecPreparedHeal()` executes a prepared statement. On `Column '…' cannot be null`, `Field '…' doesn't have a default value`, `Unknown column`, or `Data truncated`, it alters that column and retries the statement once. Primary keys, auto-increment columns, and `ON UPDATE` timestamps are not changed.
-- Lead workflow columns are listed in `leadNullableColumnSpecs()` (`modules/leads/lead_common.php`). `ensureLeadModuleSchema()` applies that list on every lead page, including after the one-time schema marker is already set. Login Queue, rework, case-status, and clone writes go through `execLeadStatement()`.
+The repair lives in `php_scripts/schema_null_heal.php`, which `config.php` loads on every request.
 
-For every new modification that stores `NULL`:
+| Piece | Role |
+|-------|------|
+| `crmLeadNullableColumnSpecs()` | Lead columns the app stores as `NULL`. `leadNullableColumnSpecs()` in `modules/leads/lead_common.php` returns this list. |
+| `crmDailyNullableCatalog()` | Same class of columns on leads, users, teams, main/temporary databases, and `super_admin_account` (team ids, profile pictures, `BATCH_ASSIGNED_AT`, dialed-user ids, trial dates, locked/rework fields). |
+| `crmDailyEnumAlignCatalog()` | Adds missing ENUM members without dropping members already stored (`REWORK` on `lead_stage_new`, `EXPRESS` and `''` on `login_mode`, `SKIPPED` on reservation state). |
+| `crmDailyRetypeCatalog()` | Widens `activity_log.ACTION_TYPE` from a short ENUM to `VARCHAR(50) NOT NULL`. |
+| `crmExecPreparedHeal()` / `execLeadStatement()` | On `cannot be null`, a missing default, an unknown column, or truncated data, alters that column and retries the statement once. |
+| `ensureDailySchemaNullHeal()` | Runs the catalogs **once per tenant per calendar day** (Asia/Kolkata). The day is stored in `app_settings.setting_key = schema_null_heal_day`. |
 
-1. Declare the column `NULL` in `database/hostinger_schema.sql` (new companies are created from this file).
-2. Add the column to the module registry (`leadNullableColumnSpecs()` for leads, or the spec map passed to `crmHealNullableColumns()`).
-3. Execute the write with `execLeadStatement()` or `crmExecPreparedHeal()` so an existing tenant database heals itself on the first failure and the statement is retried.
+`ensureDailySchemaNullHeal()` runs after a successful password check for **any** user:
+
+- Web login: `index.php`
+- Mobile API login: `api/v1/auth/index.php`
+
+A failed alter is logged and the day marker is left unset, so the next login tries again. Primary keys, auto-increment columns, and `ON UPDATE` timestamps are not changed. `ensureLeadModuleSchema()` still applies the lead nullable list on lead pages, including after the older one-time schema marker.
+
+For every new modification that stores `NULL` or a new ENUM value:
+
+1. Declare the column in `database/hostinger_schema.sql` (`NULL` when the app writes `NULL`).
+2. Add a nullable column to `crmDailyNullableCatalog()` (lead columns go in `crmLeadNullableColumnSpecs()`).
+3. Add a new ENUM member to `crmDailyEnumAlignCatalog()`.
+4. Execute lead writes with `execLeadStatement()` or `crmExecPreparedHeal()`.
+
+The next CRM login that day applies the change on that company's database. Verify with `php tests/test_daily_schema_null_heal.php`.
 
 ---
 

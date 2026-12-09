@@ -1,5 +1,12 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-09): Daily login schema self-heal
+- Audit of both tenant databases found the same class of strict-mode failures: `activity_log.ACTION_TYPE` is a short ENUM, so `LEAD_ACCESS` (and other action names) insert as `Data truncated for column 'ACTION_TYPE'`. `callnow_incredit_v2.leads_table.lead_stage_new` is missing `REWORK`. Nullable workflow columns (`rework_stage`, lock fields, team ids, `BATCH_ASSIGNED_AT`, profile pictures, trial dates) are registered so a later `NOT NULL` definition is repaired before the next write.
+- `php_scripts/schema_null_heal.php`: `crmDailyNullableCatalog()`, `crmDailyEnumAlignCatalog()`, `crmDailyRetypeCatalog()`, `crmRunSchemaNullHeal()`, and `ensureDailySchemaNullHeal()`. Marker `app_settings.schema_null_heal_day` stores `Y-m-d`. The heal runs once per tenant per day.
+- Called after a successful password check for any user from `index.php` and `api/v1/auth/index.php`.
+- `database/hostinger_schema.sql`: new tenants get `lead_stage_new` (including `REWORK`), nullable `login_case_status`, and `login_mode` with `''` and `EXPRESS`.
+- Documented in `README.md` (Self-healing NULL columns) and `AGENTS.md`. Checked by `tests/test_daily_schema_null_heal.php`.
+
 ## Completed Fix (2026-12-09): Permanent NULL-column self-heal
 - `php_scripts/schema_null_heal.php`: `crmHealColumnAllowsNull()`, `crmHealNullableColumns()`, `crmHealFromStatementError()`, and `crmExecPreparedHeal()` repair `Column '…' cannot be null`, missing defaults, unknown columns, and truncated values. A `NOT NULL` column is altered to `NULL` using its current type (ENUM members such as `''` are kept). Blank values are cleared only after the column accepts `NULL`. Primary keys, auto-increment columns, and `ON UPDATE` timestamps are skipped. Loaded from `config.php` on every request.
 - `modules/leads/lead_common.php`: `leadNullableColumnSpecs()`, `healLeadNullableColumns()`, `healLeadSchemaOnError()`, and `execLeadStatement()`. `ensureLeadModuleSchema()` runs the nullable heal before the one-time schema marker, so a finished marker cannot leave `rework_stage` as `NOT NULL`.

@@ -141,16 +141,18 @@ if (empty($kanbanStages)) {
 
 $leadExpandSteps = [];
 $salesStageMetaForExpand = leadSalesStageMeta();
-foreach (['NEW', 'FOLLOWUP', 'DOC_PICKUP'] as $salesStepKey) {
-    if (!isset($salesStageMetaForExpand[$salesStepKey])) {
-        continue;
+if ($isSalesMode) {
+    foreach (['NEW', 'FOLLOWUP', 'DOC_PICKUP'] as $salesStepKey) {
+        if (!isset($salesStageMetaForExpand[$salesStepKey])) {
+            continue;
+        }
+        $sm = $salesStageMetaForExpand[$salesStepKey];
+        $leadExpandSteps[] = [
+            'key' => $salesStepKey,
+            'label' => (string)($sm['label'] ?? $salesStepKey),
+            'icon' => (string)($sm['icon'] ?? 'bi-circle'),
+        ];
     }
-    $sm = $salesStageMetaForExpand[$salesStepKey];
-    $leadExpandSteps[] = [
-        'key' => $salesStepKey,
-        'label' => (string)($sm['label'] ?? $salesStepKey),
-        'icon' => (string)($sm['icon'] ?? 'bi-circle'),
-    ];
 }
 $salesExtraSteps = [];
 foreach (['REWORK', 'REJECT'] as $extraStepKey) {
@@ -2216,14 +2218,18 @@ $lsUnit = static function (array $summary, string $key): string {
                             <div class="ls-qe-pane">
                                 <div class="ls-qe-pane-title">Workflow &amp; ownership</div>
                                 <div class="row g-2">
-                                    <div class="col-md-4">
-                                        <label class="form-label">Sales stage</label>
-                                        <select name="lead_stage_new" id="qeSalesStage" class="form-select form-select-sm">
-                                            <?php foreach ($salesStageOptions as $sg): ?>
-                                                <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
+                                    <?php if ($isSalesMode): ?>
+                                        <div class="col-md-4">
+                                            <label class="form-label">Sales stage</label>
+                                            <select name="lead_stage_new" id="qeSalesStage" class="form-select form-select-sm">
+                                                <?php foreach ($salesStageOptions as $sg): ?>
+                                                    <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                    <?php else: ?>
+                                        <input type="hidden" name="lead_stage_new" id="qeSalesStageHidden" value="">
+                                    <?php endif; ?>
                                     <?php if ($isSalesMode): ?>
                                         <input type="hidden" name="login_case_status" id="qeCaseStatusHidden" value="">
                                         <input type="hidden" name="login_status" id="qeLoginStatusHidden" value="">
@@ -3176,7 +3182,7 @@ $lsUnit = static function (array $summary, string $key): string {
         html += '      <span class="ls-card-status-pill" style="background:' + leadPastel(accent) + ';color:' + accent + ';"><i class="bi ' + leadStatusIcon(statusLabel) + '"></i>' + esc(statusLabel) + lockIcon + '</span>';
         html +=        datePill + rwBadge + typePill;
         html += '    </div>';
-        html += '    <a href="' + VIEW_BASE_URL + '?id=' + id + (IS_SALES_MODE ? '&mode=sales' : '') + '" class="ls-card-customer">' + esc(row.customer_name || 'Unnamed Lead') + '</a>';
+        html += '    <a href="' + VIEW_BASE_URL + '?id=' + id + (IS_SALES_MODE ? '&mode=sales' : '&mode=login') + '" class="ls-card-customer">' + esc(row.customer_name || 'Unnamed Lead') + '</a>';
         html += '    <div class="ls-card-sub">' + mobileHtml + (row.company_name && row.login_location ? ('<span>&bull; ' + esc(row.company_name) + '</span>') : '') + '</div>';
         html +=      placeHtml;
         html += '  </div>';
@@ -4370,6 +4376,7 @@ $lsUnit = static function (array $summary, string $key): string {
         $('#qeTargetBank').val(row.bank_name || row.target_bank_name || '');
         $('#qeLoginBank').val(row.login_bank_name || '');
         $('#qeSalesStage').val(row.lead_stage_new || 'NEW');
+        $('#qeSalesStageHidden').val(row.lead_stage_new || 'DOC_PICKUP');
         $('#qeCaseStatus').val(row.login_case_status || '');
         $('#qeCaseStatusHidden').val(row.login_case_status || '');
         $('#qeLoginMode').val(row.login_mode || '');
@@ -4489,7 +4496,7 @@ $lsUnit = static function (array $summary, string $key): string {
     $('#sheetQuickEditForm').on('submit', function (e) {
         e.preventDefault();
         var nextCase = ((IS_SALES_MODE ? $('#qeCaseStatusHidden').val() : $('#qeCaseStatus').val()) || '').toUpperCase();
-        var nextStage = ($('#qeSalesStage').val() || '').toUpperCase();
+        var nextStage = ((IS_SALES_MODE ? $('#qeSalesStage').val() : $('#qeSalesStageHidden').val()) || '').toUpperCase();
         if (!CAN_OVERRIDE_FINAL && (nextCase === 'DISBURSED' || nextCase === 'REJECT' || nextStage === 'REJECT')) {
             var lbl = (nextCase === 'DISBURSED' || nextCase === 'REJECT') ? nextCase : nextStage;
             openFinalityWarning(lbl, submitQuickEditForm);

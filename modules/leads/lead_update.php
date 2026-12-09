@@ -439,6 +439,7 @@ try {
     $_SESSION['flash_class'] = 'danger';
 }
 
-$redirectModeSuffix = (($_POST['mode'] ?? '') === 'sales') ? '&mode=sales' : '';
+$postedMode = trim((string)($_POST['mode'] ?? ''));
+$redirectModeSuffix = in_array($postedMode, ['sales', 'login'], true) ? ('&mode=' . $postedMode) : '';
 header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId . $redirectModeSuffix));
 exit;
