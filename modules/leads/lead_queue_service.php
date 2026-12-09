@@ -160,10 +160,17 @@ function pushLeadToLoginQueue(mysqli $link, int $leadId, int $actorId, string $a
              updated_by = ?, updated_at = NOW()
          WHERE lead_id = ?"
     );
+    if (!$stmt) {
+        $prepErr = mysqli_error($link);
+        error_log("pushLeadToLoginQueue prepare failed for lead #{$leadId}: {$prepErr}");
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Login Queue' . ($prepErr !== '' ? ": {$prepErr}" : '.')];
+    }
     mysqli_stmt_bind_param($stmt, 'sssssiii', $salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $leadId);
     if (!mysqli_stmt_execute($stmt)) {
+        $execErr = mysqli_stmt_error($stmt) ?: mysqli_error($link);
         mysqli_stmt_close($stmt);
-        return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Login Queue.'];
+        error_log("pushLeadToLoginQueue execute failed for lead #{$leadId}: {$execErr}");
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Login Queue' . ($execErr !== '' ? ": {$execErr}" : '.')];
     }
     mysqli_stmt_close($stmt);
 
@@ -464,15 +471,22 @@ function cloneLeadToBank(mysqli $link, int $leadId, int $actorId, string $actorR
             $vals[] = null;
         } elseif ($col === 'created_by') {
             $vals[] = (string)$actorId;
+        } elseif ($col === 'login_mode') {
+            $rawVal = (array_key_exists($col, $overrides) && trim((string)$overrides[$col]) !== '')
+                ? strtoupper(trim((string)$overrides[$col]))
+                : strtoupper(trim((string)($lead[$col] ?? '')));
+            $vals[] = ($rawVal !== '' && in_array($rawVal, loginModeOptions(), true)) ? $rawVal : null;
+        } elseif ($col === 'login_date') {
+            $rawDate = trim((string)($lead[$col] ?? ''));
+            $vals[] = ($rawDate !== '' && $rawDate !== '0000-00-00') ? $rawDate : null;
+        } elseif ($col === 'lead_stage') {
+            $rawStage = trim((string)($lead[$col] ?? ''));
+            $vals[] = in_array($rawStage, ['Hot', 'Warm', 'Cold'], true) ? $rawStage : 'Cold';
+        } elseif ($col === 'priority') {
+            $rawPrio = trim((string)($lead[$col] ?? ''));
+            $vals[] = in_array($rawPrio, ['High', 'Medium', 'Low'], true) ? $rawPrio : 'Medium';
         } elseif (in_array($col, $overrideKeys, true) && array_key_exists($col, $overrides) && trim((string)$overrides[$col]) !== '') {
-            $val = trim((string)$overrides[$col]);
-            if ($col === 'login_mode') {
-                $val = strtoupper($val);
-                if (!in_array($val, loginModeOptions(), true)) {
-                    $val = $lead[$col] ?? null;
-                }
-            }
-            $vals[] = $val;
+            $vals[] = trim((string)$overrides[$col]);
         } else {
             $vals[] = $lead[$col] ?? null;
         }
@@ -512,8 +526,10 @@ function cloneLeadToBank(mysqli $link, int $leadId, int $actorId, string $actorR
     mysqli_stmt_bind_param($stmt, $types, ...$params);
 
     if (!mysqli_stmt_execute($stmt)) {
+        $execErr = mysqli_stmt_error($stmt) ?: mysqli_error($link);
         mysqli_stmt_close($stmt);
-        return ['ok' => false, 'code' => 500, 'message' => 'Failed to clone lead for another bank.'];
+        error_log("cloneLeadToBank execute failed for lead #{$leadId}: {$execErr}");
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to clone lead for another bank' . ($execErr !== '' ? ": {$execErr}" : '.')];
     }
     $newId = (int)mysqli_insert_id($link);
     mysqli_stmt_close($stmt);

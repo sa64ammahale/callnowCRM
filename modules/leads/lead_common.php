@@ -128,7 +128,7 @@ function ensureLeadModuleSchema(mysqli $link): void
     $addColumn('locked_at', "DATETIME NULL AFTER is_locked_final");
     $addColumn('locked_by', "INT NULL AFTER locked_at");
     $addColumn('other_info_2', "VARCHAR(255) NULL AFTER locked_by");
-    $addColumn('stage_dates', "LONGTEXT NULL AFTER other_info_2");
+    $addColumn('stage_dates', "LONGTEXT NULL");
 
     if (isset($columns['login_mode']) && stripos($columns['login_mode'], "'EXPRESS'") === false) {
         mysqli_query($link, "ALTER TABLE " . tn('TBL_LEADS') . " MODIFY COLUMN login_mode ENUM('ONLINE','MAIL','EXPRESS','PHYSICALLY') DEFAULT NULL");
