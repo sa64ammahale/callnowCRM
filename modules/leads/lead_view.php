@@ -120,6 +120,7 @@ if ($isCreateMode) {
     }
 
     $canEdit = true;
+    $canDeleteLead = false;
     $canPull = false;
     $isLockedFinal = false;
     $canEditFields = true;
@@ -163,6 +164,7 @@ if ($isCreateMode) {
     }
 
     $canEdit = canEditLead($lead);
+    $canDeleteLead = canDeleteLeadsByRole() && canViewLead($link, $lead);
     $canPull = canPullToTray($lead);
     $isLockedFinal = isLeadLockedFinal($lead);
     $canEditFields = $canEdit && canEditLeadFields($lead);
@@ -400,6 +402,9 @@ include __DIR__ . '/../../php_scripts/header.php';
         <?php endif; ?>
         <?php if ($canEdit): ?>
             <button type="button" class="btn btn-sm btn-outline-primary" id="cloneBankBtn"><i class="bi bi-bank2 me-1"></i> Copy to Other Bank</button>
+        <?php endif; ?>
+        <?php if (!empty($canDeleteLead)): ?>
+            <button type="button" class="btn btn-sm btn-outline-danger" id="lvDeleteLeadBtn"><i class="bi bi-trash me-1"></i> Delete lead</button>
         <?php endif; ?>
     </div>
     <div class="crm-toolbar-right">
@@ -1032,6 +1037,29 @@ include __DIR__ . '/../../php_scripts/header.php';
     </div>
 </div>
 
+<?php if (!empty($canDeleteLead)): ?>
+<div class="modal fade" id="lvDeleteLeadModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-danger">
+            <div class="modal-header bg-danger-subtle text-danger">
+                <h5 class="modal-title"><i class="bi bi-trash me-2"></i>Delete lead</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">Delete <strong><?= htmlspecialchars(trim((string)($lead['customer_name'] ?? 'this lead')), ENT_QUOTES, 'UTF-8') ?> (#<?= (int)$leadId ?>)</strong> from the CRM?</p>
+                <div class="alert alert-warning small mb-0">
+                    This removes the lead, its notes, follow-ups, and assignment history. The deletion is written to the activity log.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="lvConfirmDeleteBtn">Delete lead</button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- Finality Confirmation Modal -->
 <div class="modal fade" id="lvFinalityConfirmModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -1282,6 +1310,40 @@ include __DIR__ . '/../../php_scripts/header.php';
             renderAssignedOptions(this.value);
         });
         renderAssignedOptions('');
+    }
+
+    var deleteLeadBtn = document.getElementById('lvDeleteLeadBtn');
+    if (deleteLeadBtn) {
+        deleteLeadBtn.addEventListener('click', function () {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('lvDeleteLeadModal')).show();
+        });
+        var confirmDeleteBtn = document.getElementById('lvConfirmDeleteBtn');
+        if (confirmDeleteBtn) {
+            confirmDeleteBtn.addEventListener('click', function () {
+                confirmDeleteBtn.disabled = true;
+                var body = new URLSearchParams();
+                body.set('csrf_token', '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>');
+                body.set('lead_id', '<?= (int)$leadId ?>');
+                fetch('<?= htmlspecialchars(url('modules/leads/php_scripts/lead_delete.php'), ENT_QUOTES, 'UTF-8') ?>', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: body.toString()
+                })
+                .then(function (r) { return r.json(); })
+                .then(function (j) {
+                    if (!j || j.ok === false) {
+                        confirmDeleteBtn.disabled = false;
+                        alert((j && j.message) ? j.message : 'Delete failed');
+                        return;
+                    }
+                    window.location.href = '<?= htmlspecialchars(url(!empty($_GET['mode']) && $_GET['mode'] === 'sales' ? 'modules/leads/sales_leads.php' : 'modules/leads/lead_sheet.php'), ENT_QUOTES, 'UTF-8') ?>';
+                })
+                .catch(function () {
+                    confirmDeleteBtn.disabled = false;
+                    alert('Network error deleting lead');
+                });
+            });
+        }
     }
 
     // Finality Confirmation Warning on Form Submit for Non-Admins

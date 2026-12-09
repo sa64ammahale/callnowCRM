@@ -150,7 +150,11 @@ if ($stmt = mysqli_prepare($link, $count_sql)) {
 }
 
 /* Fetch page rows with user join */
-$select_sql = "SELECT a.LOG_ID, a.USER_ID, u.NAME AS USER_NAME, u.ROLE AS USER_ROLE,
+if (function_exists('ensureActivityActorNameColumn')) {
+    ensureActivityActorNameColumn($link);
+}
+$actorNameExpr = function_exists('activityLogUserNameExpr') ? activityLogUserNameExpr() : 'u.NAME';
+$select_sql = "SELECT a.LOG_ID, a.USER_ID, {$actorNameExpr} AS USER_NAME, u.ROLE AS USER_ROLE,
                       a.ACTION_TYPE, a.ACTION_DETAILS, a.AFFECTED_IDS, a.TARGET_TABLE, a.LOG_TIME, a.IP_ADDRESS
                FROM " . tn('TBL_ACTIVITY_LOG') . " a
                LEFT JOIN " . tn('TBL_USERS') . " u ON a.USER_ID = u.ID
@@ -186,7 +190,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
         appRedirect('modules/logs/manage_activity.php');
     }
     requirePermission('export_data');
-    $export_sql = "SELECT a.LOG_ID, a.USER_ID, u.NAME AS USER_NAME, u.ROLE AS USER_ROLE,
+    $export_sql = "SELECT a.LOG_ID, a.USER_ID, {$actorNameExpr} AS USER_NAME, u.ROLE AS USER_ROLE,
                            a.ACTION_TYPE, a.ACTION_DETAILS, a.AFFECTED_IDS, a.TARGET_TABLE, a.LOG_TIME, a.IP_ADDRESS
                     FROM " . tn('TBL_ACTIVITY_LOG') . " a
                     LEFT JOIN " . tn('TBL_USERS') . " u ON a.USER_ID = u.ID

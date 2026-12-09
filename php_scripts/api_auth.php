@@ -300,11 +300,24 @@ if (!function_exists('logActivity')) {
     function logActivity(mysqli $link, int $userId, string $actionType, string $details, string $affectedIds = '', string $targetTable = ''): void {
         $ip = $_SERVER['REMOTE_ADDR'] ?? null;
         $actionType = normalizeApiActivityType($actionType);
-        $stmt = $link->prepare("INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
-            VALUES (?, ?, ?, ?, ?, NOW(), ?)");
-        $stmt->bind_param('isssss', $userId, $actionType, $details, $affectedIds, $targetTable, $ip);
-        $stmt->execute();
-        $stmt->close();
+        $actorName = function_exists('resolveActivityActorName') ? resolveActivityActorName($link, $userId) : '';
+        if ($actorName !== '' && function_exists('rewriteActivityPlaceholderText')) {
+            $details = rewriteActivityPlaceholderText($details, $actorName);
+        }
+        $hasActor = function_exists('ensureActivityActorNameColumn') && ensureActivityActorNameColumn($link);
+        if ($hasActor) {
+            $stmt = $link->prepare("INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, actor_name, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
+                VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)");
+            $stmt->bind_param('issssss', $userId, $actorName, $actionType, $details, $affectedIds, $targetTable, $ip);
+        } else {
+            $stmt = $link->prepare("INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
+                VALUES (?, ?, ?, ?, ?, NOW(), ?)");
+            $stmt->bind_param('isssss', $userId, $actionType, $details, $affectedIds, $targetTable, $ip);
+        }
+        if ($stmt) {
+            $stmt->execute();
+            $stmt->close();
+        }
     }
 } else {
     // If auth.php's logActivity is already loaded (different signature), provide compatibility wrapper

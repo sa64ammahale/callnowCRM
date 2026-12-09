@@ -110,6 +110,7 @@ $modalAssignableUsers = getLeadAssignableTBL_USERS($link, false);
 $canExport = can('export_data');
 $canViewFullPhone = canViewFullPhone();
 $canOverrideFinal = canChangeFinalLeadStatus();
+$canDeleteLeads = canDeleteLeadsByRole();
 $canMoveStage = canMoveLeadStage() || ($sheetMode === 'login' && function_exists('isBackOffice') && isBackOffice());
 $canBackOfficeQueue = isSuperAdmin() || isAdmin() || isManager() || can('back_office_queue');
 $csrfToken = (string)($_SESSION['csrf_token'] ?? '');
@@ -2528,6 +2529,27 @@ $lsUnit = static function (array $summary, string $key): string {
     </div>
 </div>
 
+<div class="modal fade" id="sheetDeleteLeadModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-danger">
+            <div class="modal-header bg-danger-subtle text-danger">
+                <h5 class="modal-title"><i class="bi bi-trash me-2"></i>Delete lead</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">Delete <strong id="dlLeadLabel">this lead</strong> from the CRM?</p>
+                <div class="alert alert-warning small mb-0">
+                    This removes the lead, its notes, follow-ups, and assignment history. The deletion is written to the activity log.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="dlConfirmDeleteBtn">Delete lead</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Finality Confirmation Warning Modal -->
 <div class="modal fade" id="sheetFinalityConfirmModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -2588,6 +2610,8 @@ $lsUnit = static function (array $summary, string $key): string {
     var REVEAL_URL = <?= json_encode(url('modules/leads/ajax/phone_reveal.php')) ?>;
     var CAN_EXPORT = <?= $canExport ? 'true' : 'false' ?>;
     var CAN_OVERRIDE_FINAL = <?= $canOverrideFinal ? 'true' : 'false' ?>;
+    var CAN_DELETE_LEADS = <?= $canDeleteLeads ? 'true' : 'false' ?>;
+    var DELETE_LEAD_URL = <?= json_encode(url('modules/leads/php_scripts/lead_delete.php')) ?>;
     var CAN_MOVE_STAGE = <?= $canMoveStage ? 'true' : 'false' ?>;
     var CAN_VIEW_FULL_PHONE = <?= $canViewFullPhone ? 'true' : 'false' ?>;
     var KANBAN_STAGES = <?= json_encode(array_values(array_filter(array_map(static fn ($r) => strtoupper(trim((string)($r['stage_key'] ?? ''))), $kanbanStages)))) ?>;
@@ -2840,6 +2864,9 @@ $lsUnit = static function (array $summary, string $key): string {
             if (canEdit) {
                 html += '<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 ls-btn-clone" data-id="' + id + '" title="Copy to Other Bank"><i class="bi bi-bank2"></i></button>';
             }
+            if (CAN_DELETE_LEADS) {
+                html += '<button type="button" class="btn btn-outline-danger btn-sm py-0 px-1 ls-btn-delete" data-id="' + id + '" data-name="' + esc(row.customer_name || '') + '" title="Delete lead"><i class="bi bi-trash"></i></button>';
+            }
             html += '</div>';
             return html;
         }
@@ -3060,6 +3087,9 @@ $lsUnit = static function (array $summary, string $key): string {
             footerHtml += '<button type="button" class="btn btn-success btn-sm ls-btn-push-queue" data-id="' + editId + '"><i class="bi bi-send-check me-1"></i>Send to Login</button>';
         }
         footerHtml += '<button type="button" class="btn btn-primary btn-sm ls-btn-expand-edit" data-id="' + editId + '"><i class="bi bi-pencil-square me-1"></i>Edit</button>';
+        if (CAN_DELETE_LEADS) {
+            footerHtml += '<button type="button" class="btn btn-outline-danger btn-sm ls-btn-delete" data-id="' + editId + '" data-name="' + esc(row.customer_name || '') + '"><i class="bi bi-trash me-1"></i>Delete</button>';
+        }
         footerHtml += '</div>';
         return railHtml +
             '<div class="ls-expand-grid">' + colA + colB + colC + '</div>' +
@@ -3121,6 +3151,9 @@ $lsUnit = static function (array $summary, string $key): string {
         }
         if (canEdit) {
             html += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-clone" data-id="' + id + '" data-tooltip="Copy to Other Bank" aria-label="Copy to Other Bank"><i class="bi bi-copy"></i></button>';
+        }
+        if (CAN_DELETE_LEADS) {
+            html += '<button type="button" class="btn btn-outline-danger btn-sm ls-btn-delete" data-id="' + id + '" data-name="' + esc(row.customer_name || '') + '" data-tooltip="Delete lead" aria-label="Delete lead"><i class="bi bi-trash"></i></button>';
         }
         html += '</div>';
         return html;
@@ -4458,6 +4491,9 @@ $lsUnit = static function (array $summary, string $key): string {
         if (row.can_edit) {
             wfHtml += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-clone" data-id="' + id + '"><i class="bi bi-bank2 me-1"></i>Copy to Other Bank</button>';
         }
+        if (CAN_DELETE_LEADS) {
+            wfHtml += '<button type="button" class="btn btn-outline-danger btn-sm ls-btn-delete" data-id="' + id + '" data-name="' + esc(row.customer_name || '') + '"><i class="bi bi-trash me-1"></i>Delete</button>';
+        }
         $('#qeWorkflowButtons').html(wfHtml);
 
         bootstrap.Modal.getOrCreateInstance(document.getElementById('sheetQuickEditModal')).show();
@@ -4569,6 +4605,63 @@ $lsUnit = static function (array $summary, string $key): string {
         postQueueAction({ action: 'back_office_rework', lead_id: id, rework_reason: reason }, function () {
             var m = bootstrap.Modal.getInstance(document.getElementById('sheetReworkModal'));
             if (m) m.hide();
+        });
+    });
+
+    var pendingDeleteLeadId = 0;
+    function openDeleteLeadModal(id, name) {
+        pendingDeleteLeadId = Number(id) || 0;
+        var label = (name || 'this lead') + (pendingDeleteLeadId ? ' (#' + pendingDeleteLeadId + ')' : '');
+        $('#dlLeadLabel').text(label);
+        var qeModal = bootstrap.Modal.getInstance(document.getElementById('sheetQuickEditModal'));
+        if (qeModal) qeModal.hide();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('sheetDeleteLeadModal')).show();
+    }
+
+    $(document).on('click', '.ls-btn-delete', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!CAN_DELETE_LEADS) return;
+        var id = Number($(this).data('id'));
+        var row = rowCache[id] || {};
+        openDeleteLeadModal(id, $(this).data('name') || row.customer_name || '');
+    });
+
+    $('#dlConfirmDeleteBtn').on('click', function () {
+        var id = pendingDeleteLeadId;
+        if (!id) return;
+        var $btn = $(this).prop('disabled', true);
+        var body = new URLSearchParams();
+        body.set('csrf_token', CSRF_TOKEN);
+        body.set('lead_id', String(id));
+        fetch(DELETE_LEAD_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            $btn.prop('disabled', false);
+            if (!j || j.ok === false) {
+                showToast((j && j.message) ? j.message : 'Delete failed', false);
+                return;
+            }
+            var m = bootstrap.Modal.getInstance(document.getElementById('sheetDeleteLeadModal'));
+            if (m) m.hide();
+            showToast(j.message || 'Lead deleted.', true);
+            if (expandedLeadId === id) {
+                setLeadExpandOpen(null, false);
+            }
+            delete rowCache[id];
+            if (typeof table !== 'undefined' && table && table.ajax) {
+                table.ajax.reload(null, false);
+            } else {
+                window.location.reload();
+            }
+        })
+        .catch(function () {
+            $btn.prop('disabled', false);
+            showToast('Network error deleting lead', false);
         });
     });
 

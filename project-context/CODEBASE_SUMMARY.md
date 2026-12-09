@@ -1,5 +1,10 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-09): Lead delete for Supervisor and above
+- Sales Leads, Login Entry Sheet, and lead view show a **Delete** action for Back Office, Supervisor, Manager, Admin, and Super Admin (`canDeleteLeadsByRole()`). Officers do not see it. The button opens a confirmation dialog before `modules/leads/php_scripts/lead_delete.php` removes the lead.
+- The delete is written to `activity_log` with the customer name, stage, and the actor's name.
+- `php_scripts/activity_log.php`: `actor_name` is stored on every activity row. Super Admin log text that still says `System Auto`, `System Admin`, or `System Administrator` is rewritten to the current Super Admin name, and that name is stored on the row. The rewrite runs again if the Super Admin account is renamed. Activity log page and its data endpoint use `activityLogUserNameExpr()`.
+
 ## Completed Fix (2026-12-09): Daily login schema self-heal
 - Audit of both tenant databases found the same class of strict-mode failures: `activity_log.ACTION_TYPE` is a short ENUM, so `LEAD_ACCESS` (and other action names) insert as `Data truncated for column 'ACTION_TYPE'`. `callnow_incredit_v2.leads_table.lead_stage_new` is missing `REWORK`. Nullable workflow columns (`rework_stage`, lock fields, team ids, `BATCH_ASSIGNED_AT`, profile pictures, trial dates) are registered so a later `NOT NULL` definition is repaired before the next write.
 - `php_scripts/schema_null_heal.php`: `crmDailyNullableCatalog()`, `crmDailyEnumAlignCatalog()`, `crmDailyRetypeCatalog()`, `crmRunSchemaNullHeal()`, and `ensureDailySchemaNullHeal()`. Marker `app_settings.schema_null_heal_day` stores `Y-m-d`. The heal runs once per tenant per day.

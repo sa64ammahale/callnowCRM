@@ -250,10 +250,25 @@ function logActivity($link, $userId, $actionType = null, $actionDetails = null, 
     }
     $ip = $_SERVER['REMOTE_ADDR'] ?? null;
     $actionType = normalizeActivityType($actionType);
-    $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
-        VALUES (?, ?, ?, ?, ?, NOW(), ?)");
-    mysqli_stmt_bind_param($stmt, "isssss", $userId, $actionType, $actionDetails, $affectedIds, $targetTable, $ip);
-    mysqli_stmt_execute($stmt);
+    $userId = (int)$userId;
+    $actorName = function_exists('resolveActivityActorName') ? resolveActivityActorName($link, $userId) : '';
+    if ($actorName !== '' && function_exists('rewriteActivityPlaceholderText')) {
+        $actionDetails = rewriteActivityPlaceholderText((string)$actionDetails, $actorName);
+    }
+    $hasActor = function_exists('ensureActivityActorNameColumn') && ensureActivityActorNameColumn($link);
+    if ($hasActor) {
+        $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, actor_name, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
+            VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)");
+        mysqli_stmt_bind_param($stmt, "issssss", $userId, $actorName, $actionType, $actionDetails, $affectedIds, $targetTable, $ip);
+    } else {
+        $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
+            VALUES (?, ?, ?, ?, ?, NOW(), ?)");
+        mysqli_stmt_bind_param($stmt, "isssss", $userId, $actionType, $actionDetails, $affectedIds, $targetTable, $ip);
+    }
+    if ($stmt) {
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+    }
 }
 
 // Return array of user IDs accessible to current user (for filtering queries)

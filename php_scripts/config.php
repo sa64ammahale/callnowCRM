@@ -231,6 +231,9 @@ date_default_timezone_set('Asia/Kolkata');
     if (!function_exists('crmExecPreparedHeal')) {
         require_once __DIR__ . '/schema_null_heal.php';
     }
+    if (!function_exists('resolveActivityActorName')) {
+        require_once __DIR__ . '/activity_log.php';
+    }
 
     $DB_SERVERNAME = getenv('DB_SERVERNAME') ?: (getenv('DB_HOST') ?: "localhost");
     $DB_PORT = getenv('DB_PORT') ?: "3306";

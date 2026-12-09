@@ -1009,6 +1009,22 @@ function getLeadTrayOwner(array $lead): array
     ];
 }
 
+function canDeleteLeadsByRole(?string $role = null): bool
+{
+    if (function_exists('isSuperAdmin') && isSuperAdmin()) {
+        return true;
+    }
+    $usingSessionRole = $role === null;
+    $role = $role ?? (defined('USER_ROLE') ? (string)USER_ROLE : '');
+    if (function_exists('getNormalizedRole')) {
+        $role = getNormalizedRole($role);
+    }
+    if ($usingSessionRole && function_exists('isBackOffice') && isBackOffice()) {
+        return true;
+    }
+    return in_array($role, ['Super Admin', 'Admin', 'Manager', 'Supervisor', 'Back Office'], true);
+}
+
 function canEditLead(array $lead): bool
 {
     if (isSuperAdmin()) {

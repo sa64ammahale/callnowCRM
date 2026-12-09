@@ -4,8 +4,15 @@ require_once __DIR__ . '/../lead_common.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-requirePermission('delete_leads');
 api_init();
+if (!canDeleteLeadsByRole()) {
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'message' => 'Only Supervisor, Back Office, and above can delete leads.']);
+    exit;
+}
+if (function_exists('ensureActivityActorNameColumn')) {
+    ensureActivityActorNameColumn($link);
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -25,7 +32,7 @@ if ($leadId <= 0) {
     exit;
 }
 
-$stmt = mysqli_prepare($link, "SELECT lead_id, assigned_to, team_id, created_at FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+$stmt = mysqli_prepare($link, "SELECT lead_id, NAME, assigned_to, team_id, created_by, created_at, lead_stage_new, login_case_status FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
 mysqli_stmt_bind_param($stmt, 'i', $leadId);
 mysqli_stmt_execute($stmt);
 $lead = mysqli_stmt_get_result($stmt)->fetch_assoc();
@@ -47,7 +54,7 @@ if ($createdAtTs > 0 && (time() - $createdAtTs) < (3 * 86400)) {
     exit;
 }
 
-if (!canViewLead($link, $lead) || !canEditLead($lead)) {
+if (!canViewLead($link, $lead)) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'message' => 'Access denied.']);
     exit;
@@ -69,7 +76,22 @@ try {
     mysqli_stmt_bind_param($stmt, 'i', $leadId);
     if (!mysqli_stmt_execute($stmt)) throw new RuntimeException('Unable to delete lead');
     mysqli_stmt_close($stmt);
-    logActivity($link, USER_ID, 'DELETE', "Deleted lead #{$leadId}", (string)$leadId, tn('TBL_LEADS'));
+    $customerName = trim((string)($lead['NAME'] ?? ''));
+    $actorName = function_exists('resolveActivityActorName') ? resolveActivityActorName($link, (int)USER_ID) : '';
+    $actorRole = defined('USER_ROLE') ? (string)USER_ROLE : '';
+    $stage = trim((string)($lead['lead_stage_new'] ?? ''));
+    $case = trim((string)($lead['login_case_status'] ?? ''));
+    $logText = 'Deleted lead #' . $leadId;
+    if ($customerName !== '') {
+        $logText .= ' (' . $customerName . ')';
+    }
+    if ($stage !== '' || $case !== '') {
+        $logText .= ' at ' . ($stage !== '' ? $stage : 'sales') . ($case !== '' ? '/' . $case : '');
+    }
+    if ($actorName !== '') {
+        $logText .= ' by ' . $actorName . ($actorRole !== '' ? ' (' . $actorRole . ')' : '');
+    }
+    logActivity($link, USER_ID, 'DELETE', $logText, (string)$leadId, tn('TBL_LEADS'));
     mysqli_commit($link);
     $ok = true;
 } catch (Throwable $e) {
