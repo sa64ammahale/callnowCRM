@@ -77,34 +77,34 @@ function updateLeadSalesStage(mysqli $link, int $leadId, string $newStage, int $
     $isFinal = ($newStage === 'REJECT') || in_array(strtoupper((string)$caseStatus), ['DISBURSED', 'REJECT'], true);
 
     if ($isFinal) {
-        $stmt = mysqli_prepare(
+        $exec = execLeadStatement(
             $link,
             "UPDATE " . tn('TBL_LEADS') . "
              SET lead_stage_new = ?, lead_status_new = ?, lead_status = ?,
                  stage_dates = ?,
                  is_locked_final = 1, locked_at = COALESCE(locked_at, NOW()), locked_by = COALESCE(locked_by, ?),
                  updated_by = ?, updated_at = NOW()
-             WHERE lead_id = ?"
+             WHERE lead_id = ?",
+            'ssssiii',
+            [$newStage, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $leadId]
         );
-        mysqli_stmt_bind_param($stmt, 'ssssiii', $newStage, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $leadId);
     } else {
-        $stmt = mysqli_prepare(
+        $exec = execLeadStatement(
             $link,
             "UPDATE " . tn('TBL_LEADS') . "
              SET lead_stage_new = ?, lead_status_new = ?, lead_status = ?,
                  stage_dates = ?,
                  is_locked_final = 0, locked_at = NULL, locked_by = NULL,
                  updated_by = ?, updated_at = NOW()
-             WHERE lead_id = ?"
+             WHERE lead_id = ?",
+            'ssssii',
+            [$newStage, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $leadId]
         );
-        mysqli_stmt_bind_param($stmt, 'ssssii', $newStage, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $leadId);
     }
 
-    if (!mysqli_stmt_execute($stmt)) {
-        mysqli_stmt_close($stmt);
+    if (!$exec['ok']) {
         return ['ok' => false, 'code' => 500, 'message' => 'Failed to update sales stage.'];
     }
-    mysqli_stmt_close($stmt);
 
     $auditText = "Sales stage updated to {$newStage}" . ($note !== '' ? " — {$note}" : '');
     addLeadAuditNote($link, $leadId, $actorId, $auditText);
@@ -149,39 +149,21 @@ function pushLeadToLoginQueue(mysqli $link, int $leadId, int $actorId, string $a
         $stageDatesJson = appendLeadStageDate($stageDatesJson, 'LOGIN_QUEUE', $actorId);
     }
 
-    $sql = "UPDATE " . tn('TBL_LEADS') . "
+    $exec = execLeadStatement(
+        $link,
+        "UPDATE " . tn('TBL_LEADS') . "
          SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?,
              stage_dates = ?,
              pushed_to_login_at = NOW(), pushed_to_login_by = ?,
              rework_flag = 0, rework_stage = NULL,
              is_locked_final = 0, locked_at = NULL, locked_by = NULL,
              updated_by = ?, updated_at = NOW()
-         WHERE lead_id = ?";
-    $executed = false;
-    $lastErr = '';
-    for ($attempt = 0; $attempt < 2; $attempt++) {
-        $stmt = mysqli_prepare($link, $sql);
-        if (!$stmt) {
-            $lastErr = mysqli_error($link);
-            if ($attempt === 0 && function_exists('healLeadSchemaOnError') && healLeadSchemaOnError($link, $lastErr)) {
-                continue;
-            }
-            break;
-        }
-        mysqli_stmt_bind_param($stmt, 'sssssiii', $salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $leadId);
-        if (mysqli_stmt_execute($stmt)) {
-            mysqli_stmt_close($stmt);
-            $executed = true;
-            break;
-        }
-        $lastErr = mysqli_stmt_error($stmt) ?: mysqli_error($link);
-        mysqli_stmt_close($stmt);
-        if ($attempt === 0 && function_exists('healLeadSchemaOnError') && healLeadSchemaOnError($link, $lastErr)) {
-            continue;
-        }
-        break;
-    }
-    if (!$executed) {
+         WHERE lead_id = ?",
+        'sssssiii',
+        [$salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $leadId]
+    );
+    if (!$exec['ok']) {
+        $lastErr = (string)$exec['error'];
         error_log("pushLeadToLoginQueue failed for lead #{$leadId}: {$lastErr}");
         return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Login Queue' . ($lastErr !== '' ? ": {$lastErr}" : '.')];
     }
@@ -229,7 +211,7 @@ function sendLeadToRework(mysqli $link, int $leadId, int $actorId, string $actor
     $reworkStage = in_array($currentCase, ['LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'], true) ? 'BANK' : 'INTERNAL';
     $stageDatesJson = appendLeadStageDate($lead['stage_dates'] ?? null, 'REWORK', $actorId);
 
-    $stmt = mysqli_prepare(
+    $exec = execLeadStatement(
         $link,
         "UPDATE " . tn('TBL_LEADS') . "
          SET lead_stage_new = ?, login_case_status = NULL, lead_status_new = ?, lead_status = ?,
@@ -238,14 +220,13 @@ function sendLeadToRework(mysqli $link, int $leadId, int $actorId, string $actor
              back_office_user_id = ?,
              is_locked_final = 0, locked_at = NULL, locked_by = NULL,
              updated_by = ?, updated_at = NOW()
-         WHERE lead_id = ?"
+         WHERE lead_id = ?",
+        'ssssssiii',
+        [$salesStage, $leadStatusNew, $legacyStatus, $stageDatesJson, $reworkStage, $reworkReason, $actorId, $actorId, $leadId]
     );
-    mysqli_stmt_bind_param($stmt, 'ssssssiii', $salesStage, $leadStatusNew, $legacyStatus, $stageDatesJson, $reworkStage, $reworkReason, $actorId, $actorId, $leadId);
-    if (!mysqli_stmt_execute($stmt)) {
-        mysqli_stmt_close($stmt);
+    if (!$exec['ok']) {
         return ['ok' => false, 'code' => 500, 'message' => 'Failed to send lead to Rework.'];
     }
-    mysqli_stmt_close($stmt);
 
     $auditText = "Sent to Pre-Login Rework ({$reworkStage}): {$reworkReason}";
     addLeadAuditNote($link, $leadId, $actorId, $auditText);
@@ -294,7 +275,7 @@ function pushLeadToBankLogin(mysqli $link, int $leadId, int $actorId, string $ac
         : (in_array($existingLoginMode, loginModeOptions(), true) ? $existingLoginMode : null);
     $stageDatesJson = appendLeadStageDate($lead['stage_dates'] ?? null, 'LOGIN', $actorId);
 
-    $stmt = mysqli_prepare(
+    $exec = execLeadStatement(
         $link,
         "UPDATE " . tn('TBL_LEADS') . "
          SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?,
@@ -305,29 +286,13 @@ function pushLeadToBankLogin(mysqli $link, int $leadId, int $actorId, string $ac
              rework_flag = 0, rework_stage = NULL,
              is_locked_final = 0, locked_at = NULL, locked_by = NULL,
              updated_by = ?, updated_at = NOW()
-         WHERE lead_id = ?"
-    );
-    mysqli_stmt_bind_param(
-        $stmt,
+         WHERE lead_id = ?",
         'sssssiisssii',
-        $salesStage,
-        $caseStatus,
-        $leadStatusNew,
-        $legacyStatus,
-        $stageDatesJson,
-        $actorId,
-        $actorId,
-        $loginBankName,
-        $loanAppNo,
-        $loginMode,
-        $actorId,
-        $leadId
+        [$salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $loginBankName, $loanAppNo, $loginMode, $actorId, $leadId]
     );
-    if (!mysqli_stmt_execute($stmt)) {
-        mysqli_stmt_close($stmt);
+    if (!$exec['ok']) {
         return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Bank Login.'];
     }
-    mysqli_stmt_close($stmt);
 
     $auditText = "Logged into Bank (LOGIN)" . (!empty($loginBankName) ? " — Bank: {$loginBankName}" : '');
     addLeadAuditNote($link, $leadId, $actorId, $auditText);
@@ -392,7 +357,7 @@ function updateLeadCaseStatus(mysqli $link, int $leadId, string $newCaseStatus, 
     }
 
     if ($isFinal) {
-        $stmt = mysqli_prepare(
+        $exec = execLeadStatement(
             $link,
             "UPDATE " . tn('TBL_LEADS') . "
              SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?,
@@ -400,11 +365,12 @@ function updateLeadCaseStatus(mysqli $link, int $leadId, string $newCaseStatus, 
                  login_status = ?, rework_flag = ?, rework_stage = NULL,
                  is_locked_final = 1, locked_at = NOW(), locked_by = ?,
                  updated_by = ?, updated_at = NOW()
-             WHERE lead_id = ?"
+             WHERE lead_id = ?",
+            'ssssssiiii',
+            [$salesStage, $newCaseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $loginStatus, $reworkFlag, $actorId, $actorId, $leadId]
         );
-        mysqli_stmt_bind_param($stmt, 'ssssssiiii', $salesStage, $newCaseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $loginStatus, $reworkFlag, $actorId, $actorId, $leadId);
     } else {
-        $stmt = mysqli_prepare(
+        $exec = execLeadStatement(
             $link,
             "UPDATE " . tn('TBL_LEADS') . "
              SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?,
@@ -412,16 +378,15 @@ function updateLeadCaseStatus(mysqli $link, int $leadId, string $newCaseStatus, 
                  login_status = ?, rework_flag = ?, rework_stage = NULL,
                  is_locked_final = 0, locked_at = NULL, locked_by = NULL,
                  updated_by = ?, updated_at = NOW()
-             WHERE lead_id = ?"
+             WHERE lead_id = ?",
+            'ssssssiii',
+            [$salesStage, $newCaseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $loginStatus, $reworkFlag, $actorId, $leadId]
         );
-        mysqli_stmt_bind_param($stmt, 'ssssssiii', $salesStage, $newCaseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $loginStatus, $reworkFlag, $actorId, $leadId);
     }
 
-    if (!mysqli_stmt_execute($stmt)) {
-        mysqli_stmt_close($stmt);
+    if (!$exec['ok']) {
         return ['ok' => false, 'code' => 500, 'message' => 'Failed to update case status.'];
     }
-    mysqli_stmt_close($stmt);
 
     $note = trim((string)($extra['note'] ?? ''));
     $auditText = "Case status updated to {$newCaseStatus}" . ($note !== '' ? " — {$note}" : '');
@@ -531,31 +496,13 @@ function cloneLeadToBank(mysqli $link, int $leadId, int $actorId, string $actorR
     $types = str_repeat('s', count($copyCols)) . 'siiiiii';
     $params = array_merge($vals, [$cloneStageDates, $leadId, $boUser, $boTeamId, $actorId, $actorId, $actorId]);
 
-    $newId = 0;
-    $lastErr = '';
-    for ($attempt = 0; $attempt < 2; $attempt++) {
-        $stmt = mysqli_prepare($link, $sql);
-        if (!$stmt) {
-            $lastErr = mysqli_error($link);
-            if ($attempt === 0 && function_exists('healLeadSchemaOnError') && healLeadSchemaOnError($link, $lastErr)) {
-                continue;
-            }
-            return ['ok' => false, 'code' => 500, 'message' => 'Failed to prepare clone statement' . ($lastErr !== '' ? ": {$lastErr}" : '.')];
-        }
-        mysqli_stmt_bind_param($stmt, $types, ...$params);
-        if (mysqli_stmt_execute($stmt)) {
-            $newId = (int)mysqli_insert_id($link);
-            mysqli_stmt_close($stmt);
-            break;
-        }
-        $lastErr = mysqli_stmt_error($stmt) ?: mysqli_error($link);
-        mysqli_stmt_close($stmt);
-        if ($attempt === 0 && function_exists('healLeadSchemaOnError') && healLeadSchemaOnError($link, $lastErr)) {
-            continue;
-        }
+    $exec = execLeadStatement($link, $sql, $types, $params);
+    if (!$exec['ok']) {
+        $lastErr = (string)$exec['error'];
         error_log("cloneLeadToBank execute failed for lead #{$leadId}: {$lastErr}");
         return ['ok' => false, 'code' => 500, 'message' => 'Failed to clone lead for another bank' . ($lastErr !== '' ? ": {$lastErr}" : '.')];
     }
+    $newId = (int)$exec['insert_id'];
 
     $bankLabel = trim((string)($overrides['login_bank_name'] ?? ''));
     $auditText = "Cloned lead #{$leadId} into new bank login #{$newId}" . ($bankLabel !== '' ? " ({$bankLabel})" : '');

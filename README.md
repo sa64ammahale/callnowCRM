@@ -250,6 +250,25 @@ All 28 tables are created per tenant:
 
 ---
 
+## Self-healing NULL columns
+
+Strict SQL mode rejects a `NULL` write into a `NOT NULL` column. Sales Leads push to Login Queue hit this as `Failed to push lead to Login Queue: Column 'rework_stage' cannot be null` when `rework_stage` was still `ENUM(...) NOT NULL DEFAULT ''`.
+
+The repair lives in the codebase and runs on every request:
+
+- `php_scripts/schema_null_heal.php` is loaded from `config.php`.
+- `crmHealNullableColumns()` makes registered columns nullable and keeps their existing ENUM members. Empty strings are converted to `NULL` only after the column allows `NULL`.
+- `crmExecPreparedHeal()` executes a prepared statement. On `Column '…' cannot be null`, `Field '…' doesn't have a default value`, `Unknown column`, or `Data truncated`, it alters that column and retries the statement once. Primary keys, auto-increment columns, and `ON UPDATE` timestamps are not changed.
+- Lead workflow columns are listed in `leadNullableColumnSpecs()` (`modules/leads/lead_common.php`). `ensureLeadModuleSchema()` applies that list on every lead page, including after the one-time schema marker is already set. Login Queue, rework, case-status, and clone writes go through `execLeadStatement()`.
+
+For every new modification that stores `NULL`:
+
+1. Declare the column `NULL` in `database/hostinger_schema.sql` (new companies are created from this file).
+2. Add the column to the module registry (`leadNullableColumnSpecs()` for leads, or the spec map passed to `crmHealNullableColumns()`).
+3. Execute the write with `execLeadStatement()` or `crmExecPreparedHeal()` so an existing tenant database heals itself on the first failure and the statement is retried.
+
+---
+
 ## Testing & Verification
 
 ### Run CRM Backend Tests

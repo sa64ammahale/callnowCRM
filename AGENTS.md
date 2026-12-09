@@ -16,6 +16,7 @@ PHP 8.x procedural, MySQL (`mysqli`), Bootstrap 5.3, jQuery, DataTables. No fram
 - **Role checks**: `requireRole('Admin')`, `isAdmin()`, `isManager()`, etc. (defined in `auth.php`).
 - **CSRF**: `ensureCsrfToken()` runs automatically in auth.php. Use `<?= csrfField() ?>` in forms; `verifyCsrfToken($_POST['csrf_token'] ?? '')` on POST handlers. For AJAX, send `csrf_token` in the request body.
 - **DB**: Prepared statements only. Never concatenate user input. Use `$link->prepare()` + `bind_param`.
+- **NULL columns**: New columns that application code stores as `NULL` must be declared `NULL` in `database/hostinger_schema.sql` and registered for self-heal (`leadNullableColumnSpecs()` for leads, or `crmHealNullableColumns()`). Run those writes through `execLeadStatement()` / `crmExecPreparedHeal()` in `php_scripts/schema_null_heal.php` so `Column '…' cannot be null` alters the live column and retries once. Do not skip `healLeadNullableColumns()` behind a one-time schema marker.
 - **Output**: `htmlspecialchars($val, ENT_QUOTES, 'UTF-8')`.
 - **Activity log**: `logActivity($link, $type, $description)`.
 - **URLs**: `url('path')` helper or `APP_BASE . 'path'`.

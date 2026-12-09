@@ -9,6 +9,7 @@ function ensureLeadModuleSchema(mysqli $link): void
     if ($done) {
         return;
     }
+    healLeadNullableColumns($link);
     ensureLeadCustomizerSchema($link);
     if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261209_nullable_heal')) {
         $done = true;
@@ -295,22 +296,13 @@ function ensureLeadModuleSchema(mysqli $link): void
     $done = true;
 }
 
-function healLeadNullableColumns(mysqli $link, ?array $columnMeta = null): bool
+function leadNullableColumnSpecs(): array
 {
-    $table = tn('TBL_LEADS');
-    if ($columnMeta === null) {
-        $columnMeta = [];
-        $res = mysqli_query($link, "SHOW COLUMNS FROM {$table}");
-        while ($res && ($row = mysqli_fetch_assoc($res))) {
-            $columnMeta[$row['Field']] = $row;
-        }
-    }
-
-    $nullableSpecs = [
-        'rework_stage' => "ENUM('INTERNAL','BANK') NULL DEFAULT NULL",
+    return [
+        'rework_stage' => "ENUM('','INTERNAL','BANK') NULL DEFAULT NULL",
         'login_case_status' => "ENUM('LOGIN_QUEUE','REWORK','LOGIN','HOLD','PENDING','BANK_UNDERWRITING','SANCTIONED','DISBURSED','REJECT') NULL DEFAULT NULL",
-        'login_mode' => "ENUM('ONLINE','MAIL','EXPRESS','PHYSICALLY') NULL DEFAULT NULL",
-        'login_status' => "ENUM('PENDING','SUCCESS','REWORK_PENDING','REJECTED') NULL DEFAULT NULL",
+        'login_mode' => "ENUM('','ONLINE','MAIL','EXPRESS','PHYSICALLY') NULL DEFAULT NULL",
+        'login_status' => "ENUM('','PENDING','SUCCESS','REWORK_PENDING','REJECTED') NULL DEFAULT NULL",
         'pushed_to_login_at' => "DATETIME NULL DEFAULT NULL",
         'pushed_to_login_by' => "INT NULL DEFAULT NULL",
         'locked_at' => "DATETIME NULL DEFAULT NULL",
@@ -322,43 +314,31 @@ function healLeadNullableColumns(mysqli $link, ?array $columnMeta = null): bool
         'stage_dates' => "LONGTEXT NULL",
         'login_date' => "DATE NULL DEFAULT NULL",
     ];
+}
 
-    $healed = false;
-    foreach ($nullableSpecs as $colName => $definition) {
-        if (!isset($columnMeta[$colName])) {
-            if (mysqli_query($link, "ALTER TABLE {$table} ADD COLUMN {$colName} {$definition}")) {
-                $healed = true;
-            }
-            continue;
-        }
-        $isNull = strtoupper((string)($columnMeta[$colName]['Null'] ?? 'YES'));
-        if ($isNull === 'NO') {
-            $existingType = trim((string)($columnMeta[$colName]['Type'] ?? ''));
-            $modifyDef = $definition;
-            if ($colName === 'rework_stage' && $existingType !== '' && stripos($existingType, 'enum') === 0) {
-                $modifyDef = "ENUM('INTERNAL','BANK') NULL DEFAULT NULL";
-                mysqli_query($link, "UPDATE {$table} SET rework_stage = NULL WHERE rework_stage = ''");
-            } elseif (in_array($colName, ['login_mode', 'login_status', 'login_case_status'], true)) {
-                mysqli_query($link, "UPDATE {$table} SET {$colName} = NULL WHERE {$colName} = ''");
-            }
-            if (mysqli_query($link, "ALTER TABLE {$table} MODIFY COLUMN {$colName} {$modifyDef}")) {
-                $healed = true;
-            }
-        }
+function healLeadNullableColumns(mysqli $link, ?array $columnMeta = null): bool
+{
+    unset($columnMeta);
+    if (!function_exists('crmHealNullableColumns')) {
+        require_once __DIR__ . '/../../php_scripts/schema_null_heal.php';
     }
-    return $healed;
+    return crmHealNullableColumns($link, tn('TBL_LEADS'), leadNullableColumnSpecs());
 }
 
 function healLeadSchemaOnError(mysqli $link, string $errorMessage): bool
 {
-    if (
-        stripos($errorMessage, 'cannot be null') !== false
-        || stripos($errorMessage, 'Unknown column') !== false
-        || stripos($errorMessage, 'Data truncated') !== false
-    ) {
-        return healLeadNullableColumns($link);
+    if (!function_exists('crmHealFromStatementError')) {
+        require_once __DIR__ . '/../../php_scripts/schema_null_heal.php';
     }
-    return false;
+    return crmHealFromStatementError($link, tn('TBL_LEADS'), $errorMessage, leadNullableColumnSpecs());
+}
+
+function execLeadStatement(mysqli $link, string $sql, string $types, array $params): array
+{
+    if (!function_exists('crmExecPreparedHeal')) {
+        require_once __DIR__ . '/../../php_scripts/schema_null_heal.php';
+    }
+    return crmExecPreparedHeal($link, tn('TBL_LEADS'), $sql, $types, $params, leadNullableColumnSpecs());
 }
 
 function resolveLeadActiveStageKey(?string $salesStage, ?string $caseStatus): string
