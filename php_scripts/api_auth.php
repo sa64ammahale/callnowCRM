@@ -271,9 +271,35 @@ function apiError(int $code, string $message, array $extra = []): void {
     exit;
 }
 
+if (!function_exists('normalizeApiActivityType')) {
+    function normalizeApiActivityType(string $actionType): string {
+        $normalized = strtoupper(trim($actionType));
+        $normalized = str_replace([' ', '-'], '_', $normalized);
+        $allowed = [
+            'INSERT', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT',
+            'UPLOAD', 'TRANSFER', 'EXPORT', 'ASSIGN', 'STATUS_CHANGE',
+            'REMARK', 'BULK_DELETE', 'BULK_UPDATE', 'TEAM_CHANGE', 'PHONE_VIEW'
+        ];
+        if (in_array($normalized, $allowed, true)) {
+            return $normalized;
+        }
+        $aliases = [
+            'API_LEAD_CREATED' => 'INSERT',
+            'API_LEAD_UPDATED' => 'UPDATE',
+            'LEAD_DELETED' => 'DELETE',
+            'CALL_SUBMITTED' => 'UPDATE',
+            'API_TOKEN_CREATED' => 'INSERT',
+            'API_TOKEN_REVOKED' => 'DELETE',
+            'API_ASSIGNMENT_CREATED' => 'ASSIGN',
+        ];
+        return $aliases[$normalized] ?? 'UPDATE';
+    }
+}
+
 if (!function_exists('logActivity')) {
     function logActivity(mysqli $link, int $userId, string $actionType, string $details, string $affectedIds = '', string $targetTable = ''): void {
         $ip = $_SERVER['REMOTE_ADDR'] ?? null;
+        $actionType = normalizeApiActivityType($actionType);
         $stmt = $link->prepare("INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
             VALUES (?, ?, ?, ?, ?, NOW(), ?)");
         $stmt->bind_param('isssss', $userId, $actionType, $details, $affectedIds, $targetTable, $ip);

@@ -1102,7 +1102,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     
     apiSuccess(['data' => $rows, 'total' => count($rows)]);
     
-} elseif (in_array($relativePath, ['/submit_call', '/submit_call/', '/submit-call', '/submit-call/', '/calls/submit', '/calls/submit/', '/call/submit', '/call/submit/'], true)) {
+} elseif (in_array($relativePath, ['/submit_call', '/submit_call/', '/submit_call.php', '/submit-call', '/submit-call/', '/calls/submit', '/calls/submit/', '/call/submit', '/call/submit/'], true)) {
     require __DIR__ . '/submit_call.php';
     exit;
 

@@ -91,6 +91,11 @@ if (empty($input['source'])) {
     $input['source'] = 'MAIN';
 }
 
+foreach (['call_duration', 'duration_seconds', 'total_duration'] as $durField) {
+    if (isset($input[$durField]) && is_string($input[$durField]) && trim($input[$durField]) === '') {
+        unset($input[$durField]);
+    }
+}
 foreach (['call_duration', 'duration_seconds', 'total_duration', 'record_id'] as $field) {
     if (isset($input[$field]) && (filter_var($input[$field], FILTER_VALIDATE_INT) === false || (int)$input[$field] < 0 || (int)$input[$field] > 2147483647)) {
         apiError(400, 'Invalid nonnegative integer: ' . $field);
