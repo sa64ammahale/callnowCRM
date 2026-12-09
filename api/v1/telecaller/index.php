@@ -1944,9 +1944,25 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     $prevStage = (string)($leadRecord['login_case_status'] ?: ($leadRecord['lead_stage_new'] ?: ($leadRecord['lead_status_new'] ?? 'LEAD')));
     $remarks = trim((string)($input['other_info'] ?? ($input['remarks'] ?? ($input['notes'] ?? ''))));
 
-    $reqCaseStatus = strtoupper(trim((string)($input['login_case_status'] ?? '')));
-    $reqSalesStage = strtoupper(trim((string)($input['lead_stage_new'] ?? '')));
-    $reqLegacy = strtoupper(trim((string)($input['lead_status_new'] ?? ($input['status'] ?? ($input['stage'] ?? '')))));
+    $normalizeStageInput = static function (string $val): string {
+        $v = strtoupper(trim($val));
+        $v = preg_replace('/[\s\-]+/', '_', $v);
+        if (in_array($v, ['LOGIN_ENTRY', 'LOGIN_ENTRY_SHEET', 'SEND_TO_LOGIN', 'LOGIN_QUEUE'], true)) {
+            return 'LOGIN_QUEUE';
+        }
+        return (string)$v;
+    };
+
+    $reqCaseStatus = $normalizeStageInput((string)($input['login_case_status'] ?? ($input['case_status'] ?? '')));
+    $reqSalesStage = $normalizeStageInput((string)($input['lead_stage_new'] ?? ''));
+    $reqLegacy = $normalizeStageInput((string)($input['lead_status_new'] ?? ($input['status'] ?? ($input['stage'] ?? ''))));
+
+    if ($reqCaseStatus === '' && $reqSalesStage !== '' && in_array($reqSalesStage, loginCaseStatusOptions(), true)) {
+        if ($reqSalesStage !== 'REJECT' || !empty($leadRecord['login_case_status'])) {
+            $reqCaseStatus = $reqSalesStage;
+            $reqSalesStage = '';
+        }
+    }
 
     if ($reqCaseStatus === '' && $reqSalesStage === '' && $reqLegacy !== '') {
         if (in_array($reqLegacy, loginCaseStatusOptions(), true) && ($reqLegacy !== 'REJECT' || !empty($leadRecord['login_case_status']))) {
@@ -2050,10 +2066,28 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $guard->execute();
         $owner = $guard->get_result()->fetch_assoc();
         $guard->close();
-        if (!$owner) apiError(404, 'Lead not found');
-        $ownerId = (int)($owner['owner_id'] ?? 0);
-        if (!apiCanSeeRecord($ownerId, 0, apiScopeUserIds($link, $userId, $userRole, $teamId), apiIsSuper($userRole, $userId))) {
-            apiError(403, 'Not authorized to access this record');
+        if (!$owner) {
+            $fallbackLead = $link->prepare('SELECT cust_id, assigned_to, created_by, team_id, created_at FROM ' . tn('TBL_LEADS') . ' WHERE lead_id = ? LIMIT 1');
+            $fallbackLead->bind_param('i', $leadId);
+            $fallbackLead->execute();
+            $crmLead = $fallbackLead->get_result()->fetch_assoc();
+            $fallbackLead->close();
+            if (!$crmLead) {
+                apiError(404, 'Lead not found');
+            }
+            $assignedTo = (int)($crmLead['assigned_to'] ?? 0);
+            $createdBy = (int)($crmLead['created_by'] ?? 0);
+            if (!apiCanSeeRecord($assignedTo, $createdBy, apiScopeUserIds($link, $userId, $userRole, $teamId), apiIsSuper($userRole, $userId))) {
+                apiError(403, 'Not authorized to access this lead');
+            }
+            $isCrmLead = true;
+            $custRecordId = (int)($crmLead['cust_id'] ?? 0);
+            $source = 'LEADS';
+        } else {
+            $ownerId = (int)($owner['owner_id'] ?? 0);
+            if (!apiCanSeeRecord($ownerId, 0, apiScopeUserIds($link, $userId, $userRole, $teamId), apiIsSuper($userRole, $userId))) {
+                apiError(403, 'Not authorized to access this record');
+            }
         }
     }
 
