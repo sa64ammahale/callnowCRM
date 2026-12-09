@@ -407,5 +407,6 @@ try {
     $_SESSION['flash_class'] = 'danger';
 }
 
-header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId));
+$redirectModeSuffix = (($_POST['mode'] ?? '') === 'sales') ? '&mode=sales' : '';
+header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId . $redirectModeSuffix));
 exit;

@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-09): Sales Leads sales-only stages, edit scoping & Send to Login button
+- `modules/leads/lead_sheet.php`: When `$isSalesMode` is true (`sales_leads.php`), the card **View** progress rail shows only Sales stages (`NEW`, `FOLLOWUP`, `DOC_PICKUP`, plus `REWORK`/`REJECT` when active); `#sheetQuickEditModal` hides `Login / case status` and `Login status` (preserving hidden values); and the expand panel footer renders a **Send to Login** (`push_to_login_queue`) button stacked above **Edit** once a lead reaches `DOC_PICKUP` (or `REWORK`).
+- `modules/leads/lead_view.php`, `modules/leads/lead_update.php`: Opening a lead with `?mode=sales` (linked from Sales Leads cards) scopes the workflow stepper and stage form to Sales stages only (hiding `Login / Case Status` and `Login Status`) and preserves `mode=sales` across saves.
+
 ## Completed Fix (2026-12-09): Lead stage date history persistence & display
 - `modules/leads/lead_common.php`: Added `stage_dates` (`LONGTEXT NULL`) to `leads` in `ensureLeadModuleSchema()` with one-time backfill from `created_at`, `pushed_to_login_at`, and `updated_at` (schema marker `lead_module_schema_ready_20261209_stage_dates`); added `resolveLeadActiveStageKey()`, `decodeLeadStageDates()`, and `appendLeadStageDate()`.
 - `modules/leads/lead_queue_service.php`, `modules/leads/lead_update.php`, `modules/leads/php_scripts/lead_pipeline_ajax.php`, `api/v1/telecaller/index.php`: All lead creation, cloning, and stage transition paths append `{at, by}` entries per stage key to `stage_dates` without overwriting prior visits.

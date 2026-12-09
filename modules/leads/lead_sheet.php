@@ -152,17 +152,31 @@ foreach (['NEW', 'FOLLOWUP', 'DOC_PICKUP'] as $salesStepKey) {
         'icon' => (string)($sm['icon'] ?? 'bi-circle'),
     ];
 }
-$loginStageMetaForExpand = loginCaseStatusMeta();
-foreach (loginCaseStatusOptions() as $loginStepKey) {
-    if (!isset($loginStageMetaForExpand[$loginStepKey])) {
+$salesExtraSteps = [];
+foreach (['REWORK', 'REJECT'] as $extraStepKey) {
+    if (!isset($salesStageMetaForExpand[$extraStepKey])) {
         continue;
     }
-    $lm = $loginStageMetaForExpand[$loginStepKey];
-    $leadExpandSteps[] = [
-        'key' => $loginStepKey,
-        'label' => (string)($lm['label'] ?? $loginStepKey),
-        'icon' => (string)($lm['icon'] ?? 'bi-circle'),
+    $em = $salesStageMetaForExpand[$extraStepKey];
+    $salesExtraSteps[$extraStepKey] = [
+        'key' => $extraStepKey,
+        'label' => (string)($em['label'] ?? $extraStepKey),
+        'icon' => (string)($em['icon'] ?? 'bi-circle'),
     ];
+}
+if (!$isSalesMode) {
+    $loginStageMetaForExpand = loginCaseStatusMeta();
+    foreach (loginCaseStatusOptions() as $loginStepKey) {
+        if (!isset($loginStageMetaForExpand[$loginStepKey])) {
+            continue;
+        }
+        $lm = $loginStageMetaForExpand[$loginStepKey];
+        $leadExpandSteps[] = [
+            'key' => $loginStepKey,
+            'label' => (string)($lm['label'] ?? $loginStepKey),
+            'icon' => (string)($lm['icon'] ?? 'bi-circle'),
+        ];
+    }
 }
 
 $pageTitle = $isSalesMode ? 'Sales Leads' : 'Login Entry Sheet';
@@ -1170,7 +1184,9 @@ include __DIR__ . '/../../php_scripts/header.php';
     padding-top: 0.65rem;
     border-top: 1px solid #e2e8f0;
     display: flex;
-    justify-content: flex-end;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.4rem;
 }
 [data-bs-theme="dark"] .ls-expand-footer {
     border-top-color: #334155;
@@ -2208,25 +2224,30 @@ $lsUnit = static function (array $summary, string $key): string {
                                             <?php endforeach; ?>
                                         </select>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label">Login / case status</label>
-                                        <select name="login_case_status" id="qeCaseStatus" class="form-select form-select-sm">
-                                            <option value="">— (sales only)</option>
-                                            <?php foreach ($caseStatusOptions as $st): ?>
-                                                <option value="<?= htmlspecialchars($st) ?>"><?= htmlspecialchars($caseStatusMeta[$st]['label'] ?? $st) ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-4 qe-bank-gated-wrap">
-                                        <label class="form-label">Login status</label>
-                                        <select name="login_status" id="qeLoginStatus" class="form-select form-select-sm qe-bank-gated">
-                                            <option value="">—</option>
-                                            <option value="PENDING">Login pending</option>
-                                            <option value="SUCCESS">Login success</option>
-                                            <option value="REWORK_PENDING">Rework pending</option>
-                                            <option value="REJECTED">Login rejected</option>
-                                        </select>
-                                    </div>
+                                    <?php if ($isSalesMode): ?>
+                                        <input type="hidden" name="login_case_status" id="qeCaseStatusHidden" value="">
+                                        <input type="hidden" name="login_status" id="qeLoginStatusHidden" value="">
+                                    <?php else: ?>
+                                        <div class="col-md-4">
+                                            <label class="form-label">Login / case status</label>
+                                            <select name="login_case_status" id="qeCaseStatus" class="form-select form-select-sm">
+                                                <option value="">— (sales only)</option>
+                                                <?php foreach ($caseStatusOptions as $st): ?>
+                                                    <option value="<?= htmlspecialchars($st) ?>"><?= htmlspecialchars($caseStatusMeta[$st]['label'] ?? $st) ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4 qe-bank-gated-wrap">
+                                            <label class="form-label">Login status</label>
+                                            <select name="login_status" id="qeLoginStatus" class="form-select form-select-sm qe-bank-gated">
+                                                <option value="">—</option>
+                                                <option value="PENDING">Login pending</option>
+                                                <option value="SUCCESS">Login success</option>
+                                                <option value="REWORK_PENDING">Rework pending</option>
+                                                <option value="REJECTED">Login rejected</option>
+                                            </select>
+                                        </div>
+                                    <?php endif; ?>
                                     <div class="col-md-4">
                                         <label class="form-label">Next follow-up</label>
                                         <input type="date" name="next_followup_at" id="qeNextFollowup" class="form-control form-control-sm">
@@ -2564,7 +2585,9 @@ $lsUnit = static function (array $summary, string $key): string {
     var CAN_MOVE_STAGE = <?= $canMoveStage ? 'true' : 'false' ?>;
     var CAN_VIEW_FULL_PHONE = <?= $canViewFullPhone ? 'true' : 'false' ?>;
     var KANBAN_STAGES = <?= json_encode(array_values(array_filter(array_map(static fn ($r) => strtoupper(trim((string)($r['stage_key'] ?? ''))), $kanbanStages)))) ?>;
+    var IS_SALES_MODE = <?= $isSalesMode ? 'true' : 'false' ?>;
     var LEAD_EXPAND_STEPS = <?= json_encode($leadExpandSteps, JSON_UNESCAPED_UNICODE) ?>;
+    var SALES_EXTRA_STEPS = <?= json_encode($salesExtraSteps, JSON_UNESCAPED_UNICODE) ?>;
 
     var activeTab = <?= json_encode($activeTab) ?>;
     var activeView = <?= json_encode($activeView) ?>;
@@ -2886,10 +2909,23 @@ $lsUnit = static function (array $summary, string $key): string {
         return st || 'NEW';
     }
 
-    function getActiveStageIndex(row) {
+    function getExpandStepsForRow(row) {
+        if (!IS_SALES_MODE) {
+            return LEAD_EXPAND_STEPS;
+        }
+        var steps = LEAD_EXPAND_STEPS.slice();
+        var activeKey = getActiveStageKey(row);
+        if ((activeKey === 'REWORK' || activeKey === 'REJECT') && SALES_EXTRA_STEPS[activeKey]) {
+            steps.push(SALES_EXTRA_STEPS[activeKey]);
+        }
+        return steps;
+    }
+
+    function getActiveStageIndex(row, steps) {
         var key = getActiveStageKey(row);
-        for (var si = 0; si < LEAD_EXPAND_STEPS.length; si++) {
-            if (LEAD_EXPAND_STEPS[si].key === key) return si;
+        var list = Array.isArray(steps) ? steps : getExpandStepsForRow(row);
+        for (var si = 0; si < list.length; si++) {
+            if (list[si].key === key) return si;
         }
         return 0;
     }
@@ -2939,12 +2975,13 @@ $lsUnit = static function (array $summary, string $key): string {
     }
 
     function renderLeadExpandPanel(row) {
+        var stepsForRow = getExpandStepsForRow(row);
         var activeKey = getActiveStageKey(row);
-        var activeIndex = getActiveStageIndex(row);
+        var activeIndex = getActiveStageIndex(row, stepsForRow);
         var updatedFmt = formatLeadExpandDateTime(row.updated_at);
         var stageDatesMap = (row && row.stage_dates && typeof row.stage_dates === 'object') ? row.stage_dates : {};
         var railHtml = '<div class="ls-stage-rail"><div class="ls-stage-track" role="list">';
-        LEAD_EXPAND_STEPS.forEach(function (step, i) {
+        stepsForRow.forEach(function (step, i) {
             var state = leadExpandStepState(i, activeIndex, activeKey);
             var iconCls = state === 'done' ? 'bi-check-lg' : String(step.icon || 'bi-circle');
             if (i > 0) {
@@ -3008,9 +3045,19 @@ $lsUnit = static function (array $summary, string $key): string {
             '</div>';
 
         var editId = Number(row.lead_id);
+        var salesStage = String(row.lead_stage_new || 'NEW').toUpperCase();
+        var cs = String(row.login_case_status || '').toUpperCase();
+        var canSendToLogin = Boolean(row.can_edit) && (!row.is_locked_final || CAN_OVERRIDE_FINAL) &&
+            (cs === '' || cs === 'REWORK') && (salesStage === 'DOC_PICKUP' || salesStage === 'REWORK');
+        var footerHtml = '<div class="ls-expand-footer">';
+        if (canSendToLogin) {
+            footerHtml += '<button type="button" class="btn btn-success btn-sm ls-btn-push-queue" data-id="' + editId + '"><i class="bi bi-send-check me-1"></i>Send to Login</button>';
+        }
+        footerHtml += '<button type="button" class="btn btn-primary btn-sm ls-btn-expand-edit" data-id="' + editId + '"><i class="bi bi-pencil-square me-1"></i>Edit</button>';
+        footerHtml += '</div>';
         return railHtml +
             '<div class="ls-expand-grid">' + colA + colB + colC + '</div>' +
-            '<div class="ls-expand-footer"><button type="button" class="btn btn-primary btn-sm ls-btn-expand-edit" data-id="' + editId + '"><i class="bi bi-pencil-square me-1"></i>Edit</button></div>';
+            footerHtml;
     }
 
     function setLeadExpandOpen(leadId, open) {
@@ -3129,7 +3176,7 @@ $lsUnit = static function (array $summary, string $key): string {
         html += '      <span class="ls-card-status-pill" style="background:' + leadPastel(accent) + ';color:' + accent + ';"><i class="bi ' + leadStatusIcon(statusLabel) + '"></i>' + esc(statusLabel) + lockIcon + '</span>';
         html +=        datePill + rwBadge + typePill;
         html += '    </div>';
-        html += '    <a href="' + VIEW_BASE_URL + '?id=' + id + '" class="ls-card-customer">' + esc(row.customer_name || 'Unnamed Lead') + '</a>';
+        html += '    <a href="' + VIEW_BASE_URL + '?id=' + id + (IS_SALES_MODE ? '&mode=sales' : '') + '" class="ls-card-customer">' + esc(row.customer_name || 'Unnamed Lead') + '</a>';
         html += '    <div class="ls-card-sub">' + mobileHtml + (row.company_name && row.login_location ? ('<span>&bull; ' + esc(row.company_name) + '</span>') : '') + '</div>';
         html +=      placeHtml;
         html += '  </div>';
@@ -4305,6 +4352,7 @@ $lsUnit = static function (array $summary, string $key): string {
         $('#qeLoginDate').val(qeDateOnly(row.login_date || row.sheet_date || ''));
         $('#qeNextFollowup').val(qeDateOnly(row.next_followup_at || ''));
         $('#qeLoginStatus').val(row.login_status || '');
+        $('#qeLoginStatusHidden').val(row.login_status || '');
         $('#qeCustomerName').val(row.customer_name || '');
         if (CAN_VIEW_FULL_PHONE) {
             $('#qeMobile').val(row.mobile || '').prop('readonly', false);
@@ -4323,6 +4371,7 @@ $lsUnit = static function (array $summary, string $key): string {
         $('#qeLoginBank').val(row.login_bank_name || '');
         $('#qeSalesStage').val(row.lead_stage_new || 'NEW');
         $('#qeCaseStatus').val(row.login_case_status || '');
+        $('#qeCaseStatusHidden').val(row.login_case_status || '');
         $('#qeLoginMode').val(row.login_mode || '');
         $('#qeLoanType').val(row.loan_type || '');
         $('#qeLoanAppNo').val(row.loan_app_no || '');
@@ -4381,15 +4430,22 @@ $lsUnit = static function (array $summary, string $key): string {
 
         var wfHtml = '';
         var cs = (row.login_case_status || '').toUpperCase();
+        var ss = (row.lead_stage_new || 'NEW').toUpperCase();
         if (row.can_edit && (!row.is_locked_final || CAN_OVERRIDE_FINAL)) {
-            if (cs === '' || cs === 'REWORK') {
-                wfHtml += '<button type="button" class="btn btn-outline-info btn-sm ls-btn-push-queue" data-id="' + id + '"><i class="bi bi-send-check me-1"></i>Push to Login Queue</button>';
-            }
-            if (row.can_back_office_queue && cs === 'LOGIN_QUEUE') {
-                wfHtml += '<button type="button" class="btn btn-outline-success btn-sm ls-btn-push-login" data-id="' + id + '"><i class="bi bi-box-arrow-in-right me-1"></i>Push for Login</button>';
-            }
-            if (row.can_back_office_queue && ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].indexOf(cs) !== -1) {
-                wfHtml += '<button type="button" class="btn btn-outline-warning btn-sm ls-btn-rework" data-id="' + id + '"><i class="bi bi-arrow-counterclockwise me-1"></i>Send to Rework</button>';
+            if (IS_SALES_MODE) {
+                if ((cs === '' || cs === 'REWORK') && (ss === 'DOC_PICKUP' || ss === 'REWORK')) {
+                    wfHtml += '<button type="button" class="btn btn-outline-success btn-sm ls-btn-push-queue" data-id="' + id + '"><i class="bi bi-send-check me-1"></i>Send to Login</button>';
+                }
+            } else {
+                if (cs === '' || cs === 'REWORK') {
+                    wfHtml += '<button type="button" class="btn btn-outline-info btn-sm ls-btn-push-queue" data-id="' + id + '"><i class="bi bi-send-check me-1"></i>Push to Login Queue</button>';
+                }
+                if (row.can_back_office_queue && cs === 'LOGIN_QUEUE') {
+                    wfHtml += '<button type="button" class="btn btn-outline-success btn-sm ls-btn-push-login" data-id="' + id + '"><i class="bi bi-box-arrow-in-right me-1"></i>Push for Login</button>';
+                }
+                if (row.can_back_office_queue && ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].indexOf(cs) !== -1) {
+                    wfHtml += '<button type="button" class="btn btn-outline-warning btn-sm ls-btn-rework" data-id="' + id + '"><i class="bi bi-arrow-counterclockwise me-1"></i>Send to Rework</button>';
+                }
             }
         }
         if (row.can_edit) {
@@ -4432,7 +4488,7 @@ $lsUnit = static function (array $summary, string $key): string {
 
     $('#sheetQuickEditForm').on('submit', function (e) {
         e.preventDefault();
-        var nextCase = ($('#qeCaseStatus').val() || '').toUpperCase();
+        var nextCase = ((IS_SALES_MODE ? $('#qeCaseStatusHidden').val() : $('#qeCaseStatus').val()) || '').toUpperCase();
         var nextStage = ($('#qeSalesStage').val() || '').toUpperCase();
         if (!CAN_OVERRIDE_FINAL && (nextCase === 'DISBURSED' || nextCase === 'REJECT' || nextStage === 'REJECT')) {
             var lbl = (nextCase === 'DISBURSED' || nextCase === 'REJECT') ? nextCase : nextStage;

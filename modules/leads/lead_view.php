@@ -213,25 +213,50 @@ $flashMessage = $_SESSION['success_message'] ?? '';
 $flashClass = $_SESSION['flash_class'] ?? 'success';
 unset($_SESSION['success_message'], $_SESSION['flash_class']);
 
-$workflowSteps = leadJourneySteps();
-
-$currentStatus = (string)($lead['lead_status_new'] ?? 'LEAD');
-$stepKeys = array_column($workflowSteps, 'key');
-$currentStepIndex = array_search($currentStatus, $stepKeys, true);
-if ($currentStepIndex === false) {
-    $currentStepIndex = 0;
+$isSalesContext = (($_GET['mode'] ?? '') === 'sales');
+if ($isSalesContext) {
+    $salesMetaForStepper = leadSalesStageMeta();
+    $salesStepKeys = ['NEW', 'FOLLOWUP', 'DOC_PICKUP'];
+    if (!$isCreateMode && in_array($currentSalesStage, ['REWORK', 'REJECT'], true)) {
+        $salesStepKeys[] = $currentSalesStage;
+    }
+    $workflowSteps = [];
+    $workflowStepStageKeys = [];
+    foreach ($salesStepKeys as $sk) {
+        $sm = $salesMetaForStepper[$sk] ?? [];
+        $workflowSteps[] = [
+            'key' => $sk,
+            'label' => (string)($sm['label'] ?? $sk),
+            'icon' => (string)($sm['icon'] ?? 'bi-circle'),
+        ];
+        $workflowStepStageKeys[$sk] = [$sk];
+    }
+    $currentStatus = (string)($lead['lead_status_new'] ?? 'LEAD');
+    $stepKeys = array_column($workflowSteps, 'key');
+    $currentStepIndex = array_search($currentSalesStage ?: 'NEW', $stepKeys, true);
+    if ($currentStepIndex === false) {
+        $currentStepIndex = 0;
+    }
+} else {
+    $workflowSteps = leadJourneySteps();
+    $currentStatus = (string)($lead['lead_status_new'] ?? 'LEAD');
+    $stepKeys = array_column($workflowSteps, 'key');
+    $currentStepIndex = array_search($currentStatus, $stepKeys, true);
+    if ($currentStepIndex === false) {
+        $currentStepIndex = 0;
+    }
+    $workflowStepStageKeys = [
+        'LEAD' => ['NEW'],
+        'FOLLOWUP' => ['FOLLOWUP'],
+        'INTERNAL_UNDERWRITING' => ['DOC_PICKUP', 'LOGIN_QUEUE'],
+        'LOGIN' => ['LOGIN'],
+        'BANK_UNDERWRITING' => ['BANK_UNDERWRITING'],
+        'SANCTIONED' => ['SANCTIONED'],
+        'DISBURSED' => ['DISBURSED'],
+    ];
 }
 $daysInStage = !empty($lead['updated_at']) ? max(0, (int)((time() - strtotime($lead['updated_at'])) / 86400)) : 0;
 $leadStageDates = (!$isCreateMode && isset($lead['stage_dates'])) ? decodeLeadStageDates((string)$lead['stage_dates']) : [];
-$workflowStepStageKeys = [
-    'LEAD' => ['NEW'],
-    'FOLLOWUP' => ['FOLLOWUP'],
-    'INTERNAL_UNDERWRITING' => ['DOC_PICKUP', 'LOGIN_QUEUE'],
-    'LOGIN' => ['LOGIN'],
-    'BANK_UNDERWRITING' => ['BANK_UNDERWRITING'],
-    'SANCTIONED' => ['SANCTIONED'],
-    'DISBURSED' => ['DISBURSED'],
-];
 ?>
 <?php
 $pageTitle = $isCreateMode
@@ -471,6 +496,9 @@ include __DIR__ . '/../../php_scripts/header.php';
 <!-- Main Add/Edit Form -->
 <form method="POST" action="<?= $isCreateMode ? url('modules/leads/lead_view.php') : url('modules/leads/lead_update.php') ?>" class="lv-form lv-form-compact" id="lvMainForm">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
+    <?php if ($isSalesContext): ?>
+        <input type="hidden" name="mode" value="sales">
+    <?php endif; ?>
     <?php if (!$isCreateMode): ?>
         <input type="hidden" name="lead_id" value="<?= $leadId ?>">
         <input type="hidden" name="action" value="save_lead">
@@ -505,6 +533,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <input type="hidden" name="lead_stage_new" value="<?= htmlspecialchars($currentSalesStage) ?>">
                             <?php endif; ?>
                         </div>
+                        <?php if ($isSalesContext): ?>
+                            <input type="hidden" name="login_case_status" value="<?= htmlspecialchars($currentCaseStatus) ?>">
+                        <?php else: ?>
                         <div class="col-sm-6">
                             <label class="form-label">Login / Case Status <?= $bankBadge ?></label>
                             <select name="login_case_status" id="lvCaseStatus" class="form-select" <?= $caseStatusDisabled ? 'disabled' : '' ?>>
@@ -520,6 +551,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <?php endif; ?>
                             <?php endif; ?>
                         </div>
+                        <?php endif; ?>
                         <input type="hidden" name="lead_status_new" value="<?= htmlspecialchars($currentStatus) ?>">
                         <div class="col-sm-6">
                             <label class="form-label">Assigned agent</label>
@@ -556,6 +588,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <label class="form-label">Next Scheduled Follow-up</label>
                             <input type="date" name="next_followup_at" class="form-control" value="<?= htmlspecialchars(!empty($lead['next_followup_at']) ? date('Y-m-d', strtotime($lead['next_followup_at'])) : '') ?>">
                         </div>
+                        <?php if ($isSalesContext): ?>
+                            <input type="hidden" name="login_status" value="<?= htmlspecialchars($lead['login_status'] ?? '') ?>">
+                        <?php else: ?>
                         <div class="col-sm-6">
                             <label class="form-label">Login Status <?= $bankBadge ?></label>
                             <select name="login_status" class="form-select" <?= !$canEditBankFields ? 'disabled' : '' ?>>
@@ -566,6 +601,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <option value="REJECTED" <?= ($lead['login_status'] ?? '') === 'REJECTED' ? 'selected' : '' ?>>Login Rejected</option>
                             </select>
                         </div>
+                        <?php endif; ?>
                         <div class="col-12">
                             <div class="lv-legacy-hint">
                                 <i class="bi bi-diagram-3 me-1"></i> Pipeline status: <strong><?= htmlspecialchars($currentStatus) ?></strong>
@@ -749,7 +785,10 @@ include __DIR__ . '/../../php_scripts/header.php';
             </div>
             <?php endif; ?>
 
-            <?php if (!$isCreateMode): ?>
+            <?php if ($isSalesContext): ?>
+        <input type="hidden" name="mode" value="sales">
+    <?php endif; ?>
+    <?php if (!$isCreateMode): ?>
             <!-- Notes & Follow-ups Accordion / Tabs -->
             <div class="card mb-3 lv-section-card lv-section-activity" id="lvSectionActivity">
                 <button type="button" class="card-header lv-section-collapse-header collapsed w-100 border-0 text-start bg-transparent" data-bs-toggle="collapse" data-bs-target="#lvActivityBody" aria-expanded="false" aria-controls="lvActivityBody">
