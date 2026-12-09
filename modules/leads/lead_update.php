@@ -286,6 +286,16 @@ try {
         'REJECT' => 'Lost',
         default => 'New',
     };
+    $prevActiveStage = resolveLeadActiveStageKey($lead['lead_stage_new'] ?? 'NEW', $lead['login_case_status'] ?? null);
+    $newActiveStage = resolveLeadActiveStageKey($payload['lead_stage_new'], $payload['login_case_status']);
+    $stageDatesJson = $lead['stage_dates'] ?? null;
+    $decodedStageDates = decodeLeadStageDates($stageDatesJson);
+    if ($newActiveStage !== $prevActiveStage || empty($decodedStageDates[$newActiveStage])) {
+        $stageDatesJson = appendLeadStageDate($stageDatesJson, $newActiveStage, (int)USER_ID);
+    } elseif ($stageDatesJson === null) {
+        $stageDatesJson = json_encode($decodedStageDates, JSON_UNESCAPED_UNICODE) ?: '{}';
+    }
+
     $stmt = mysqli_prepare(
         $link,
         "UPDATE " . tn('TBL_LEADS') . "
@@ -295,7 +305,7 @@ try {
               login_mode = ?, loan_type = ?, loan_app_no = ?, login_location = ?, bank_rm_name = ?,
               bt_details = ?, remarks = ?, dsa_name = ?, other_info_2 = ?, next_followup_at = ?, lead_status = ?,
               login_status = ?, rework_flag = ?, rework_stage = ?,
-              is_locked_final = ?, locked_at = ?, locked_by = ?, custom_fields_json = ?,
+              is_locked_final = ?, locked_at = ?, locked_by = ?, custom_fields_json = ?, stage_dates = ?,
               updated_by = ?, updated_at = NOW()
           WHERE lead_id = ?"
     );
@@ -327,7 +337,7 @@ try {
     $updatedBy = USER_ID;
     mysqli_stmt_bind_param(
         $stmt,
-        'iisssssssssssssssssssssssisisisii',
+        'iisssssssssssssssssssssssisisissii',
         $assignedTo,
         $teamId,
         $loginDate,
@@ -359,6 +369,7 @@ try {
         $lockedAtVal,
         $lockedByVal,
         $customFieldsJson,
+        $stageDatesJson,
         $updatedBy,
         $leadId
     );

@@ -556,6 +556,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
             COALESCE(m.MAINDATABASE_OTHER_INFO, '') AS other_info,
             COALESCE(l.other_info_2, '') AS other_info_2,
             l.custom_fields_json,
+            l.stage_dates,
             l.parent_lead_id,
             l.created_at,
             l.updated_at
@@ -598,6 +599,10 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
             }
         }
         unset($r['custom_fields_json']);
+
+        $r['stage_dates'] = function_exists('decodeLeadStageDates')
+            ? decodeLeadStageDates((string)($r['stage_dates'] ?? ''))
+            : [];
 
         $rows[] = $r;
     }

@@ -1737,19 +1737,20 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 $lChk->close();
 
                 if (!$lExist) {
+                    $apiStageDates = appendLeadStageDate(null, $leadStageNew, $userId);
                     $lStmt = $link->prepare("INSERT INTO " . tn('TBL_LEADS') . " (
                         cust_id, NAME, MOBILE, COMPANY_NAME, OTHER_INFO, other_info_2, assigned_to, assigned_by,
                         lead_status, lead_status_new, lead_stage_new, loan_amount, loan_type, loan_tenure, promo_code, bt_details,
                         login_date, login_bank_name, bank_name, bank_rm_name, dsa_name, login_mode, login_location, loan_app_no,
-                        net_salary, salary_account, priority, lead_stage, next_followup_at, remarks, custom_fields_json,
+                        net_salary, salary_account, priority, lead_stage, next_followup_at, remarks, custom_fields_json, stage_dates,
                         created_by, updated_by, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
                     if ($lStmt) {
-                        $lStmt->bind_param('isssssiissssssssssssssssssssssii',
+                        $lStmt->bind_param('isssssiisssssssssssssssssssssssii',
                             $createdId, $name, $mobile, $company, $otherInfo, $otherInfo2, $userId, $userId,
                             $leadStatusNew, $leadStageNew, $package, $loanType, $loanTenure, $promoCode, $btDetails,
                             $loginDate, $loginBank, $bankName, $bankRmName, $dsaName, $loginMode, $loginLocation, $loanAppNo,
-                            $netSalary, $salaryAccount, $priority, $leadStage, $nextFollowupAt, $remarksText, $customFieldsJson,
+                            $netSalary, $salaryAccount, $priority, $leadStage, $nextFollowupAt, $remarksText, $customFieldsJson, $apiStageDates,
                             $userId, $userId
                         );
                         $lStmt->execute();

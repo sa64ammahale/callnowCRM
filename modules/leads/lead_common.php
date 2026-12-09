@@ -10,7 +10,7 @@ function ensureLeadModuleSchema(mysqli $link): void
         return;
     }
     ensureLeadCustomizerSchema($link);
-    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261204_rework')) {
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261209_stage_dates')) {
         $done = true;
         return;
     }
@@ -128,6 +128,7 @@ function ensureLeadModuleSchema(mysqli $link): void
     $addColumn('locked_at', "DATETIME NULL AFTER is_locked_final");
     $addColumn('locked_by', "INT NULL AFTER locked_at");
     $addColumn('other_info_2', "VARCHAR(255) NULL AFTER locked_by");
+    $addColumn('stage_dates', "LONGTEXT NULL AFTER other_info_2");
 
     if (isset($columns['login_mode']) && stripos($columns['login_mode'], "'EXPRESS'") === false) {
         mysqli_query($link, "ALTER TABLE " . tn('TBL_LEADS') . " MODIFY COLUMN login_mode ENUM('ONLINE','MAIL','EXPRESS','PHYSICALLY') DEFAULT NULL");
@@ -238,10 +239,121 @@ function ensureLeadModuleSchema(mysqli $link): void
          WHERE login_case_status = 'REWORK'"
     );
 
+    $backfillRes = mysqli_query(
+        $link,
+        "SELECT lead_id, lead_stage_new, login_case_status, pushed_to_login_at, created_at, updated_at, created_by, pushed_to_login_by, updated_by
+         FROM " . tn('TBL_LEADS') . "
+         WHERE stage_dates IS NULL"
+    );
+    if ($backfillRes) {
+        $updStmt = mysqli_prepare($link, "UPDATE " . tn('TBL_LEADS') . " SET stage_dates = ? WHERE lead_id = ?");
+        while ($bRow = mysqli_fetch_assoc($backfillRes)) {
+            $bLeadId = (int)($bRow['lead_id'] ?? 0);
+            if ($bLeadId <= 0) {
+                continue;
+            }
+            $json = null;
+            $createdAt = trim((string)($bRow['created_at'] ?? ''));
+            $pushedAt = trim((string)($bRow['pushed_to_login_at'] ?? ''));
+            $updatedAt = trim((string)($bRow['updated_at'] ?? ''));
+            $createdBy = !empty($bRow['created_by']) ? (int)$bRow['created_by'] : 0;
+            $pushedBy = !empty($bRow['pushed_to_login_by']) ? (int)$bRow['pushed_to_login_by'] : 0;
+            $updatedBy = !empty($bRow['updated_by']) ? (int)$bRow['updated_by'] : $createdBy;
+
+            if ($createdAt !== '') {
+                $json = appendLeadStageDate($json, 'NEW', $createdBy, $createdAt);
+            }
+            if ($pushedAt !== '') {
+                $json = appendLeadStageDate($json, 'LOGIN_QUEUE', $pushedBy, $pushedAt);
+            }
+            $activeKey = resolveLeadActiveStageKey($bRow['lead_stage_new'] ?? 'NEW', $bRow['login_case_status'] ?? null);
+            $decoded = decodeLeadStageDates($json);
+            if (empty($decoded[$activeKey])) {
+                $activeAt = $updatedAt !== '' ? $updatedAt : ($createdAt !== '' ? $createdAt : date('Y-m-d H:i:s'));
+                $json = appendLeadStageDate($json, $activeKey, $updatedBy, $activeAt);
+            }
+            if ($json === null) {
+                $json = '{}';
+            }
+            if ($updStmt) {
+                mysqli_stmt_bind_param($updStmt, 'si', $json, $bLeadId);
+                mysqli_stmt_execute($updStmt);
+            }
+        }
+        if ($updStmt) {
+            mysqli_stmt_close($updStmt);
+        }
+        mysqli_free_result($backfillRes);
+    }
+
     if (function_exists('crmMarkSchema')) {
-        crmMarkSchema($link, 'lead_module_schema_ready_20261204_rework');
+        crmMarkSchema($link, 'lead_module_schema_ready_20261209_stage_dates');
     }
     $done = true;
+}
+
+function resolveLeadActiveStageKey(?string $salesStage, ?string $caseStatus): string
+{
+    $cs = strtoupper(trim((string)($caseStatus ?? '')));
+    if ($cs !== '') {
+        return $cs;
+    }
+    $ss = strtoupper(trim((string)($salesStage ?? '')));
+    return $ss !== '' ? $ss : 'NEW';
+}
+
+function decodeLeadStageDates(?string $json): array
+{
+    if ($json === null || trim($json) === '') {
+        return [];
+    }
+    $decoded = json_decode($json, true);
+    if (!is_array($decoded)) {
+        return [];
+    }
+    $out = [];
+    foreach ($decoded as $k => $entries) {
+        $stageKey = strtoupper(trim((string)$k));
+        if ($stageKey === '' || !is_array($entries)) {
+            continue;
+        }
+        $list = [];
+        foreach ($entries as $entry) {
+            if (is_string($entry)) {
+                $at = trim($entry);
+                if ($at !== '') {
+                    $list[] = ['at' => $at, 'by' => 0];
+                }
+            } elseif (is_array($entry)) {
+                $at = trim((string)($entry['at'] ?? ''));
+                if ($at !== '') {
+                    $list[] = ['at' => $at, 'by' => (int)($entry['by'] ?? 0)];
+                }
+            }
+        }
+        if (!empty($list)) {
+            $out[$stageKey] = $list;
+        }
+    }
+    return $out;
+}
+
+function appendLeadStageDate(?string $existingJson, string $stageKey, ?int $userId = null, ?string $timestamp = null): string
+{
+    $key = strtoupper(trim($stageKey));
+    $map = decodeLeadStageDates($existingJson);
+    if ($key !== '') {
+        $at = ($timestamp !== null && trim($timestamp) !== '') ? trim($timestamp) : date('Y-m-d H:i:s');
+        if (!isset($map[$key])) {
+            $map[$key] = [];
+        }
+        $map[$key][] = [
+            'at' => $at,
+            'by' => (int)($userId ?? 0),
+        ];
+    }
+    $encoded = json_encode($map, JSON_UNESCAPED_UNICODE);
+    return $encoded !== false ? $encoded : '{}';
 }
 
 function leadStatusOptions(): array

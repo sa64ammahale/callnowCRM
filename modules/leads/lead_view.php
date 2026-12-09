@@ -222,6 +222,16 @@ if ($currentStepIndex === false) {
     $currentStepIndex = 0;
 }
 $daysInStage = !empty($lead['updated_at']) ? max(0, (int)((time() - strtotime($lead['updated_at'])) / 86400)) : 0;
+$leadStageDates = (!$isCreateMode && isset($lead['stage_dates'])) ? decodeLeadStageDates((string)$lead['stage_dates']) : [];
+$workflowStepStageKeys = [
+    'LEAD' => ['NEW'],
+    'FOLLOWUP' => ['FOLLOWUP'],
+    'INTERNAL_UNDERWRITING' => ['DOC_PICKUP', 'LOGIN_QUEUE'],
+    'LOGIN' => ['LOGIN'],
+    'BANK_UNDERWRITING' => ['BANK_UNDERWRITING'],
+    'SANCTIONED' => ['SANCTIONED'],
+    'DISBURSED' => ['DISBURSED'],
+];
 ?>
 <?php
 $pageTitle = $isCreateMode
@@ -373,6 +383,25 @@ include __DIR__ . '/../../php_scripts/header.php';
                     <div class="min-w-0">
                         <div class="fw-semibold text-truncate <?= $isActive ? 'text-primary' : 'text-dark' ?>" style="font-size:0.75rem;"><?= htmlspecialchars($step['label']) ?></div>
                         <div class="text-muted" style="font-size:0.625rem;"><?= $isDone ? 'Completed' : ($isActive ? 'Current stage' : 'Pending') ?></div>
+                        <?php
+                        $stepDateList = [];
+                        foreach ($workflowStepStageKeys[$step['key']] ?? [$step['key']] as $mappedStageKey) {
+                            foreach ($leadStageDates[$mappedStageKey] ?? [] as $entry) {
+                                $ts = strtotime((string)($entry['at'] ?? ''));
+                                if ($ts !== false) {
+                                    $stepDateList[] = ['ts' => $ts, 'label' => date('d-m-Y h:i A', $ts)];
+                                }
+                            }
+                        }
+                        usort($stepDateList, static fn(array $a, array $b): int => $a['ts'] <=> $b['ts']);
+                        if (!empty($stepDateList)):
+                        ?>
+                            <div class="mt-1 d-flex flex-column" style="gap:1px;">
+                                <?php foreach ($stepDateList as $dl): ?>
+                                    <div class="text-muted" style="font-size:0.58rem; line-height:1.25;"><?= htmlspecialchars($dl['label'], ENT_QUOTES, 'UTF-8') ?></div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 </div>
             <?php endforeach; ?>

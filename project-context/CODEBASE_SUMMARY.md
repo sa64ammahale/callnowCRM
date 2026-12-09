@@ -1,5 +1,10 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-09): Lead stage date history persistence & display
+- `modules/leads/lead_common.php`: Added `stage_dates` (`LONGTEXT NULL`) to `leads` in `ensureLeadModuleSchema()` with one-time backfill from `created_at`, `pushed_to_login_at`, and `updated_at` (schema marker `lead_module_schema_ready_20261209_stage_dates`); added `resolveLeadActiveStageKey()`, `decodeLeadStageDates()`, and `appendLeadStageDate()`.
+- `modules/leads/lead_queue_service.php`, `modules/leads/lead_update.php`, `modules/leads/php_scripts/lead_pipeline_ajax.php`, `api/v1/telecaller/index.php`: All lead creation, cloning, and stage transition paths append `{at, by}` entries per stage key to `stage_dates` without overwriting prior visits.
+- `modules/leads/lead_sheet_service.php`, `modules/leads/lead_sheet.php`, `modules/leads/lead_view.php`: `stage_dates` is decoded into row payloads and rendered as stacked chronological dates below each stage in both the card **View** (eye) expand panel and the `lead_view.php` workflow stepper.
+
 ## Completed Fix (2026-12-09): Admin multi-manager visibility & Manager filter Admin exclusion
 - `php_scripts/hierarchy_engine.php`: `getAdminAssignedManagerIds()` now includes Managers linked via `users.admin_id`, `teams.admin_id` (`t.MANAGER_ID`), or `teams.admin_id` (`ut.ID = u.TEAM_ID`) when `u.admin_id` is unset; `getAuthorizedUserIds()` for `Admin` includes all `getAdminAssignedManagerIds()` and their `manager_id` subordinates.
 - `php_scripts/reporting_engine.php`: `getAdminPerformanceRows()` now returns the Admin and all of their assigned Managers (using Manager-scoped team/user rollups instead of Admin-only `admin_id` lookups), and `getEmployeePerformanceRows()` excludes `Admin` for Manager/Supervisor/Officer actors.

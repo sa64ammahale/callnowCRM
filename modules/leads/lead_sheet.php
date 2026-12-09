@@ -1129,10 +1129,15 @@ include __DIR__ . '/../../php_scripts/header.php';
     color: #64748b;
     margin-top: 0.1rem;
 }
+.ls-stage-dates {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    margin-top: 0.2rem;
+}
 .ls-stage-date {
     font-size: 0.6rem;
     color: #94a3b8;
-    margin-top: 0.2rem;
     line-height: 1.2;
 }
 .ls-expand-grid {
@@ -2937,6 +2942,7 @@ $lsUnit = static function (array $summary, string $key): string {
         var activeKey = getActiveStageKey(row);
         var activeIndex = getActiveStageIndex(row);
         var updatedFmt = formatLeadExpandDateTime(row.updated_at);
+        var stageDatesMap = (row && row.stage_dates && typeof row.stage_dates === 'object') ? row.stage_dates : {};
         var railHtml = '<div class="ls-stage-rail"><div class="ls-stage-track" role="list">';
         LEAD_EXPAND_STEPS.forEach(function (step, i) {
             var state = leadExpandStepState(i, activeIndex, activeKey);
@@ -2950,8 +2956,19 @@ $lsUnit = static function (array $summary, string $key): string {
             railHtml += '<div class="ls-stage-body">';
             railHtml += '<div class="ls-stage-label">' + esc(step.label) + '</div>';
             railHtml += '<div class="ls-stage-cap">' + leadExpandStepCaption(state) + '</div>';
-            if (i === activeIndex && updatedFmt) {
-                railHtml += '<div class="ls-stage-date">' + updatedFmt + '</div>';
+            var stageEntries = Array.isArray(stageDatesMap[step.key]) ? stageDatesMap[step.key] : [];
+            if (stageEntries.length > 0) {
+                railHtml += '<div class="ls-stage-dates">';
+                stageEntries.forEach(function (entry) {
+                    var dtVal = (entry && typeof entry === 'object') ? entry.at : entry;
+                    var dtFmt = formatLeadExpandDateTime(dtVal);
+                    if (dtFmt) {
+                        railHtml += '<div class="ls-stage-date">' + dtFmt + '</div>';
+                    }
+                });
+                railHtml += '</div>';
+            } else if (i === activeIndex && updatedFmt) {
+                railHtml += '<div class="ls-stage-dates"><div class="ls-stage-date">' + updatedFmt + '</div></div>';
             }
             railHtml += '</div></div>';
         });

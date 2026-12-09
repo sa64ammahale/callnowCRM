@@ -86,7 +86,7 @@ if ($action === 'move_stage') {
         api_error('Invalid lead or target stage', 400);
     }
 
-    $stmt = mysqli_prepare($link, "SELECT lead_id, assigned_to, team_id, lead_status_new, lead_stage_new, login_case_status, login_status, is_locked_final, rework_flag, rework_count FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+    $stmt = mysqli_prepare($link, "SELECT lead_id, assigned_to, team_id, lead_status_new, lead_stage_new, login_case_status, login_status, is_locked_final, rework_flag, rework_count, stage_dates FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
     mysqli_stmt_bind_param($stmt, 'i', $leadId);
     mysqli_stmt_execute($stmt);
     $lead = mysqli_stmt_get_result($stmt)->fetch_assoc();
@@ -116,27 +116,28 @@ if ($action === 'move_stage') {
             $newCaseStatus = $lead['login_case_status'] ?? null;
             $newLegacyStatus = syncLegacyLeadStatus($newSalesStage, $newCaseStatus);
             $isFinalNow = ($newSalesStage === 'REJECT' || in_array(strtoupper((string)$newCaseStatus), ['DISBURSED', 'REJECT'], true)) ? 1 : 0;
+            $stageDatesJson = appendLeadStageDate($lead['stage_dates'] ?? null, $newSalesStage, $actorId);
 
             if ($isFinalNow === 1) {
                 $upd = mysqli_prepare(
                     $link,
                     "UPDATE " . tn('TBL_LEADS') . "
-                     SET lead_stage_new = ?, lead_status_new = ?,
+                     SET lead_stage_new = ?, lead_status_new = ?, stage_dates = ?,
                          is_locked_final = 1, locked_at = NOW(), locked_by = ?,
                          updated_by = ?, updated_at = NOW()
                      WHERE lead_id = ?"
                 );
-                mysqli_stmt_bind_param($upd, 'ssiii', $newSalesStage, $newLegacyStatus, $actorId, $actorId, $leadId);
+                mysqli_stmt_bind_param($upd, 'sssiii', $newSalesStage, $newLegacyStatus, $stageDatesJson, $actorId, $actorId, $leadId);
             } else {
                 $upd = mysqli_prepare(
                     $link,
                     "UPDATE " . tn('TBL_LEADS') . "
-                     SET lead_stage_new = ?, lead_status_new = ?,
+                     SET lead_stage_new = ?, lead_status_new = ?, stage_dates = ?,
                          is_locked_final = 0, locked_at = NULL, locked_by = NULL,
                          updated_by = ?, updated_at = NOW()
                      WHERE lead_id = ?"
                 );
-                mysqli_stmt_bind_param($upd, 'ssii', $newSalesStage, $newLegacyStatus, $actorId, $leadId);
+                mysqli_stmt_bind_param($upd, 'sssii', $newSalesStage, $newLegacyStatus, $stageDatesJson, $actorId, $leadId);
             }
             if (!mysqli_stmt_execute($upd)) {
                 mysqli_stmt_close($upd);
@@ -169,16 +170,17 @@ if ($action === 'move_stage') {
                 $reworkStage = in_array($prevStage, ['LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'], true) ? 'BANK' : 'INTERNAL';
                 $newSalesStage = 'REWORK';
                 $newLegacyStatus = syncLegacyLeadStatus($newSalesStage, null);
+                $stageDatesJson = appendLeadStageDate($lead['stage_dates'] ?? null, 'REWORK', $actorId);
                 $upd = mysqli_prepare(
                     $link,
                     "UPDATE " . tn('TBL_LEADS') . "
-                     SET lead_stage_new = 'REWORK', login_case_status = NULL, lead_status_new = ?,
+                     SET lead_stage_new = 'REWORK', login_case_status = NULL, lead_status_new = ?, stage_dates = ?,
                          rework_flag = 1, rework_stage = ?, rework_reason = ?, rework_count = rework_count + 1,
                          is_locked_final = 0, locked_at = NULL, locked_by = NULL,
                          updated_by = ?, updated_at = NOW()
                      WHERE lead_id = ?"
                 );
-                mysqli_stmt_bind_param($upd, 'sssii', $newLegacyStatus, $reworkStage, $reworkReason, $actorId, $leadId);
+                mysqli_stmt_bind_param($upd, 'ssssii', $newLegacyStatus, $stageDatesJson, $reworkStage, $reworkReason, $actorId, $leadId);
                 if (!mysqli_stmt_execute($upd)) {
                     mysqli_stmt_close($upd);
                     api_error('Failed to move lead to Rework', 500);
@@ -189,28 +191,29 @@ if ($action === 'move_stage') {
                 logActivity($link, USER_ID, 'UPDATE', "Moved lead #{$leadId} from {$prevStage} to Pre-Login REWORK ({$reworkReason}) via Login Pipeline", (string)$leadId, tn('TBL_LEADS'));
             } else {
                 $isFinalNow = in_array($newCaseStatus, ['DISBURSED', 'REJECT'], true) ? 1 : 0;
+                $stageDatesJson = appendLeadStageDate($lead['stage_dates'] ?? null, $newCaseStatus, $actorId);
                 if ($isFinalNow === 1) {
                     $upd = mysqli_prepare(
                         $link,
                         "UPDATE " . tn('TBL_LEADS') . "
-                         SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?,
+                         SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, stage_dates = ?,
                              rework_flag = 0, rework_stage = NULL,
                              is_locked_final = 1, locked_at = NOW(), locked_by = ?,
                              updated_by = ?, updated_at = NOW()
                          WHERE lead_id = ?"
                     );
-                    mysqli_stmt_bind_param($upd, 'sssiii', $newSalesStage, $newCaseStatus, $newLegacyStatus, $actorId, $actorId, $leadId);
+                    mysqli_stmt_bind_param($upd, 'ssssiii', $newSalesStage, $newCaseStatus, $newLegacyStatus, $stageDatesJson, $actorId, $actorId, $leadId);
                 } else {
                     $upd = mysqli_prepare(
                         $link,
                         "UPDATE " . tn('TBL_LEADS') . "
-                         SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?,
+                         SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, stage_dates = ?,
                              rework_flag = 0, rework_stage = NULL,
                              is_locked_final = 0, locked_at = NULL, locked_by = NULL,
                              updated_by = ?, updated_at = NOW()
                          WHERE lead_id = ?"
                     );
-                    mysqli_stmt_bind_param($upd, 'sssii', $newSalesStage, $newCaseStatus, $newLegacyStatus, $actorId, $leadId);
+                    mysqli_stmt_bind_param($upd, 'ssssii', $newSalesStage, $newCaseStatus, $newLegacyStatus, $stageDatesJson, $actorId, $leadId);
                 }
                 if (!mysqli_stmt_execute($upd)) {
                     mysqli_stmt_close($upd);
