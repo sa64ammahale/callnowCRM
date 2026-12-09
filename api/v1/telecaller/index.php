@@ -1377,75 +1377,10 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             $whereParts[] = buildDateCondition($effectivePeriod, $dateFrom, $dateTo, 'COALESCE(l.created_at, l.updated_at)');
         }
 
-        $scope = strtolower(trim($_GET['scope'] ?? 'mine'));
-        $filterUserId = !empty($_GET['user_id']) ? (int)$_GET['user_id'] : null;
-        $filterTeamId = !empty($_GET['team_id']) ? (int)$_GET['team_id'] : null;
-
-        if (isManagerOrAdminRole($userRole, $userId)) {
-            $branchIds = apiScopeUserIds($link, $userId, $userRole, $teamId);
-            $branchIn = implode(',', $branchIds);
-            $branchTeams = function_exists('getAuthorizedTeamIds')
-                ? getAuthorizedTeamIds($link, $userId, $userRole, $teamId)
-                : [];
-            if ($scope === 'mine') {
-                $whereParts[] = "(l.assigned_to = ? OR l.created_by = ?)";
-                $params[] = $userId;
-                $params[] = $userId;
-                $types .= 'ii';
-            } elseif ($filterUserId) {
-                if (apiIsSuper($userRole, $userId) || in_array($filterUserId, $branchIds, true)) {
-                    $whereParts[] = "l.assigned_to = ?";
-                    $params[] = $filterUserId;
-                    $types .= 'i';
-                } else {
-                    $whereParts[] = "1=0";
-                }
-            } elseif ($filterTeamId) {
-                if (apiIsSuper($userRole, $userId) || in_array($filterTeamId, $branchTeams, true)) {
-                    $whereParts[] = "(u.TEAM_ID = ? OR l.team_id = ?) AND (l.assigned_to IN ($branchIn) OR l.created_by IN ($branchIn) OR l.assigned_to IS NULL OR l.assigned_to = 0)";
-                    $params[] = $filterTeamId;
-                    $params[] = $filterTeamId;
-                    $types .= 'ii';
-                } else {
-                    $whereParts[] = "1=0";
-                }
-            } elseif (apiIsSuper($userRole, $userId)) {
-                $whereParts[] = "1=1";
-            } else {
-                $whereParts[] = "(l.assigned_to IN ($branchIn) OR l.created_by IN ($branchIn))";
-            }
-        } elseif (isSupervisorRole($userRole)) {
-            $subordinateIds = getSupervisorSubordinateUserIds($link, $userId, (int)$teamId);
-            $inList = implode(',', $subordinateIds);
-
-            if ($scope === 'mine') {
-                $whereParts[] = "(l.assigned_to = ? OR l.created_by = ?)";
-                $params[] = $userId;
-                $params[] = $userId;
-                $types .= 'ii';
-            } elseif ($filterUserId) {
-                if (in_array((int)$filterUserId, $subordinateIds, true)) {
-                    $whereParts[] = "l.assigned_to = ?";
-                    $params[] = $filterUserId;
-                    $types .= 'i';
-                } else {
-                    $whereParts[] = "1=0";
-                }
-            } else {
-                if ($teamId > 0) {
-                    $whereParts[] = "(l.assigned_to IN ($inList) OR (l.assigned_to IS NULL AND l.team_id = ?))";
-                    $params[] = $teamId;
-                    $types .= 'i';
-                } else {
-                    $whereParts[] = "(l.assigned_to IN ($inList) OR (l.assigned_to IS NULL AND l.created_by IN ($inList)))";
-                }
-            }
-        } else {
-            $whereParts[] = "(l.assigned_to = ? OR l.created_by = ?)";
-            $params[] = $userId;
-            $params[] = $userId;
-            $types .= 'ii';
-        }
+        // Strictly show only self-assigned leads in mobile app for every role
+        $whereParts[] = "l.assigned_to = ?";
+        $params[] = $userId;
+        $types .= 'i';
 
         if ($statusFilter !== '' && $statusFilter !== 'all') {
             if (strtolower($statusFilter) === 'not_called' || strtolower($statusFilter) === 'not called') {
