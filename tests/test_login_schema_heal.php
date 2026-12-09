@@ -89,4 +89,13 @@ foreach ($dupes as [$table, $index]) {
 }
 $dupeStmt->close();
 
+$web = file_get_contents(__DIR__ . '/../index.php');
+$api = file_get_contents(__DIR__ . '/../api/v1/auth/index.php');
+if (!str_contains($web, 'ensureLoginSchemaHeal($link)')) {
+    heal_fail('index.php does not call ensureLoginSchemaHeal');
+}
+if (!str_contains($api, 'ensureLoginSchemaHeal($link)')) {
+    heal_fail('api login does not call ensureLoginSchemaHeal');
+}
+
 echo "PASS login schema heal on {$dbName}\n";
