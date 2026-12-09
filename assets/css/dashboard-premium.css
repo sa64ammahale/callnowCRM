@@ -43,33 +43,33 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 16px;
-    margin-bottom: 20px;
+    gap: 12px;
+    margin-bottom: 14px;
 }
 
 .dash-header-left {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
 }
 
 .dash-header-icon-box {
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
     background: linear-gradient(135deg, #EDE9FE 0%, #DDD6FE 100%);
     color: var(--dash-primary-purple);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 24px;
+    font-size: 20px;
     flex-shrink: 0;
     box-shadow: 0 3px 10px rgba(109, 59, 255, 0.16);
     border: 1px solid #C4B5FD;
 }
 
 .dash-header-title {
-    font-size: 24px;
+    font-size: 19px;
     font-weight: 800;
     color: var(--dash-text-primary);
     line-height: 1.25;
@@ -78,7 +78,7 @@
 }
 
 .dash-header-desc {
-    font-size: 13.5px;
+    font-size: 12px;
     color: var(--dash-text-secondary);
     margin: 3px 0 0 0;
     font-weight: 400;
@@ -124,12 +124,12 @@
 .dash-btn-primary {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     background: linear-gradient(135deg, #6D3BFF 0%, #7C3AED 100%);
     color: #FFFFFF !important;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
-    padding: 8px 18px;
+    padding: 6px 14px;
     border-radius: var(--dash-radius-btn);
     border: 1px solid transparent;
     text-decoration: none;
@@ -147,12 +147,12 @@
 .dash-btn-secondary {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     background: #FFFFFF;
     color: var(--dash-text-primary) !important;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 500;
-    padding: 8px 16px;
+    padding: 6px 13px;
     border-radius: var(--dash-radius-btn);
     border: 1.5px solid var(--dash-border);
     text-decoration: none;

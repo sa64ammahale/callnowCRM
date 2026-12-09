@@ -121,11 +121,11 @@
     --shadow-glow: 0 10px 28px rgba(109, 69, 249, 0.22), 0 4px 14px rgba(0, 144, 223, 0.12);
 
     /* 9. Layout Dimensions (80%-scale compact density) */
-    --sidebar-width: 248px;
-    --sidebar-width-collapsed: 64px;
-    --sidebar-outer-gap: 10px;
-    --sidebar-content-gap: 14px;
-    --topbar-height: 52px;
+    --sidebar-width: 212px;
+    --sidebar-width-collapsed: 58px;
+    --sidebar-outer-gap: 8px;
+    --sidebar-content-gap: 10px;
+    --topbar-height: 46px;
     --focus-ring: rgba(109, 69, 249, 0.28);
 
     /* Bootstrap 5 Theme mapping */
@@ -1421,12 +1421,12 @@ body[data-sidebar="collapsed"] .app-main {
 
 .app-content {
     flex: 1;
-    padding: 1rem 1.25rem;
+    padding: 0.85rem 1.05rem;
     max-width: 100%;
 }
 
 @media (min-width: 1440px) {
-    .app-content { padding: 1.15rem 1.45rem; }
+    .app-content { padding: 0.95rem 1.2rem; }
 }
 
 @media (max-width: 767.98px) {
@@ -2090,17 +2090,17 @@ body[data-sidebar="collapsed"] .app-sidebar-link {
 .btn {
     font-family: inherit;
     font-weight: 600;
-    font-size: 0.8125rem;
+    font-size: 0.85rem;
     border-radius: var(--radius-md);
-    padding: 0.4375rem 0.875rem;
-    height: 38px;
-    line-height: 1.35;
+    padding: 0.32rem 0.72rem;
+    height: 32px;
+    line-height: 1.3;
     transition: all 0.14s cubic-bezier(0.22, 1, 0.36, 1);
     border: 1px solid transparent;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4375rem;
+    gap: 0.35rem;
     cursor: pointer;
     white-space: nowrap;
 }
@@ -2111,16 +2111,16 @@ body[data-sidebar="collapsed"] .app-sidebar-link {
 }
 
 .btn-sm {
-    height: 32px;
-    padding: 0.25rem 0.625rem;
-    font-size: 0.75rem;
+    height: 28px;
+    padding: 0.2rem 0.55rem;
+    font-size: 0.78rem;
     border-radius: var(--radius-sm);
 }
 
 .btn-lg {
-    height: 44px;
-    padding: 0.625rem 1.15rem;
-    font-size: 0.875rem;
+    height: 36px;
+    padding: 0.45rem 0.95rem;
+    font-size: 0.92rem;
     border-radius: var(--radius-md);
 }
 
@@ -2314,22 +2314,22 @@ body[data-sidebar="collapsed"] .app-sidebar-link {
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.875rem;
-    margin-bottom: 1.25rem;
-    padding-bottom: 0.875rem;
+    gap: 0.65rem;
+    margin-bottom: 0.85rem;
+    padding-bottom: 0.65rem;
     border-bottom: 1px solid var(--border-default);
 }
 
 .crm-module-header-title {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.6rem;
 }
 
 .page-title,
 .crm-module-header-title h1,
 .crm-module-header-title h2 {
-    font-size: 1.45rem;
+    font-size: 1.25rem;
     font-weight: 700;
     letter-spacing: -0.025em;
     margin: 0;
@@ -3249,16 +3249,16 @@ table.dataTable thead th {
     border-left: none !important;
     border-right: none !important;
     white-space: nowrap;
-    padding: 0.875rem 1rem !important;
+    padding: 0.55rem 0.75rem !important;
     vertical-align: middle !important;
 }
 
-/* Spacious Table Cells */
+/* Compact Table Cells */
 .table > :not(caption) > * > *,
 .table tbody td,
 .crm-table tbody td,
 table.dataTable tbody td {
-    padding: 0.875rem 1rem !important;
+    padding: 0.52rem 0.75rem !important;
     border-top: none !important;
     border-bottom: 1px solid #F1F5F9 !important;
     border-left: none !important;
@@ -3367,14 +3367,14 @@ table.dataTable .form-check-input:focus {
 
 .form-control {
     font-family: inherit;
-    font-size: 0.8125rem;
-    height: 40px;
+    font-size: 0.85rem;
+    height: 32px;
     border: 1px solid var(--border-strong);
     background-color: #FFFFFF;
     color: var(--text-primary);
     border-radius: var(--radius-md); /* 10px */
-    padding: 0.45rem 0.75rem;
-    line-height: 1.35;
+    padding: 0.32rem 0.65rem;
+    line-height: 1.3;
     box-shadow: none !important;
     transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
@@ -3383,18 +3383,18 @@ select,
 .form-select,
 select.form-control {
     font-family: inherit;
-    font-size: 0.8125rem;
-    height: 38px;
+    font-size: 0.85rem;
+    height: 32px;
     border: 1px solid var(--border-strong);
     background-color: #FFFFFF !important;
     background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDc1NTY5IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0ibTIgNSA2IDYgNi02Ii8+PC9zdmc+") !important;
     background-repeat: no-repeat !important;
-    background-position: right 0.75rem center !important;
-    background-size: 13px 9px !important;
+    background-position: right 0.65rem center !important;
+    background-size: 12px 8px !important;
     color: var(--text-primary);
     border-radius: var(--radius-md); /* 10px */
-    padding: 0.4rem 2.2rem 0.4rem 0.75rem !important;
-    line-height: 1.35;
+    padding: 0.3rem 1.85rem 0.3rem 0.65rem !important;
+    line-height: 1.3;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
     transition: border-color 0.14s ease, box-shadow 0.14s ease;
     cursor: pointer;
@@ -3406,7 +3406,7 @@ select.form-control {
 .form-select-sm,
 select.form-control-sm,
 select.form-select-sm {
-    height: 32px !important;
+    height: 28px !important;
     padding-top: 0.25rem !important;
     padding-bottom: 0.25rem !important;
     padding-left: 0.65rem !important;
@@ -3608,16 +3608,16 @@ select.form-control:focus {
 
 .modal-header {
     border-bottom: 1px solid var(--border-subtle);
-    padding: 1rem 1.25rem;
+    padding: 0.75rem 1rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
 }
-.modal-title { font-size: 1rem; font-weight: 700; color: var(--text-primary); letter-spacing: -0.015em; }
-.modal-body { padding: 1.25rem; font-size: 0.8125rem; }
+.modal-title { font-size: 0.95rem; font-weight: 700; color: var(--text-primary); letter-spacing: -0.015em; }
+.modal-body { padding: 1rem; font-size: 0.85rem; }
 .modal-footer {
     border-top: 1px solid var(--border-subtle);
-    padding: 0.875rem 1.25rem;
+    padding: 0.7rem 1rem;
     gap: 0.5rem;
     background: var(--bg-subtle);
 }
@@ -4562,41 +4562,41 @@ table.dataTable .badge {
 
 /* Large desktop at 100% zoom: tighten content padding and search width */
 @media (max-width: 1439px) {
-    .app-content { padding: 1.25rem 1.5rem; }
-    .app-topbar-search { max-width: 380px; }
-    .metric-card, .stat-card { padding: 0.95rem 1.05rem; }
-    .welcome-strip { padding: 1rem 1.3rem; gap: 1rem; margin-bottom: 1.25rem; }
+    .app-content { padding: 0.85rem 1.05rem; }
+    .app-topbar-search { max-width: 340px; }
+    .metric-card, .stat-card { padding: 0.75rem 0.9rem; }
+    .welcome-strip { padding: 0.8rem 1.05rem; gap: 0.8rem; margin-bottom: 0.95rem; }
 }
 
 /* Standard desktop / laptop at 100% zoom: reduce sidebar width and spacing */
 @media (max-width: 1199px) {
     :root {
-        --sidebar-width: 248px;
-        --topbar-height: 60px;
+        --sidebar-width: 204px;
+        --topbar-height: 46px;
     }
-    .app-content { padding: 1rem 1.25rem; }
-    .app-topbar-search { max-width: 320px; }
+    .app-content { padding: 0.8rem 0.95rem; }
+    .app-topbar-search { max-width: 280px; }
     .app-topbar-user-name { max-width: 110px; }
-    .metric-card, .stat-card { padding: 0.875rem 1rem; }
-    .crm-module-header { margin-bottom: 1rem; padding-bottom: 0.75rem; }
-    .crm-toolbar { padding: 0.5rem 0.75rem; gap: 0.5rem; }
+    .metric-card, .stat-card { padding: 0.72rem 0.85rem; }
+    .crm-module-header { margin-bottom: 0.75rem; padding-bottom: 0.55rem; }
+    .crm-toolbar { padding: 0.45rem 0.65rem; gap: 0.45rem; }
     .table thead th,
     .crm-table thead th,
-    table.dataTable thead th { padding: 0.7rem 0.85rem !important; font-size: 0.785rem !important; }
+    table.dataTable thead th { padding: 0.5rem 0.65rem !important; font-size: 0.78rem !important; }
     .table tbody td,
     .crm-table tbody td,
-    table.dataTable tbody td { padding: 0.7rem 0.85rem !important; font-size: 0.785rem; }
-    .pipeline-column { flex: 0 0 270px; max-width: 270px; }
-    .pipeline-board { gap: 0.75rem; }
-    .form-control { height: 36px; font-size: 0.785rem; padding: 0.4rem 0.7rem; }
-    .btn { height: 36px; font-size: 0.785rem; padding: 0.4rem 0.8rem; }
+    table.dataTable tbody td { padding: 0.5rem 0.65rem !important; font-size: 0.78rem; }
+    .pipeline-column { flex: 0 0 245px; max-width: 245px; }
+    .pipeline-board { gap: 0.65rem; }
+    .form-control { height: 30px; font-size: 0.8rem; padding: 0.3rem 0.6rem; }
+    .btn { height: 30px; font-size: 0.8rem; padding: 0.3rem 0.65rem; }
 }
 
 /* Smaller laptop / high-density display at 100% zoom */
 @media (max-width: 1023px) {
     :root {
-        --sidebar-width: 232px;
-        --topbar-height: 56px;
+        --sidebar-width: 196px;
+        --topbar-height: 46px;
     }
     .app-content { padding: 0.875rem 1rem; }
     .app-topbar-search { max-width: 260px; }
@@ -5554,10 +5554,10 @@ table.dataTable .btn-link:focus {
 .crm-filter-card .crm-filter-inline-row .input-group,
 .crm-filter-card .crm-filter-inline-row .form-control,
 .crm-filter-card .crm-filter-inline-row .input-group-text {
-    height: 34px;
-    min-height: 34px;
+    height: 30px;
+    min-height: 30px;
     font-size: 0.8rem;
-    border-radius: 8px;
+    border-radius: 7px;
 }
 .crm-filter-card .crm-filter-inline-row .crm-filter-actions {
     display: inline-flex;
@@ -5568,12 +5568,12 @@ table.dataTable .btn-link:focus {
     margin-left: auto;
 }
 .crm-filter-card .crm-filter-inline-row .crm-filter-actions .btn {
-    min-height: 34px;
-    height: 34px;
-    padding: 0 0.8rem;
+    min-height: 30px;
+    height: 30px;
+    padding: 0 0.7rem;
     font-size: 0.8rem;
     font-weight: 650;
-    border-radius: 8px;
+    border-radius: 7px;
     white-space: nowrap;
 }
 .crm-filter-card.users-filter-card {
@@ -5906,53 +5906,53 @@ table.dataTable .btn-link:focus {
 .crm-filter-2x2 .ls-ms-filter,
 .crm-filter-2x2 .form-select {
     width: auto !important;
-    min-width: 148px;
-    max-width: 220px;
-    height: 34px;
-    min-height: 34px;
+    min-width: 132px;
+    max-width: 196px;
+    height: 30px;
+    min-height: 30px;
     font-size: 0.8rem;
-    border-radius: 8px;
+    border-radius: 7px;
 }
 .crm-filter-2x2 .btn {
     width: auto !important;
     max-width: none;
-    height: 34px;
-    min-height: 34px;
-    padding: 0 0.85rem;
+    height: 30px;
+    min-height: 30px;
+    padding: 0 0.72rem;
     font-size: 0.8rem;
     font-weight: 650;
-    border-radius: 8px;
+    border-radius: 7px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
+    gap: 0.3rem;
     white-space: nowrap;
     box-shadow: none;
 }
 .crm-filter-2x2 .ls-ms-btn {
     width: auto !important;
-    max-width: 210px;
-    height: 34px;
-    min-height: 34px;
+    max-width: 196px;
+    height: 30px;
+    min-height: 30px;
     font-size: 0.8rem;
-    padding: 0 0.7rem;
-    border-radius: 8px;
+    padding: 0 0.65rem;
+    border-radius: 7px;
 }
 .crm-filter-2x2 .form-control,
 .crm-filter-2x2 .input-group {
-    height: 34px;
-    min-height: 34px;
+    height: 30px;
+    min-height: 30px;
     font-size: 0.8rem;
 }
 .crm-filter-2x2 .input-group {
-    flex: 1 1 200px;
-    min-width: 170px;
-    max-width: 320px;
+    flex: 1 1 180px;
+    min-width: 155px;
+    max-width: 280px;
 }
 .crm-filter-2x2 .input-group .form-control,
 .crm-filter-2x2 .input-group .input-group-text {
-    height: 34px;
-    min-height: 34px;
+    height: 30px;
+    min-height: 30px;
     font-size: 0.8rem;
     padding-top: 0;
     padding-bottom: 0;
