@@ -1905,6 +1905,9 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     if (!($res['ok'] ?? false)) {
         apiError((int)($res['code'] ?? 400), (string)($res['message'] ?? 'Failed to push lead to Login Queue'));
     }
+    if (empty($res['message'])) {
+        $res['message'] = 'Lead moved to Login Queue successfully.';
+    }
     apiSuccess($res);
 
 } elseif (preg_match('#^/leads/(\d+)/rework$#', $relativePath, $reworkMatches)) {
@@ -1957,7 +1960,9 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         }
     }
 
-    if ($reqCaseStatus !== '') {
+    if ($reqCaseStatus === 'LOGIN_QUEUE') {
+        $stageRes = pushLeadToLoginQueue($link, $realLeadId, $userId, $userRole, $remarks);
+    } elseif ($reqCaseStatus !== '') {
         $stageRes = updateLeadCaseStatus($link, $realLeadId, $reqCaseStatus, $userId, $userRole, $input);
     } elseif ($reqSalesStage !== '') {
         $stageRes = updateLeadSalesStage($link, $realLeadId, $reqSalesStage, $userId, $userRole, $remarks);

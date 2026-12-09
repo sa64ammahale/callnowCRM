@@ -179,6 +179,7 @@ function pushLeadToLoginQueue(mysqli $link, int $leadId, int $actorId, string $a
         'lead_stage_new' => $salesStage,
         'login_case_status' => $caseStatus,
         'lead_status_new' => $leadStatusNew,
+        'message' => 'Lead moved to Login Queue successfully.',
     ];
 }
 
@@ -410,6 +411,7 @@ function updateLeadCaseStatus(mysqli $link, int $leadId, string $newCaseStatus, 
         'login_case_status' => $newCaseStatus,
         'lead_status_new' => $leadStatusNew,
         'is_locked_final' => $isFinal ? 1 : 0,
+        'message' => "Case status updated to {$newCaseStatus}.",
     ];
 }
 
