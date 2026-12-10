@@ -1168,21 +1168,21 @@ include __DIR__ . '/../../php_scripts/header.php';
     padding: .48rem 0;
 }
 .ls-expand-field + .ls-expand-field {
-    border-top: 1px solid var(--bs-border-color-translucent);
+    border-top: 1px solid rgba(var(--bs-secondary-rgb), .16);
 }
 .ls-expand-lbl {
     margin: 0;
-    font-size: .77rem;
-    font-weight: 500;
+    font-size: .81rem;
+    font-weight: 700;
     line-height: 1.4;
-    color: var(--bs-secondary-color);
+    color: var(--bs-emphasis-color);
 }
 .ls-expand-val {
     margin: 0;
     font-size: .93rem;
-    font-weight: 650;
+    font-weight: 400;
     line-height: 1.4;
-    color: var(--bs-emphasis-color);
+    color: var(--bs-body-color);
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
 }
