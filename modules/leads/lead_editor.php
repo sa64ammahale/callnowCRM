@@ -19,11 +19,16 @@ $loginModeOptions = loginModeOptions();
 $loanTypeRows = getLeadConfiguredDropdowns($link, 'loan_type', true);
 $bankOptions = indianBankOptions();
 $colLabels = [];
+$requiredRules = [];
 $formCustomColumns = [];
 if (function_exists('getLeadConfiguredColumns')) {
     foreach (getLeadConfiguredColumns($link) as $cfgCol) {
         $ck = (string)($cfgCol['column_key'] ?? '');
         if ($ck !== '') {
+            if (!empty($cfgCol['show_in_form']) && ($cfgCol['is_system'] || $cfgCol['is_visible']) && ($cfgCol['is_required'] || !empty($cfgCol['required_stages']))) {
+                $field = $cfgCol['is_system'] ? ($ck === 'tsa' ? 'assigned_to' : $ck) : 'custom_fields[' . $ck . ']';
+                $requiredRules[$field] = ['always' => (bool)$cfgCol['is_required'], 'stages' => explode(',', $cfgCol['required_stages'] ?? '')];
+            }
             $colLabels[$ck] = (string)($cfgCol['display_label'] ?? $ck);
         }
     }
@@ -1148,12 +1153,22 @@ include __DIR__ . '/../../php_scripts/header.php';
         input.required = custom;
         if (custom) input.focus();
     });
+    const configuredRules = <?= json_encode((object)$requiredRules, JSON_HEX_TAG) ?>;
+    const loginFields = <?= json_encode(array_keys(leadLoginRequiredFields())) ?>;
+    const requiredInputs = Object.keys(configuredRules).concat(loginFields);
+    const initiallyRequired = new Set(requiredInputs.filter(name => form.elements[name]?.required));
     function syncLoginRequirements() {
-        const status = form.elements.login_case_status;
-        <?= json_encode(array_keys(leadLoginRequiredFields())) ?>.forEach(function (name) {
+        const caseStage = form.elements.login_case_status?.value || '';
+        const stage = caseStage ? 'login/' + caseStage : 'sales/' + (form.elements.lead_stage_new?.value || 'NEW');
+        for (const name of requiredInputs) {
             const input = form.elements[name];
-            if (input) input.required = canEditFields && !input.disabled && (name === 'loan_type' || (status && status.value === 'LOGIN'));
-        });
+            if (!input || !input.tagName || input.type === 'hidden' || name === 'promo_code') continue;
+            const rule = configuredRules[name];
+            input.required = Boolean(canEditFields && !input.disabled && !input.readOnly && (
+                initiallyRequired.has(name) || rule?.always || rule?.stages.includes(stage) ||
+                (caseStage === 'LOGIN' && loginFields.includes(name))
+            ));
+        }
     }
     form.addEventListener('change', syncLoginRequirements);
     syncLoginRequirements();

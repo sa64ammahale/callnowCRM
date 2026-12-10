@@ -257,8 +257,11 @@ try {
     }
     $rawCustom = is_array($_POST['custom_fields'] ?? null) ? $_POST['custom_fields'] : [];
     $actorRole = defined('USER_ROLE') ? (string)USER_ROLE : (string)($_SESSION['role'] ?? '');
+    $effectiveStage = ($pushBankLogin ? 'login/LOGIN' : ($loginCaseStatusVal ? 'login/' . $loginCaseStatusVal : 'sales/' . $payload['lead_stage_new']));
+    $requiredError = leadRequiredSystemError($link, $payload, $effectiveStage, $actorRole);
+    if ($requiredError !== null) throw new RuntimeException($requiredError);
     $customRes = function_exists('extractSanitizedCustomFields')
-        ? extractSanitizedCustomFields($link, $rawCustom, $existingCustom, $actorRole)
+        ? extractSanitizedCustomFields($link, $rawCustom, $existingCustom, $actorRole, $effectiveStage)
         : ['ok' => true, 'json' => ($leadRow['custom_fields_json'] ?? null)];
     if (!($customRes['ok'] ?? true)) {
         throw new RuntimeException((string)($customRes['message'] ?? 'Invalid custom fields.'));

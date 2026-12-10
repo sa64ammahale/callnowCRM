@@ -113,6 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'is_visible' => isset($_POST['is_visible']) ? 1 : 0,
                 'show_in_sheet' => isset($_POST['show_in_sheet']) ? 1 : 0,
                 'show_in_form' => isset($_POST['show_in_form']) ? 1 : 0,
+                'required_stages' => $_POST['required_stages'] ?? [],
                 'is_required' => isset($_POST['is_required']) ? 1 : 0,
             ];
 
@@ -419,7 +420,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <?= (int)$col['show_in_form'] === 1 ? '<i class="bi bi-check-circle-fill text-success"></i>' : '<i class="bi bi-dash-circle text-muted"></i>' ?>
                             </td>
                             <td class="text-center">
-                                <?= (int)$col['is_required'] === 1 ? '<span class="badge bg-warning-subtle text-warning border">Required</span>' : '<span class="text-muted">Optional</span>' ?>
+                                <?= (int)$col['is_required'] === 1 ? '<span class="badge bg-warning-subtle text-warning border">Required</span>' : htmlspecialchars(str_replace(',', ', ', $col['required_stages'] ?: 'Optional'), ENT_QUOTES, 'UTF-8') ?>
                             </td>
                             <td class="text-end text-nowrap">
                                 <button type="button"
@@ -433,6 +434,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                     data-visible="<?= (int)$col['is_visible'] ?>"
                                     data-sheet="<?= (int)$col['show_in_sheet'] ?>"
                                     data-form="<?= (int)$col['show_in_form'] ?>"
+                                    data-stages="<?= htmlspecialchars($col['required_stages'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                     data-required="<?= (int)$col['is_required'] ?>"
                                     data-system="<?= $isSystem ? 1 : 0 ?>"
                                     title="Edit column">
@@ -522,7 +524,18 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <div class="col-6">
                                     <div class="form-check form-switch">
                                         <input class="form-check-input" type="checkbox" name="is_required" id="addColRequired">
-                                        <label class="form-check-label small" for="addColRequired">Required Field</label>
+                                        <label class="form-check-label small" for="addColRequired">Required at every stage</label>
+                                    </div>
+                                    <div class="mt-2">
+                                        <label class="form-label small" for="addRequiredStages">Required at selected stages</label>
+                                        <select multiple size="5" class="form-select form-select-sm" id="addRequiredStages" name="required_stages[]">
+                                            <?php foreach (['sales' => $salesStages, 'login' => $loginStages] as $board => $stageRows): ?>
+                                                <optgroup label="<?= ucfirst($board) ?>">
+                                                <?php foreach ($stageRows as $stage): ?>
+                                                    <option value="<?= htmlspecialchars($board . '/' . $stage['stage_key'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($stage['display_label'], ENT_QUOTES, 'UTF-8') ?></option>
+                                                <?php endforeach; ?></optgroup>
+                                            <?php endforeach; ?>
+                                        </select>
                                     </div>
                                 </div>
                             </div>
@@ -601,7 +614,18 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <div class="col-6">
                                     <div class="form-check form-switch">
                                         <input class="form-check-input" type="checkbox" name="is_required" id="editColRequired">
-                                        <label class="form-check-label small" for="editColRequired">Required Field</label>
+                                        <label class="form-check-label small" for="editColRequired">Required at every stage</label>
+                                    </div>
+                                    <div class="mt-2">
+                                        <label class="form-label small" for="editRequiredStages">Required at selected stages</label>
+                                        <select multiple size="5" class="form-select form-select-sm" id="editRequiredStages" name="required_stages[]">
+                                            <?php foreach (['sales' => $salesStages, 'login' => $loginStages] as $board => $stageRows): ?>
+                                                <optgroup label="<?= ucfirst($board) ?>">
+                                                <?php foreach ($stageRows as $stage): ?>
+                                                    <option value="<?= htmlspecialchars($board . '/' . $stage['stage_key'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($stage['display_label'], ENT_QUOTES, 'UTF-8') ?></option>
+                                                <?php endforeach; ?></optgroup>
+                                            <?php endforeach; ?>
+                                        </select>
                                     </div>
                                 </div>
                             </div>
@@ -962,6 +986,7 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('editColVisible').checked = btn.dataset.visible === '1';
             document.getElementById('editColSheet').checked = btn.dataset.sheet === '1';
             document.getElementById('editColForm').checked = btn.dataset.form === '1';
+            for (const option of document.getElementById('editRequiredStages').options) option.selected = btn.dataset.stages.split(',').includes(option.value);
             document.getElementById('editColRequired').checked = btn.dataset.required === '1';
 
             const isSystem = btn.dataset.system === '1';

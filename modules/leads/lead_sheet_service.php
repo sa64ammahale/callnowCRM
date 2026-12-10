@@ -557,6 +557,9 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
             COALESCE(l.other_info_2, '') AS other_info_2,
             l.custom_fields_json,
             l.stage_dates,
+            l.pushed_to_login_at,
+            l.login_submitted_at,
+            l.locked_at,
             l.parent_lead_id,
             l.created_at,
             l.updated_at

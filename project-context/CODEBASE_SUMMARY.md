@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Stage-specific required fields
+- Configure system and custom fields in Leads Customizer under Sheet & Form Columns. Add and Edit Lead validate configured requirements for the destination sales or login stage, in addition to built-in requirements. The stage list is stored in lead_custom_columns.required_stages.
+
 ## Shared loan types and promo codes (2026-12-10)
 - Leads Customizer keeps Loan Types under Dropdown Lists and provides a dedicated Promo Codes tab editable by Managers, Admins and Super Admins. Both lists use the tenant lead dropdown catalog and its active options are returned in telecaller metadata. Existing lead text is retained when an option is renamed, disabled or deleted.
 

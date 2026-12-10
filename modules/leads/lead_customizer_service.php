@@ -296,6 +296,22 @@ function seedLeadCustomizerDefaults(mysqli $link, bool $overwriteExisting = fals
 
 function ensureLeadCustomizerSchema(mysqli $link): void
 {
+    static $ready = false;
+    if ($ready) return;
+    ensureLeadCustomizerBaseSchema($link);
+    if (!function_exists('crmSchemaMarked') || !crmSchemaMarked($link, 'lead_column_stage_rules_v1')) {
+        $table = leadCustomizerTable('TBL_LEAD_CUSTOM_COLUMNS', 'lead_custom_columns');
+        $column = $link->query("SHOW COLUMNS FROM `{$table}` LIKE 'required_stages'");
+        if (!$column || (!$column->num_rows && !$link->query("ALTER TABLE `{$table}` ADD COLUMN required_stages VARCHAR(1000) NOT NULL DEFAULT ''") && $link->errno !== 1060)) {
+            throw new RuntimeException('Cannot initialize lead column stage requirements.');
+        }
+        if (function_exists('crmMarkSchema')) crmMarkSchema($link, 'lead_column_stage_rules_v1');
+    }
+    $ready = true;
+}
+
+function ensureLeadCustomizerBaseSchema(mysqli $link): void
+{
     static $done = false;
     if ($done) {
         return;
@@ -451,6 +467,16 @@ function saveLeadColumnConfig(mysqli $link, array $data): array
     $id = isset($data['id']) ? (int)$data['id'] : 0;
     $allowedTypes = ['text', 'number', 'date', 'select', 'textarea', 'email', 'phone'];
 
+    $stages = $data['required_stages'] ?? [];
+    if (!is_array($stages)) return ['ok' => false, 'error' => 'Invalid stage selection.'];
+    $allowed = [];
+    foreach (['sales', 'login'] as $board) {
+        foreach (getLeadConfiguredStages($link, $board) as $stage) {
+            $allowed[] = $board . '/' . $stage['stage_key'];
+        }
+    }
+    if (array_diff($stages, $allowed)) return ['ok' => false, 'error' => 'Unknown required stage.'];
+    $stageList = implode(',', array_unique($stages));
     if ($id > 0) {
         $stmt = $link->prepare("SELECT * FROM `{$colTbl}` WHERE id = ? LIMIT 1");
         if (!$stmt) {
@@ -488,6 +514,7 @@ function saveLeadColumnConfig(mysqli $link, array $data): array
         $showInSheet = array_key_exists('show_in_sheet', $data) ? ((int)$data['show_in_sheet'] ? 1 : 0) : (int)$existing['show_in_sheet'];
         $showInForm = array_key_exists('show_in_form', $data) ? ((int)$data['show_in_form'] ? 1 : 0) : (int)$existing['show_in_form'];
         $isRequired = array_key_exists('is_required', $data) ? ((int)$data['is_required'] ? 1 : 0) : (int)$existing['is_required'];
+        if (!array_key_exists('required_stages', $data)) $stageList = $existing['required_stages'] ?? '';
         $allowedGroups = ['all', 'bank_login', 'admin_only'];
         $editableGroup = strtolower(trim((string)($data['editable_group'] ?? ($existing['editable_group'] ?? 'all'))));
         if (!in_array($editableGroup, $allowedGroups, true)) {
@@ -497,13 +524,13 @@ function saveLeadColumnConfig(mysqli $link, array $data): array
 
         $upd = $link->prepare(
             "UPDATE `{$colTbl}`
-             SET display_label = ?, field_type = ?, options_json = ?, is_visible = ?, show_in_sheet = ?, show_in_form = ?, is_required = ?, editable_group = ?, sort_order = ?
+             SET display_label = ?, field_type = ?, options_json = ?, is_visible = ?, show_in_sheet = ?, show_in_form = ?, is_required = ?, required_stages = ?, editable_group = ?, sort_order = ?
              WHERE id = ?"
         );
         if (!$upd) {
             return ['ok' => false, 'error' => 'Failed to prepare column update.'];
         }
-        $upd->bind_param('sssiiiisii', $displayLabel, $fieldType, $optionsJson, $isVisible, $showInSheet, $showInForm, $isRequired, $editableGroup, $sortOrder, $id);
+        $upd->bind_param('sssiiiissii', $displayLabel, $fieldType, $optionsJson, $isVisible, $showInSheet, $showInForm, $isRequired, $stageList, $editableGroup, $sortOrder, $id);
         $ok = $upd->execute();
         $upd->close();
 
@@ -563,13 +590,13 @@ function saveLeadColumnConfig(mysqli $link, array $data): array
     }
 
     $ins = $link->prepare(
-        "INSERT INTO `{$colTbl}` (column_key, display_label, field_type, options_json, is_system, is_visible, show_in_sheet, show_in_form, is_required, editable_group, sort_order)
-         VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO `{$colTbl}` (column_key, display_label, field_type, options_json, is_system, is_visible, show_in_sheet, show_in_form, is_required, required_stages, editable_group, sort_order)
+         VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)"
     );
     if (!$ins) {
         return ['ok' => false, 'error' => 'Failed to prepare column insert.'];
     }
-    $ins->bind_param('ssssiiiisi', $columnKey, $displayLabel, $fieldType, $optionsJson, $isVisible, $showInSheet, $showInForm, $isRequired, $editableGroup, $sortOrder);
+    $ins->bind_param('ssssiiiissi', $columnKey, $displayLabel, $fieldType, $optionsJson, $isVisible, $showInSheet, $showInForm, $isRequired, $stageList, $editableGroup, $sortOrder);
     $ok = $ins->execute();
     $insertId = (int)$ins->insert_id;
     $ins->close();
@@ -775,6 +802,9 @@ function resetLeadCustomizerDefaults(mysqli $link, string $scope = 'all'): array
         }
     }
 
+    if ($scope === 'columns' || $scope === 'all') {
+        $link->query("UPDATE `{$colTbl}` SET required_stages = ''");
+    }
     clearLeadCustomizerCache();
     return ['ok' => true];
 }
@@ -914,7 +944,25 @@ function canEditCustomFieldGroup(string $editableGroup, ?string $actorRole = nul
     };
 }
 
-function extractSanitizedCustomFields(mysqli $link, array $rawInput, array $existingCustom, string $actorRole): array
+function leadColumnRequiredAt(array $column, string $stage): bool
+{
+    return !empty($column['is_required']) || ($stage !== '' && in_array($stage, explode(',', $column['required_stages'] ?? ''), true));
+}
+
+function leadRequiredSystemError(mysqli $link, array $values, string $stage, string $role): ?string
+{
+    foreach (getLeadConfiguredColumns($link, ['is_system' => 1, 'show_in_form' => 1]) as $column) {
+        if (!leadColumnRequiredAt($column, $stage)) continue;
+        $key = $column['column_key'];
+        if (in_array($key, ['login_mode','loan_app_no','login_location','bank_rm_name','dsa_name'], true) && !canEditBankLoginFields($role)) continue;
+        if ($key === 'status') continue;
+        if ($key === 'tsa') $key = 'assigned_to';
+        if (trim((string)($values[$key] ?? '')) === '') return $column['display_label'] . ' is required.';
+    }
+    return null;
+}
+
+function extractSanitizedCustomFields(mysqli $link, array $rawInput, array $existingCustom, string $actorRole, string $stage = ''): array
 {
     $customCols = getLeadConfiguredColumns($link, ['is_active' => 1, 'is_system' => 0]);
     $result = [];
@@ -943,7 +991,7 @@ function extractSanitizedCustomFields(mysqli $link, array $rawInput, array $exis
             ? trim((string)$rawInput[$key])
             : (array_key_exists($key, $existingCustom) ? trim((string)$existingCustom[$key]) : '');
 
-        if ((int)($col['is_required'] ?? 0) === 1 && (int)($col['show_in_form'] ?? 1) === 1 && $val === '') {
+        if (leadColumnRequiredAt($col, $stage) && (int)($col['show_in_form'] ?? 1) === 1 && $val === '') {
             $label = (string)($col['display_label'] ?? $key);
             return [
                 'ok' => false,

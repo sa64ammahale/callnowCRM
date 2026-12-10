@@ -1075,95 +1075,59 @@ include __DIR__ . '/../../php_scripts/header.php';
     box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.25);
 }
 .ls-stage-rail {
-    overflow-x: auto;
-    padding-bottom: 0.65rem;
-    margin-bottom: 0.85rem;
-    border-bottom: 1px solid #e2e8f0;
-    -webkit-overflow-scrolling: touch;
-}
-[data-bs-theme="dark"] .ls-stage-rail {
-    border-bottom-color: #334155;
+    font-family: "Segoe UI", Roboto, Arial, sans-serif;
+    margin-bottom: 1rem;
 }
 .ls-stage-track {
-    display: flex;
-    align-items: flex-start;
-    gap: 0;
-    min-width: min-content;
-    padding-bottom: 0.15rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+    gap: .45rem;
 }
 .ls-stage-item {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: flex-start;
-    gap: 0.45rem;
-    width: 8.25rem;
-}
-.ls-stage-node {
-    flex: 0 0 28px;
-    width: 28px;
-    height: 28px;
-    border-radius: 999px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.82rem;
-    border: 2px solid #cbd5e1;
-    background: #f8fafc;
-    color: #94a3b8;
-}
-.ls-stage-item.is-done .ls-stage-node {
-    border-color: #22c55e;
-    background: #22c55e;
-    color: #fff;
-}
-.ls-stage-item.is-active .ls-stage-node {
-    border-color: #3b82f6;
-    background: #eff6ff;
-    color: #2563eb;
-}
-.ls-stage-item.is-closed .ls-stage-node {
-    border-color: #ef4444;
-    background: #fef2f2;
-    color: #dc2626;
-}
-.ls-stage-connector {
-    flex: 0 0 22px;
-    height: 2px;
-    background: #e2e8f0;
-    margin-top: 14px;
-}
-.ls-stage-connector.is-filled {
-    background: #22c55e;
-}
-.ls-stage-body {
+    --stage-ink: var(--bs-secondary-color);
     min-width: 0;
-    flex: 1 1 auto;
+    border: 1px solid var(--bs-border-color);
+    border-top: 3px solid var(--stage-line, var(--bs-border-color));
+    border-radius: .6rem;
+    background: var(--bs-body-bg);
+    padding: .65rem .6rem;
+    overflow-wrap: anywhere;
 }
-.ls-stage-label {
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: #0f172a;
-    line-height: 1.25;
+.ls-stage-item.is-done {
+    --stage-line: #399579;
+    --stage-ink: var(--bs-success-text-emphasis);
 }
-[data-bs-theme="dark"] .ls-stage-label {
-    color: #f1f5f9;
+.ls-stage-item.is-active {
+    --stage-line: #4879b5;
+    --stage-ink: var(--bs-primary-text-emphasis);
+    background: var(--bs-tertiary-bg);
+}
+.ls-stage-item.is-closed {
+    --stage-line: #b85f69;
+    --stage-ink: var(--bs-danger-text-emphasis);
 }
 .ls-stage-cap {
-    font-size: 0.62rem;
-    color: #64748b;
-    margin-top: 0.1rem;
-}
-.ls-stage-dates {
     display: flex;
-    flex-direction: column;
-    gap: 0.12rem;
-    margin-top: 0.2rem;
+    align-items: center;
+    gap: .35rem;
+    font-size: .8rem;
+    color: var(--stage-ink);
+    line-height: 1.3;
 }
-.ls-stage-date {
-    font-size: 0.6rem;
-    color: #94a3b8;
+.ls-stage-label {
+    margin: .38rem 0 .28rem;
+    color: var(--bs-emphasis-color);
+    font-size: 1rem;
     line-height: 1.2;
+    font-weight: 600;
 }
+.ls-stage-date, .ls-stage-history {
+    color: var(--bs-secondary-color);
+    font-size: .8rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+}
+.ls-stage-history summary { cursor: pointer; }
 .ls-expand-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2760,36 +2724,26 @@ $lsUnit = static function (array $summary, string $key): string {
         var stepsForRow = getExpandStepsForRow(row);
         var activeKey = getActiveStageKey(row);
         var activeIndex = getActiveStageIndex(row, stepsForRow);
-        var updatedFmt = formatLeadExpandDateTime(row.updated_at);
-        var stageDatesMap = (row && row.stage_dates && typeof row.stage_dates === 'object') ? row.stage_dates : {};
-        var railHtml = '<div class="ls-stage-rail"><div class="ls-stage-track" role="list">';
+        var stageDatesMap = row.stage_dates || {};
+        var milestoneDates = { LOGIN_QUEUE: row.pushed_to_login_at, LOGIN: row.login_submitted_at };
+        if (activeKey === 'DISBURSED' || activeKey === 'REJECT') milestoneDates[activeKey] = row.locked_at;
+        var railHtml = '<div class="ls-stage-rail"><div class="ls-stage-track" role="list" aria-label="Lead stage history">';
         stepsForRow.forEach(function (step, i) {
             var state = leadExpandStepState(i, activeIndex, activeKey);
-            var iconCls = state === 'done' ? 'bi-check-lg' : String(step.icon || 'bi-circle');
-            if (i > 0) {
-                var prevState = leadExpandStepState(i - 1, activeIndex, activeKey);
-                railHtml += '<span class="ls-stage-connector' + (prevState === 'done' ? ' is-filled' : '') + '" aria-hidden="true"></span>';
-            }
+            var entries = Array.isArray(stageDatesMap[step.key]) ? stageDatesMap[step.key] : [];
+            var dates = entries.map(function (entry) { return entry && typeof entry === 'object' ? entry.at : entry; }).filter(Boolean).sort().reverse();
+            if (!dates.length && milestoneDates[step.key]) dates.push(milestoneDates[step.key]);
+            var icon = state === 'done' ? 'bi-check-circle' : String(step.icon || 'bi-circle');
             railHtml += '<div class="ls-stage-item is-' + state + '" role="listitem">';
-            railHtml += '<div class="ls-stage-node"><i class="bi ' + esc(iconCls) + '"></i></div>';
-            railHtml += '<div class="ls-stage-body">';
+            railHtml += '<div class="ls-stage-cap"><i class="bi ' + esc(icon) + '" aria-hidden="true"></i>' + leadExpandStepCaption(state) + '</div>';
             railHtml += '<div class="ls-stage-label">' + esc(step.label) + '</div>';
-            railHtml += '<div class="ls-stage-cap">' + leadExpandStepCaption(state) + '</div>';
-            var stageEntries = Array.isArray(stageDatesMap[step.key]) ? stageDatesMap[step.key] : [];
-            if (stageEntries.length > 0) {
-                railHtml += '<div class="ls-stage-dates">';
-                stageEntries.forEach(function (entry) {
-                    var dtVal = (entry && typeof entry === 'object') ? entry.at : entry;
-                    var dtFmt = formatLeadExpandDateTime(dtVal);
-                    if (dtFmt) {
-                        railHtml += '<div class="ls-stage-date">' + dtFmt + '</div>';
-                    }
-                });
-                railHtml += '</div>';
-            } else if (i === activeIndex && updatedFmt) {
-                railHtml += '<div class="ls-stage-dates"><div class="ls-stage-date">' + updatedFmt + '</div></div>';
+            railHtml += '<div class="ls-stage-date">' + (dates.length ? formatLeadExpandDateTime(dates[0]) : 'No date recorded') + '</div>';
+            if (dates.length > 1) {
+                railHtml += '<details class="ls-stage-history"><summary>Earlier visits (' + (dates.length - 1) + ')</summary>';
+                dates.slice(1).forEach(function (date) { railHtml += '<div>' + formatLeadExpandDateTime(date) + '</div>'; });
+                railHtml += '</details>';
             }
-            railHtml += '</div></div>';
+            railHtml += '</div>';
         });
         railHtml += '</div></div>';
 

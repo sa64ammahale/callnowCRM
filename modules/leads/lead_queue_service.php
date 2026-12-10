@@ -621,8 +621,11 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
     $lockedBy = $isFinal ? $actorId : null;
 
     $rawCustomFields = is_array($payload['custom_fields'] ?? null) ? $payload['custom_fields'] : [];
+    $effectiveStage = ($caseStatus ? 'login/' . $caseStatus : 'sales/' . $salesStage);
+    $requiredError = leadRequiredSystemError($link, ['promo_code' => $promoCode, 'login_bank_name' => $bankName, 'assigned_to' => $assignedTo, 'customer_name' => $customerName, 'mobile' => $cleanMobile, 'company_name' => $companyName] + $payload, $effectiveStage, $actorRole);
+    if ($requiredError !== null) return ['ok' => false, 'code' => 422, 'message' => $requiredError];
     $customRes = function_exists('extractSanitizedCustomFields')
-        ? extractSanitizedCustomFields($link, $rawCustomFields, [], $actorRole)
+        ? extractSanitizedCustomFields($link, $rawCustomFields, [], $actorRole, $effectiveStage)
         : ['ok' => true, 'json' => null];
     if (!($customRes['ok'] ?? true)) {
         return ['ok' => false, 'code' => 400, 'message' => (string)($customRes['message'] ?? 'Invalid custom fields.')];
