@@ -465,10 +465,35 @@ function leadJourneySteps(): array
     ];
 }
 
+function leadBankName(array $details): string
+{
+    $loginBank = trim((string)($details['login_bank_name'] ?? ''));
+    return $loginBank !== '' ? $loginBank : trim((string)($details['bank_name'] ?? ''));
+}
+
+function leadLoginRequiredFields(): array
+{
+    return [
+        'company_name' => 'company name',
+        'net_salary' => 'net salary',
+        'salary_account' => 'salary account',
+        'dsa_name' => 'DSA name',
+        'bt_details' => 'BT details',
+        'loan_amount' => 'loan amount',
+        'loan_tenure' => 'loan tenure',
+        'loan_type' => 'loan type',
+        'login_bank_name' => 'bank name',
+        'loan_app_no' => 'application ID',
+        'bank_rm_name' => 'RM name',
+        'login_mode' => 'login mode',
+    ];
+}
+
 function leadLoginDetailsError(array $details): ?string
 {
+    $details['login_bank_name'] = leadBankName($details);
     $missing = [];
-    foreach (['login_bank_name' => 'login bank', 'loan_app_no' => 'application ID', 'bank_rm_name' => 'RM name', 'login_mode' => 'login mode'] as $key => $label) {
+    foreach (leadLoginRequiredFields() as $key => $label) {
         $value = trim((string)($details[$key] ?? ''));
         if ($value === '' || ($key === 'login_mode' && !in_array($value, loginModeOptions(), true))) {
             $missing[] = $label;
@@ -727,28 +752,36 @@ function canEditLeadFields(array $lead, ?string $role = null): bool
     return true;
 }
 
+function leadPromoCodes(): array
+{
+    global $link;
+    return array_column(getLeadConfiguredDropdowns($link, 'promo_code', true), 'option_value');
+}
+
+function leadSubmittedPromoCode(array $input): string
+{
+    $value = $input['promo_preset'] ?? '__custom__';
+    if ($value === '__custom__') {
+        return trim((string)($input['promo_code'] ?? ''));
+    }
+    return in_array($value, leadPromoCodes(), true) ? $value : '';
+}
+
+function leadProductSelectionError(string $loanType, string $promoCode, array $activeTypes, string $previousType = ''): ?string
+{
+    if ($loanType === '' || ($loanType !== $previousType && !in_array($loanType, $activeTypes, true))) {
+        return 'Select an active loan type from Settings.';
+    }
+    if (trim($promoCode) === '') {
+        return 'Select a promo code or enter a custom code.';
+    }
+    return null;
+}
+
 function loanTypeOptions(): array
 {
-    $defaults = [
-        'Personal Loan',
-        'Home Loan',
-        'Business Loan',
-        'Education Loan',
-        'Car Loan',
-        'Loan Against Property',
-        'Balance Transfer',
-        'Credit Card',
-        'Working Capital Loan',
-        'Professional Loan'
-    ];
     global $link;
-    if (isset($link) && $link instanceof mysqli && function_exists('getLeadConfiguredDropdowns')) {
-        $rows = getLeadConfiguredDropdowns($link, 'loan_type', true);
-        if (!empty($rows)) {
-            return array_values(array_map(static fn(array $r): string => (string)$r['option_value'], $rows));
-        }
-    }
-    return $defaults;
+    return array_column(getLeadConfiguredDropdowns($link, 'loan_type', true), 'option_value');
 }
 
 function indianBankOptions(): array

@@ -3,13 +3,13 @@ require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/../../php_scripts/team_auth.php';
 require_once __DIR__ . '/../../php_scripts/banks_helper.php';
 requirePermission('manage_settings');
-
 ensureBanksSchema($link);
-
+$tab = $_GET['tab'] ?? 'general';
+if (!in_array($tab, ['general', 'branding', 'banks'], true)) {
+    $tab = 'general';
+}
 $msg = '';
 $msg_type = '';
-$tab = $_GET['tab'] ?? 'general';
-
 // ─── Handle form saves ───
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
@@ -172,14 +172,6 @@ $settings = [];
 $sr = mysqli_query($link, "SELECT setting_key, setting_value FROM " . tn('TBL_APP_SETTINGS'));
 if ($sr) while ($s = mysqli_fetch_assoc($sr)) $settings[$s['setting_key']] = $s['setting_value'];
 
-// ─── Fetch users summary ───
-$tu = mysqli_query($link, "SELECT COUNT(*) FROM " . tn('TBL_USERS') . " WHERE ROLE != 'Super Admin'");
-$total_users = $tu ? (int)mysqli_fetch_row($tu)[0] : 0;
-$au = mysqli_query($link, "SELECT COUNT(*) FROM " . tn('TBL_USERS') . " WHERE STATUS='Active' AND ROLE != 'Super Admin'");
-$active_users = $au ? (int)mysqli_fetch_row($au)[0] : 0;
-$role_counts = [];
-$rc = mysqli_query($link, "SELECT ROLE, COUNT(*) as cnt FROM " . tn('TBL_USERS') . " WHERE ROLE != 'Super Admin' GROUP BY ROLE");
-if ($rc) while ($r = mysqli_fetch_assoc($rc)) $role_counts[$r['ROLE']] = $r['cnt'];
 ?>
 <?php $pageTitle = 'Settings - CallNow CRM'; include __DIR__ . '/../../php_scripts/header.php'; ?>
 
@@ -205,9 +197,7 @@ if ($rc) while ($r = mysqli_fetch_assoc($rc)) $role_counts[$r['ROLE']] = $r['cnt
             <a href="<?= url('modules/settings/permissions_manager.php') ?>" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-shield-lock me-1"></i> Access Control Hub
             </a>
-            <a href="<?= url('modules/settings/api_settings.php') ?>" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-key me-1"></i> API Settings
-            </a>
+
         </div>
     </div>
 
@@ -231,19 +221,10 @@ if ($rc) while ($r = mysqli_fetch_assoc($rc)) $role_counts[$r['ROLE']] = $r['cnt
                 <i class="bi bi-palette me-1"></i> Branding &amp; Logo
             </a>
         </li>
-        <li class="nav-item">
-            <a class="nav-link <?= $tab==='users'?'active fw-semibold text-primary':'' ?>" href="<?= url('modules/settings/settings.php') ?>?tab=users">
-                <i class="bi bi-people me-1"></i> User Statistics
-            </a>
-        </li>
+
         <li class="nav-item">
             <a class="nav-link <?= $tab==='banks'?'active fw-semibold text-primary':'' ?>" href="<?= url('modules/settings/settings.php') ?>?tab=banks">
                 <i class="bi bi-bank me-1"></i> Bank Names
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link text-muted" href="<?= url('modules/settings/api_settings.php') ?>">
-                <i class="bi bi-phone me-1"></i> Mobile &amp; API Tokens
             </a>
         </li>
     </ul>
@@ -365,54 +346,6 @@ if ($rc) while ($r = mysqli_fetch_assoc($rc)) $role_counts[$r['ROLE']] = $r['cnt
                     Browsers aggressively cache application favicons and logos. After uploading, press <code>Ctrl + F5</code> to clear client cache.
                 </div>
             </form>
-        </div>
-    </div>
-
-    <?php elseif ($tab === 'users'): ?>
-    <!-- User Overview Tab -->
-    <div class="crm-card">
-        <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
-            <span class="fw-semibold text-dark">Staff &amp; Role Breakdown</span>
-            <a href="<?= url('modules/users/users_add.php') ?>" class="btn btn-primary btn-sm">
-                <i class="bi bi-person-plus me-1"></i> Add User
-            </a>
-        </div>
-        <div class="card-body p-4">
-            <div class="row g-2 mb-4">
-                <div class="col-6 col-md-3">
-                    <div class="metric-card">
-                        <div class="metric-label">Total Users</div>
-                        <div class="metric-value text-dark"><?= $total_users ?></div>
-                        <div class="text-muted small">Registered agents</div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="metric-card">
-                        <div class="metric-label">Active Users</div>
-                        <div class="metric-value text-success"><?= $active_users ?></div>
-                        <div class="text-muted small">Ready to call</div>
-                    </div>
-                </div>
-                <?php foreach ($role_counts as $roleName => $cnt): ?>
-                    <div class="col-6 col-md-3">
-                        <div class="metric-card">
-                            <div class="metric-label"><?= htmlspecialchars($roleName) ?></div>
-                            <div class="metric-value text-primary"><?= $cnt ?></div>
-                            <div class="text-muted small">Allocated seats</div>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-
-            <div class="p-3 border rounded bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div>
-                    <h6 class="fw-bold mb-1 text-dark small"><i class="bi bi-people text-primary me-1"></i> Full Staff Management</h6>
-                    <p class="text-muted small mb-0">Navigate to the User Directory to manage logins, passwords, roles, and status.</p>
-                </div>
-                <a href="<?= url('modules/users/users_view.php') ?>" class="btn btn-outline-primary btn-sm">
-                    Open Directory <i class="bi bi-arrow-right ms-1"></i>
-                </a>
-            </div>
         </div>
     </div>
 

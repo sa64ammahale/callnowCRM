@@ -2320,9 +2320,14 @@ $lsUnit = static function (array $summary, string $key): string {
         <option value="<?= htmlspecialchars($bn) ?>">
     <?php endforeach; ?>
 </datalist>
+<datalist id="lsPromoDatalist">
+    <?php foreach (leadPromoCodes() as $code): ?>
+        <option value="<?= htmlspecialchars($code, ENT_QUOTES, 'UTF-8') ?>"></option>
+    <?php endforeach; ?>
+</datalist>
 <datalist id="lsLoanTypeDatalist">
-    <?php foreach ($loanTypeFilterOptions as $lt): ?>
-        <option value="<?= htmlspecialchars($lt) ?>">
+    <?php foreach (getLeadConfiguredDropdowns($link, 'loan_type', true) as $type): ?>
+        <option value="<?= htmlspecialchars($type['option_value'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($type['display_label'], ENT_QUOTES, 'UTF-8') ?></option>
     <?php endforeach; ?>
 </datalist>
 
@@ -2851,7 +2856,10 @@ $lsUnit = static function (array $summary, string $key): string {
             $panel.toggleClass('d-none', !isTarget);
             $panel.attr('aria-hidden', isTarget ? 'false' : 'true');
             $card.toggleClass('is-expand-open', isTarget);
-            $wrap.find('.ls-btn-view-details').attr('aria-expanded', isTarget ? 'true' : 'false');
+            var label = isTarget ? 'Collapse details' : 'Expand details';
+            $wrap.find('.ls-btn-view-details')
+                .attr({'aria-expanded': String(isTarget), 'aria-label': label, 'data-tooltip': label})
+                .find('i').toggleClass('bi-chevron-up', isTarget).toggleClass('bi-chevron-down', !isTarget);
         });
         expandedLeadId = open && id ? id : null;
     }
@@ -2881,7 +2889,7 @@ $lsUnit = static function (array $summary, string $key): string {
         var canEdit = Boolean(row.can_edit);
         var canBO = Boolean(row.can_back_office_queue);
         var html = '<div class="ls-card-actions">';
-        html += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-view-details" data-id="' + id + '" data-tooltip="View Details" aria-label="View Details" aria-expanded="false"><i class="bi bi-eye"></i></button>';
+        html += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-view-details" data-id="' + id + '" data-tooltip="Expand details" aria-label="Expand details" aria-controls="lsLeadExpand_' + id + '" aria-expanded="false"><i class="bi bi-chevron-down"></i></button>';
         if (canEdit && (!locked || CAN_OVERRIDE_FINAL)) {
             if (cs === '' || cs === 'REWORK') {
                 html += '<button type="button" class="btn btn-outline-info btn-sm ls-btn-push-queue" data-id="' + id + '" data-tooltip="Push to Login Queue" aria-label="Push to Login Queue"><i class="bi bi-send-check"></i></button>';
@@ -3233,7 +3241,10 @@ $lsUnit = static function (array $summary, string $key): string {
         if (key === 'customer_name') {
             return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="customer_name" value="' + esc(row.customer_name || '') + '" required>';
         }
-        if (['company_name', 'net_salary', 'salary_account', 'loan_amount', 'loan_tenure', 'promo_code', 'bt_details', 'remarks', 'other_info'].indexOf(key) !== -1) {
+        if (key === 'promo_code') {
+            return '<input required class="form-control form-control-sm ls-inline-input" data-field="promo_code" maxlength="100" list="lsPromoDatalist" value="' + esc(row.promo_code || '') + '">';
+        }
+        if (['company_name', 'net_salary', 'salary_account', 'loan_amount', 'loan_tenure', 'bt_details', 'remarks', 'other_info'].indexOf(key) !== -1) {
             return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="' + esc(key) + '" value="' + esc(row[key] || '') + '">';
         }
         if (key === 'status') {

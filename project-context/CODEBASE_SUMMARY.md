@@ -1,8 +1,12 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Shared loan types and promo codes (2026-12-10)
+- Leads Customizer keeps Loan Types under Dropdown Lists and provides a dedicated Promo Codes tab editable by Managers, Admins and Super Admins. Both lists use the tenant lead dropdown catalog and its active options are returned in telecaller metadata. Existing lead text is retained when an option is renamed, disabled or deleted.
+
 ## Lead editor (2026-12-10)
 - Sales and login sheets open the shared lead editor in a modal. Legacy lead_view links open the modal by ID or in create mode. The editor includes workflow, customer, bank, notes, custom fields and activity.
-- Bank Login requires a login bank, application ID, RM name and valid login mode. Earlier sales stages retain their existing requirements.
+- The lead editor requires a loan type and promo code. New loan type selections come from active Lead Settings options. Existing lead types can be retained. Promo codes support presets and custom text.
+- Bank Login requires company name, net salary, salary account, DSA name, BT details, loan amount, tenure, loan type, bank name, application ID, RM name and valid login mode. The editor uses one Bank Name field and synchronizes both legacy bank columns on save. Earlier sales stages retain their existing requirements.
 
 ## Completed Fix (2026-12-09): Upload CSV page UX refresh
 - `modules/database/upload_data.php`: Sticky import summary column on desktop, fixed step-4 completion bug, readiness checklist before import, mobile sticky **Start Import** bar, quick links to Staging/Main/single-number pages, keyboard-accessible dropzone and destination cards, toast-based validation feedback, example CSV layout moved into Instructions (removed duplicate card).

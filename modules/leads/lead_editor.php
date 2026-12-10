@@ -16,7 +16,7 @@ $salesStageMeta = leadSalesStageMeta();
 $caseStatusOptions = loginCaseStatusOptions();
 $caseStatusMeta = loginCaseStatusMeta();
 $loginModeOptions = loginModeOptions();
-$loanTypeOptions = loanTypeOptions();
+$loanTypeRows = getLeadConfiguredDropdowns($link, 'loan_type', true);
 $bankOptions = indianBankOptions();
 $colLabels = [];
 $formCustomColumns = [];
@@ -82,6 +82,7 @@ if ($isCreateMode) {
     ];
 
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'create_lead') {
+        $_POST['promo_code'] = leadSubmittedPromoCode($_POST);
         foreach ($lead as $k => $v) {
             if (isset($_POST[$k]) && is_scalar($_POST[$k])) {
                 $lead[$k] = trim((string)$_POST[$k]);
@@ -290,11 +291,6 @@ include __DIR__ . '/../../php_scripts/header.php';
 ?>
 <link rel="stylesheet" href="<?= url('assets/css/leads-natural.css') ?>?v=<?= file_exists(__DIR__ . '/../../assets/css/leads-natural.css') ? filemtime(__DIR__ . '/../../assets/css/leads-natural.css') : '1' ?>">
 
-<datalist id="loanTypeOptions">
-    <?php foreach ($loanTypeOptions as $loanType): ?>
-        <option value="<?= htmlspecialchars($loanType) ?>">
-    <?php endforeach; ?>
-</datalist>
 <datalist id="bankOptions">
     <?php foreach ($bankOptions as $bank): ?>
         <option value="<?= htmlspecialchars($bank) ?>">
@@ -694,17 +690,14 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-sm-6">
-                            <label class="form-label">Target Bank Name</label>
-                            <input type="text" name="bank_name" list="bankOptions" class="form-control" value="<?= htmlspecialchars($lead['bank_name'] ?? '') ?>">
-                        </div>
+
                         <div class="col-sm-6">
                             <label class="form-label"><?= $lbl('login_location', 'Login Location / Branch') ?> <?= $bankBadge ?></label>
                             <input type="text" name="login_location" class="form-control" value="<?= htmlspecialchars($lead['login_location'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label"><?= $lbl('login_bank_name', 'Login bank') ?> <?= $bankBadge ?></label>
-                            <input type="text" name="login_bank_name" list="bankOptions" class="form-control" value="<?= htmlspecialchars($lead['login_bank_name'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
+                            <label class="form-label">Bank Name</label>
+                            <input type="text" name="login_bank_name" list="bankOptions" class="form-control" value="<?= htmlspecialchars(leadBankName($lead), ENT_QUOTES, 'UTF-8') ?>" <?= !$canEditBankFields && $currentCaseStatus !== '' ? 'readonly' : '' ?>>
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label"><?= $lbl('bank_rm_name', 'Bank RM Name') ?> <?= $bankBadge ?></label>
@@ -719,16 +712,40 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <input type="text" name="loan_tenure" class="form-control" value="<?= htmlspecialchars($lead['loan_tenure'] ?? '') ?>">
                         </div>
                         <div class="col-sm-4">
-                            <label class="form-label"><?= $lbl('loan_type', 'Loan Type') ?></label>
-                            <input type="text" name="loan_type" list="loanTypeOptions" class="form-control" value="<?= htmlspecialchars($lead['loan_type'] ?? '') ?>">
+                            <label class="form-label" for="lvLoanType"><?= $lbl('loan_type', 'Loan Type') ?> <span class="text-danger">*</span></label>
+                            <input type="search" id="lvLoanTypeSearch" class="form-control form-control-sm mb-1" aria-label="Search loan types" aria-controls="lvLoanType" placeholder="Search loan types" autocomplete="off">
+                            <select name="loan_type" id="lvLoanType" class="form-select" required>
+                                <option value="">Select loan type</option>
+                                <?php $currentType = trim((string)($lead['loan_type'] ?? '')); ?>
+                                <?php if (!$isCreateMode && $currentType !== '' && !in_array($currentType, array_column($loanTypeRows, 'option_value'), true)): ?>
+                                    <option selected value="<?= htmlspecialchars($currentType, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($currentType, ENT_QUOTES, 'UTF-8') ?> (saved on this lead)</option>
+                                <?php endif; ?>
+                                <?php foreach ($loanTypeRows as $type): ?>
+                                    <option value="<?= htmlspecialchars($type['option_value'], ENT_QUOTES, 'UTF-8') ?>" <?= $currentType === $type['option_value'] ? 'selected' : '' ?>><?= htmlspecialchars($type['display_label'] ?: $type['option_value'], ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label"><?= $lbl('loan_app_no', 'Loan Application No') ?> <?= $bankBadge ?></label>
                             <input type="text" name="loan_app_no" class="form-control" value="<?= htmlspecialchars($lead['loan_app_no'] ?? '') ?>" <?= !$canEditBankFields ? 'disabled' : '' ?>>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label"><?= $lbl('promo_code', 'Promo / Scheme Code') ?></label>
-                            <input type="text" name="promo_code" class="form-control" value="<?= htmlspecialchars($lead['promo_code'] ?? '') ?>">
+                            <?php
+                            $currentPromo = trim((string)($lead['promo_code'] ?? ''));
+                            $promoCodes = leadPromoCodes();
+                            $promoIndex = array_search(strtolower($currentPromo), array_map('strtolower', $promoCodes), true);
+                            $customPromo = $currentPromo !== '' && $promoIndex === false;
+                            ?>
+                            <label class="form-label" for="lvPromoCode"><?= $lbl('promo_code', 'Promo Code') ?> <span class="text-danger">*</span></label>
+                            <input type="search" id="lvPromoSearch" class="form-control form-control-sm mb-1" aria-label="Search promo codes" aria-controls="lvPromoCode" placeholder="Search promo codes" autocomplete="off">
+                            <select id="lvPromoCode" name="promo_preset" class="form-select" required>
+                                <option value="">Select promo code</option>
+                                <?php foreach ($promoCodes as $index => $code): ?>
+                                    <option value="<?= htmlspecialchars($code, ENT_QUOTES, 'UTF-8') ?>" <?= $promoIndex === $index ? 'selected' : '' ?>><?= htmlspecialchars($code, ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                                <option value="__custom__" <?= $customPromo ? 'selected' : '' ?>>Custom…</option>
+                            </select>
+                            <input name="promo_code" aria-label="Custom promo code" maxlength="100" class="form-control mt-1" placeholder="Enter custom promo code" value="<?= htmlspecialchars($customPromo ? $currentPromo : '', ENT_QUOTES, 'UTF-8') ?>" <?= $customPromo ? 'required' : 'hidden disabled' ?>>
                         </div>
                         <div class="col-12">
                             <label class="form-label"><?= $lbl('bt_details', 'Balance Transfer (BT) Details') ?></label>
@@ -1113,11 +1130,29 @@ include __DIR__ . '/../../php_scripts/header.php';
         invalidPending = true;
         setTimeout(() => { invalidPending = false; }, 0);
     }, true);
+    for (const searchId of ['lvLoanTypeSearch', 'lvPromoSearch']) {
+        const search = document.getElementById(searchId);
+        const select = document.getElementById(search.getAttribute('aria-controls'));
+        search.addEventListener('input', function () {
+            const term = this.value.trim().toLowerCase();
+            for (const option of select.options) {
+                option.hidden = !!option.value && option.value !== '__custom__' && !(option.text + ' ' + option.value).toLowerCase().includes(term);
+            }
+        });
+    }
+    form.elements.promo_preset.addEventListener('change', function () {
+        const custom = this.value === '__custom__';
+        const input = form.elements.promo_code;
+        input.hidden = !custom;
+        input.disabled = !custom;
+        input.required = custom;
+        if (custom) input.focus();
+    });
     function syncLoginRequirements() {
         const status = form.elements.login_case_status;
-        ['login_bank_name','loan_app_no','bank_rm_name','login_mode'].forEach(function (name) {
+        <?= json_encode(array_keys(leadLoginRequiredFields())) ?>.forEach(function (name) {
             const input = form.elements[name];
-            if (input) input.required = canEditFields && !input.disabled && status && status.value === 'LOGIN';
+            if (input) input.required = canEditFields && !input.disabled && (name === 'loan_type' || (status && status.value === 'LOGIN'));
         });
     }
     form.addEventListener('change', syncLoginRequirements);
@@ -1234,23 +1269,25 @@ include __DIR__ . '/../../php_scripts/header.php';
     var pushLoginBtn = document.getElementById('lvPushForLoginBtn');
     if (pushLoginBtn) {
         pushLoginBtn.addEventListener('click', function () {
-            const data = {
-                action: 'back_office_push_login',
-                csrf_token: form.elements.csrf_token.value,
-                lead_id: form.elements.lead_id.value
-            };
-            for (const name of ['login_bank_name', 'loan_app_no', 'bank_rm_name', 'login_mode']) {
+            const fields = <?= json_encode(array_keys(leadLoginRequiredFields())) ?>;
+            for (const name of fields) {
                 const input = form.elements[name];
-                data[name] = input.value.trim();
-                if (!data[name]) {
-                    showStep(steps.findIndex(step => step.hash === '#lvSectionBank'));
+                if (!input.value.trim()) {
+                    showStep(steps.findIndex(step => document.querySelector(step.hash).contains(input)));
                     input.setCustomValidity('Complete this field before bank login.');
                     input.reportValidity();
                     input.setCustomValidity('');
                     return;
                 }
             }
-            lvPost(<?= json_encode(url('modules/leads/php_scripts/lead_queue_action.php')) ?>, data, function () { location.reload(); });
+            const submitter = document.createElement('button');
+            submitter.type = 'submit';
+            submitter.name = 'push_bank_login';
+            submitter.value = '1';
+            submitter.hidden = true;
+            form.appendChild(submitter);
+            form.requestSubmit(submitter);
+            submitter.remove();
         });
     }
 

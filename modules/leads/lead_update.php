@@ -32,7 +32,7 @@ $accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
 
 $leadSql = "
     SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status,
-           l.login_bank_name, l.login_mode, l.loan_app_no, l.login_location, l.bank_rm_name, l.dsa_name, l.login_status,
+           l.loan_type, l.bank_name, l.login_bank_name, l.login_mode, l.loan_app_no, l.login_location, l.bank_rm_name, l.dsa_name, l.login_status,
            l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, l.rework_flag, l.rework_stage, l.custom_fields_json, COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE) AS MAINDATABASE_MOBILE
     FROM " . tn('TBL_LEADS') . " l
     LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
@@ -119,7 +119,7 @@ try {
         'bank_name' => trim((string)($_POST['bank_name'] ?? '')),
         'loan_amount' => trim((string)($_POST['loan_amount'] ?? '')),
         'loan_tenure' => trim((string)($_POST['loan_tenure'] ?? '')),
-        'promo_code' => trim((string)($_POST['promo_code'] ?? '')),
+        'promo_code' => leadSubmittedPromoCode($_POST),
         'assigned_to' => (int)($_POST['assigned_to'] ?? 0),
         'login_bank_name' => trim((string)($_POST['login_bank_name'] ?? '')),
         'lead_stage_new' => strtoupper(trim((string)($_POST['lead_stage_new'] ?? ($leadRow['lead_stage_new'] ?? 'NEW')))),
@@ -141,9 +141,27 @@ try {
         'rework_stage' => trim((string)($_POST['rework_stage'] ?? $leadRow['rework_stage'] ?? ''))
     ];
 
+    $activeTypes = array_column(getLeadConfiguredDropdowns($link, 'loan_type', true), 'option_value');
+    $selectionError = leadProductSelectionError($payload['loan_type'], $payload['promo_code'], $activeTypes, trim((string)($leadRow['loan_type'] ?? '')));
+    if ($selectionError !== null) {
+        throw new RuntimeException($selectionError);
+    }
+    $bank = isset($_POST['login_bank_name']) || isset($_POST['bank_name']) ? leadBankName($_POST) : leadBankName($leadRow);
+    if (!canEditBankLoginFields() && !empty($leadRow['login_case_status'])) {
+        $bank = leadBankName($leadRow);
+    }
+    $payload['bank_name'] = $bank;
+    $payload['login_bank_name'] = $bank;
+    $pushBankLogin = ($_POST['push_bank_login'] ?? '') === '1';
+    if ($pushBankLogin) {
+        if (!(isSuperAdmin() || isAdmin() || isManager() || can('back_office_queue')) || ($leadRow['login_case_status'] ?? '') !== 'LOGIN_QUEUE') {
+            throw new RuntimeException('Bank login requires an authorized user and a queued lead.');
+        }
+        $payload['login_case_status'] = 'LOGIN_QUEUE';
+    }
     if (!canEditBankLoginFields()) {
         $payload['login_case_status'] = (string)($leadRow['login_case_status'] ?? '');
-        $payload['login_bank_name'] = (string)($leadRow['login_bank_name'] ?? '');
+
         $payload['login_mode'] = (string)($leadRow['login_mode'] ?? '');
         $payload['loan_app_no'] = (string)($leadRow['loan_app_no'] ?? '');
         $payload['login_location'] = (string)($leadRow['login_location'] ?? '');
@@ -212,7 +230,7 @@ try {
         $payload['login_mode'] = '';
     }
 
-    if ($loginCaseStatusVal === 'LOGIN' && ($prevCaseStatus !== 'LOGIN' || canEditBankLoginFields()) && ($error = leadLoginDetailsError($payload)) !== null) {
+    if (($pushBankLogin || ($loginCaseStatusVal === 'LOGIN' && ($prevCaseStatus !== 'LOGIN' || canEditBankLoginFields()))) && ($error = leadLoginDetailsError($payload)) !== null) {
         throw new RuntimeException($error);
     }
     $payload['lead_status_new'] = syncLegacyLeadStatus($payload['lead_stage_new'], $loginCaseStatusVal);
@@ -425,6 +443,12 @@ try {
         tn('TBL_LEADS')
     );
 
+    if ($pushBankLogin) {
+        $result = pushLeadToBankLogin($link, $leadId, (int)USER_ID, (string)USER_ROLE);
+        if (!$result['ok']) {
+            throw new RuntimeException($result['message']);
+        }
+    }
     mysqli_commit($link);
     $transactionStarted = false;
     if ($isAjaxRequest) {

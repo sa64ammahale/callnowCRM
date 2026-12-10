@@ -86,11 +86,7 @@ if ($action === 'move_stage') {
         api_error('Invalid lead or target stage', 400);
     }
 
-    $stmt = mysqli_prepare($link, "SELECT lead_id, assigned_to, team_id, lead_status_new, lead_stage_new, login_case_status, login_status, login_bank_name, loan_app_no, bank_rm_name, login_mode, is_locked_final, rework_flag, rework_count, stage_dates FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
-    mysqli_stmt_bind_param($stmt, 'i', $leadId);
-    mysqli_stmt_execute($stmt);
-    $lead = mysqli_stmt_get_result($stmt)->fetch_assoc();
-    mysqli_stmt_close($stmt);
+    $lead = fetchLeadRecordById($link, $leadId);
 
     if (!$lead || !canViewLead($link, $lead)) {
         api_error('Lead not found or access denied', 404);

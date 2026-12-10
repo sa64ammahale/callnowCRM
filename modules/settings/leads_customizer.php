@@ -2,14 +2,18 @@
 require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/../../php_scripts/team_auth.php';
 require_once __DIR__ . '/../leads/lead_customizer_service.php';
-requirePermission('manage_settings');
+$canManageLists = isManager() || isAdmin();
+$fullSettings = can('manage_settings');
+if (!$fullSettings && !$canManageLists) {
+    requirePermission('manage_settings');
+}
 
 ensureLeadCustomizerSchema($link);
 
-$allowedTabs = ['columns', 'stages', 'dropdowns'];
-$tab = $_GET['tab'] ?? 'columns';
+$allowedTabs = $fullSettings ? ['columns', 'stages', 'dropdowns', 'promo_code'] : ['promo_code'];
+$tab = $_GET['tab'] ?? $allowedTabs[0];
 if (!in_array($tab, $allowedTabs, true)) {
-    $tab = 'columns';
+    $tab = $allowedTabs[0];
 }
 
 $msg = $_SESSION['lead_customizer_flash_msg'] ?? '';
@@ -30,7 +34,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $flashMsg = '';
         $flashType = 'info';
 
-        if ($action === 'save_column') {
+        $listRole = isManager() || isAdmin();
+        $changesProductLists = $action === 'save_dropdown' && in_array($_POST['dropdown_key'] ?? '', ['loan_type', 'promo_code'], true);
+        if ($action === 'delete_dropdown' && !$listRole) {
+            foreach (getLeadConfiguredDropdowns($link, null, false) as $option) {
+                if ((int)$option['id'] === (int)($_POST['option_id'] ?? 0)) {
+                    $changesProductLists = in_array($option['dropdown_key'], ['loan_type', 'promo_code'], true);
+                    break;
+                }
+            }
+        }
+        if ($action === 'reset_defaults' && !in_array($_POST['scope'] ?? '', ['columns', 'stages'], true)) {
+            $changesProductLists = true;
+        }
+        if ($changesProductLists && !$listRole) {
+            http_response_code(403);
+            exit('Only Managers and above can edit loan types and promo codes.');
+        }
+
+        if ($tab === 'promo_code' && $canManageLists && in_array($action, ['add_option', 'edit_option', 'delete_option'], true)) {
+            $postTab = 'promo_code';
+            $id = (int)($_POST['option_id'] ?? 0);
+            $value = trim((string)($_POST['option_value'] ?? ''));
+            $order = (int)($_POST['sort_order'] ?? 0);
+            $active = isset($_POST['is_active']) ? 1 : 0;
+            $table = leadCustomizerTable('TBL_LEAD_DROPDOWN_OPTIONS', 'lead_dropdown_options');
+            try {
+                if ($action !== 'delete_option' && ($value === '' || mb_strlen($value) > 100 || ($tab === 'promo_code' && $value === '__custom__'))) {
+                    throw new InvalidArgumentException('Enter a valid name of up to 100 characters.');
+                }
+                if ($action === 'add_option') {
+                    $stmt = $link->prepare("INSERT INTO `{$table}` (dropdown_key, option_value, display_label, sort_order, is_active) VALUES (?, ?, ?, ?, ?)");
+                    $stmt->bind_param('sssii', $tab, $value, $value, $order, $active);
+                } elseif ($action === 'edit_option') {
+                    $stmt = $link->prepare("UPDATE `{$table}` SET display_label = IF(BINARY option_value = BINARY ?, display_label, ?), option_value = ?, sort_order = ?, is_active = ? WHERE id = ? AND dropdown_key = ?");
+                    $stmt->bind_param('sssiiis', $value, $value, $value, $order, $active, $id, $tab);
+                } else {
+                    $stmt = $link->prepare("DELETE FROM `{$table}` WHERE id = ? AND dropdown_key = ?");
+                    $stmt->bind_param('is', $id, $tab);
+                }
+                if (!$stmt->execute()) {
+                    throw new RuntimeException('Save failed.', $stmt->errno);
+                }
+                $stmt->close();
+                clearLeadCustomizerCache();
+                logActivity($link, USER_ID, ['add_option' => 'CREATE', 'edit_option' => 'UPDATE', 'delete_option' => 'DELETE'][$action], 'Promo Codes' . ' ' . $action . ' ' . ($value ?: '#' . $id));
+                $flashMsg = 'Promo codes updated.';
+                $flashType = 'success';
+            } catch (Throwable $e) {
+                $flashMsg = $e instanceof InvalidArgumentException ? $e->getMessage() : ($e->getCode() == 1062 ? 'This name already exists.' : 'Could not update the list.');
+                $flashType = 'danger';
+            }
+        } elseif (!$fullSettings || $tab === 'promo_code') {
+            http_response_code(403);
+            exit('Access denied.');
+        } elseif ($action === 'save_column') {
             $postTab = 'columns';
             $colId = (int)($_POST['column_id'] ?? 0);
             $fieldType = strtolower(trim((string)($_POST['field_type'] ?? 'text')));
@@ -180,6 +238,8 @@ $loginStages = getLeadConfiguredStages($link, 'login');
 $loanTypeOptions = getLeadConfiguredDropdowns($link, 'loan_type', false);
 $loginModeOptions = getLeadConfiguredDropdowns($link, 'login_mode', false);
 
+$options = $tab === 'promo_code' ? getLeadConfiguredDropdowns($link, 'promo_code', false) : [];
+
 $pageTitle = 'Leads Customizer - CallNow CRM';
 include __DIR__ . '/../../php_scripts/header.php';
 ?>
@@ -223,6 +283,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     <?php endif; ?>
 
     <ul class="nav nav-tabs mb-3 border-bottom">
+        <?php if ($fullSettings): ?>
         <li class="nav-item">
             <a class="nav-link <?= $tab === 'columns' ? 'active fw-semibold text-primary' : '' ?>" href="<?= url('modules/settings/leads_customizer.php') ?>?tab=columns">
                 <i class="bi bi-layout-three-columns me-1"></i> Sheet &amp; Form Columns
@@ -240,7 +301,51 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <i class="bi bi-list-ul me-1"></i> Dropdown Lists
             </a>
         </li>
+        <?php endif; ?>
+        <li class="nav-item"><a class="nav-link <?= $tab === 'promo_code' ? 'active fw-semibold text-primary' : '' ?>" href="<?= url('modules/settings/leads_customizer.php') ?>?tab=promo_code"><i class="bi bi-tag me-1"></i> Promo Codes</a></li>
     </ul>
+
+    <?php if ($tab === 'promo_code'): ?>
+    <div class="row g-3">
+        <?php if ($canManageLists): ?>
+        <div class="col-lg-4"><div class="crm-card p-3">
+            <h2 class="h6 mb-3">Add Promo Code</h2>
+            <form method="post">
+                <?= csrfField() ?>
+                <input type="hidden" name="customizer_action" value="add_option">
+                <label for="newOption" class="form-label">Name</label>
+                <input id="newOption" name="option_value" class="form-control mb-2" maxlength="100" required>
+                <label for="newOrder" class="form-label">Sort order</label>
+                <input id="newOrder" type="number" name="sort_order" class="form-control mb-2" min="0" max="9999" value="<?= $options ? max(array_column($options, 'sort_order')) + 1 : 1 ?>">
+                <input type="hidden" name="is_active" value="1">
+                <button class="btn btn-primary btn-sm">Add</button>
+            </form>
+        </div></div>
+        <?php endif; ?>
+        <div class="<?= $canManageLists ? 'col-lg-8' : 'col-12' ?>"><div class="crm-card">
+            <div class="card-header d-flex align-items-center justify-content-between"><h2 class="h6 mb-0">Promo Codes</h2><span class="badge bg-secondary"><?= count($options) ?> total</span></div>
+            <div class="table-responsive"><table class="table align-middle mb-0">
+                <thead><tr><th>Name</th><th>Order</th><th>Active</th><?php if ($canManageLists): ?><th>Actions</th><?php endif; ?></tr></thead>
+                <tbody><?php foreach ($options as $opt): $id = (int)$opt['id']; ?>
+                    <tr><?php if ($canManageLists): ?>
+                        <td><input form="option<?= $id ?>" class="form-control form-control-sm" aria-label="Name" name="option_value" maxlength="100" value="<?= htmlspecialchars($opt['option_value'], ENT_QUOTES, 'UTF-8') ?>" required></td>
+                        <td><input form="option<?= $id ?>" class="form-control form-control-sm" style="width:5rem" aria-label="Sort order" name="sort_order" type="number" min="0" max="9999" value="<?= (int)$opt['sort_order'] ?>"></td>
+                        <td><input form="option<?= $id ?>" class="form-check-input" aria-label="Active" type="checkbox" name="is_active" <?= $opt['is_active'] ? 'checked' : '' ?>></td>
+                        <td><form method="post" class="d-flex gap-1" id="option<?= $id ?>">
+                            <?= csrfField() ?><input type="hidden" name="option_id" value="<?= $id ?>">
+                            <button name="customizer_action" value="edit_option" class="btn btn-outline-primary btn-sm">Save</button>
+                            <button name="customizer_action" value="delete_option" formnovalidate onclick="return confirm('Delete this option? Existing lead records retain their saved value.')" class="btn btn-outline-danger btn-sm">Delete</button>
+                        </form></td>
+                    <?php else: ?>
+                        <td><?= htmlspecialchars($opt['option_value'], ENT_QUOTES, 'UTF-8') ?></td><td><?= (int)$opt['sort_order'] ?></td><td><?= $opt['is_active'] ? 'Yes' : 'No' ?></td>
+                    <?php endif; ?></tr>
+                <?php endforeach; ?>
+                <?php if (!$options): ?><tr><td colspan="<?= $canManageLists ? 4 : 3 ?>" class="text-muted p-3">No options configured.</td></tr><?php endif; ?>
+                </tbody>
+            </table></div>
+        </div></div>
+    </div>
+    <?php endif; ?>
 
     <?php if ($tab === 'columns'): ?>
     <div class="crm-card">

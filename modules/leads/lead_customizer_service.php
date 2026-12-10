@@ -218,6 +218,9 @@ function leadCustomizerDefaultDropdowns(): array
             'sort_order' => $idx + 1,
         ];
     }
+    foreach (['Normal', 'Fresh', 'Balance Transfer', 'Balance Transfer + Fresh', 'Parallel', 'Top Up', 'Other'] as $idx => $val) {
+        $rows[] = ['dropdown_key' => 'promo_code', 'option_value' => $val, 'display_label' => $val, 'sort_order' => $idx + 1];
+    }
     foreach ($loginModes as $idx => $val) {
         $rows[] = [
             'dropdown_key' => 'login_mode',
@@ -297,7 +300,24 @@ function ensureLeadCustomizerSchema(mysqli $link): void
     if ($done) {
         return;
     }
+    if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_customizer_schema_ready_20261210_product_lists')) {
+        $done = true;
+        return;
+    }
+
     if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_customizer_schema_ready_20261208_hold_abnd')) {
+        $table = leadCustomizerTable('TBL_LEAD_DROPDOWN_OPTIONS', 'lead_dropdown_options');
+        $stmt = $link->prepare("INSERT IGNORE INTO `{$table}` (dropdown_key, option_value, display_label, sort_order, is_active, is_system) VALUES ('promo_code', ?, ?, ?, 1, 1)");
+        foreach (leadCustomizerDefaultDropdowns() as $option) {
+            if ($option['dropdown_key'] === 'promo_code') {
+                $stmt->bind_param('ssi', $option['option_value'], $option['display_label'], $option['sort_order']);
+                if (!$stmt->execute()) {
+                    throw new RuntimeException('Unable to initialize promo codes.');
+                }
+            }
+        }
+        $stmt->close();
+        crmMarkSchema($link, 'lead_customizer_schema_ready_20261210_product_lists');
         $done = true;
         return;
     }
@@ -383,7 +403,7 @@ function ensureLeadCustomizerSchema(mysqli $link): void
     clearLeadCustomizerCache();
 
     if (function_exists('crmMarkSchema')) {
-        crmMarkSchema($link, 'lead_customizer_schema_ready_20261208_hold_abnd');
+        crmMarkSchema($link, 'lead_customizer_schema_ready_20261210_product_lists');
     }
     $done = true;
 }

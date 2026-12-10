@@ -222,7 +222,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         <?php endif; ?>
 
         <!-- 6a. Settings Section -->
-        <?php if (can('manage_settings') || isSuperAdmin()): ?>
+        <?php if (can('manage_settings') || isAdmin() || isManager()): ?>
         <div class="app-sidebar-section <?= $isSettingsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="settings">
             <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Settings" aria-expanded="<?= $isSettingsActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
@@ -233,17 +233,19 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             </button>
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
+                    <?php if (can('manage_settings')): ?>
                     <a class="app-sidebar-link <?= navActive(['settings.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/settings.php') ?>" title="System Settings">
                         <i class="bi bi-gear co-slate"></i>
                         <span class="link-text">Settings</span>
                     </a>
+                    <?php endif; ?>
                     <?php if (can('manage_api')): ?>
                     <a class="app-sidebar-link <?= navActive(['api_settings.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/api_settings.php') ?>" title="API Access">
                         <i class="bi bi-key co-blue"></i>
                         <span class="link-text">API Access</span>
                     </a>
                     <?php endif; ?>
-                    <?php if (can('manage_settings') || isSuperAdmin()): ?>
+                    <?php if (can('manage_settings') || isManager() || isAdmin()): ?>
                     <a class="app-sidebar-link <?= navActive(['leads_customizer.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/leads_customizer.php') ?>" title="Leads Customizer">
                         <i class="bi bi-sliders co-purple"></i>
                         <span class="link-text">Leads Customizer</span>

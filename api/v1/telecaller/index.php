@@ -199,6 +199,7 @@ function apiBuildLeadsConfigPayload(mysqli $link): array {
 
     $dropdowns = [
         'loan_type' => [],
+        'promo_code' => [],
         'login_mode' => [],
         'banks' => function_exists('getActiveBankNames') ? getActiveBankNames($link) : [],
         'priorities' => ['High', 'Medium', 'Low'],
