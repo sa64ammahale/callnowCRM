@@ -757,9 +757,17 @@ include __DIR__ . '/../../php_scripts/header.php';
     color: #6d45f9;
 }
 .ls-card-officer {
-    font-size: 0.72rem;
-    color: var(--bs-secondary-color);
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    background: #e2f3f0;
+    color: #205e56;
     overflow-wrap: anywhere;
+}
+[data-bs-theme="dark"] .ls-card-officer {
+    background: #193d39;
+    color: #a8e3d9;
 }
 [data-bs-theme="dark"] .ls-card-type-pill {
     background: rgba(109, 69, 249, 0.22);
