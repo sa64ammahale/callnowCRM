@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Lead editor (2026-12-10)
+- Sales and login sheets open the shared lead editor in a modal. Legacy lead_view links open the modal by ID or in create mode. The editor includes workflow, customer, bank, notes, custom fields and activity.
+- Bank Login requires a login bank, application ID, RM name and valid login mode. Earlier sales stages retain their existing requirements.
+
 ## Completed Fix (2026-12-09): Upload CSV page UX refresh
 - `modules/database/upload_data.php`: Sticky import summary column on desktop, fixed step-4 completion bug, readiness checklist before import, mobile sticky **Start Import** bar, quick links to Staging/Main/single-number pages, keyboard-accessible dropzone and destination cards, toast-based validation feedback, example CSV layout moved into Instructions (removed duplicate card).
 

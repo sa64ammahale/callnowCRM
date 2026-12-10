@@ -1,5 +1,6 @@
 </main>
 
+<?php if (empty($embeddedLeadEditor)): ?>
 <footer class="app-footer">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
         <div class="d-flex align-items-center gap-2">
@@ -13,6 +14,7 @@
         </div>
     </div>
 </footer>
+<?php endif; ?>
 </div>
 </div>
 

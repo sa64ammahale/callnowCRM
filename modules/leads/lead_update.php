@@ -33,7 +33,7 @@ $accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
 $leadSql = "
     SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status,
            l.login_bank_name, l.login_mode, l.loan_app_no, l.login_location, l.bank_rm_name, l.dsa_name, l.login_status,
-           l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, l.custom_fields_json, COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE) AS MAINDATABASE_MOBILE
+           l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, l.rework_flag, l.rework_stage, l.custom_fields_json, COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE) AS MAINDATABASE_MOBILE
     FROM " . tn('TBL_LEADS') . " l
     LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
     WHERE l.lead_id = ?{$accessWhere}
@@ -67,7 +67,7 @@ if (!canEditLead($leadForCheck)) {
     }
     $_SESSION['success_message'] = 'This lead is not in your tray. Pull it into your tray first.';
     $_SESSION['flash_class'] = 'danger';
-    header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId));
+    header("Location: " . url('modules/leads/lead_editor.php?id=' . $leadId));
     exit;
 }
 
@@ -78,7 +78,7 @@ if (!canEditLeadFields($leadRow)) {
     }
     $_SESSION['success_message'] = $lockMsg;
     $_SESSION['flash_class'] = 'danger';
-    header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId));
+    header("Location: " . url('modules/leads/lead_editor.php?id=' . $leadId));
     exit;
 }
 
@@ -100,7 +100,7 @@ try {
         }
         $_SESSION['success_message'] = 'Remark added successfully.';
         $_SESSION['flash_class'] = 'success';
-        header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId));
+        header("Location: " . url('modules/leads/lead_editor.php?id=' . $leadId));
         exit;
     }
 
@@ -137,11 +137,12 @@ try {
         'other_info_2' => trim((string)($_POST['other_info_2'] ?? ($leadRow['other_info_2'] ?? ''))),
         'next_followup_at' => normalizeFollowupDate($_POST['next_followup_at'] ?? null),
         'login_status' => trim((string)($_POST['login_status'] ?? '')),
-        'rework_flag' => (int)($_POST['rework_flag'] ?? 0),
-        'rework_stage' => trim((string)($_POST['rework_stage'] ?? ''))
+        'rework_flag' => (int)($_POST['rework_flag'] ?? $leadRow['rework_flag'] ?? 0),
+        'rework_stage' => trim((string)($_POST['rework_stage'] ?? $leadRow['rework_stage'] ?? ''))
     ];
 
     if (!canEditBankLoginFields()) {
+        $payload['login_case_status'] = (string)($leadRow['login_case_status'] ?? '');
         $payload['login_bank_name'] = (string)($leadRow['login_bank_name'] ?? '');
         $payload['login_mode'] = (string)($leadRow['login_mode'] ?? '');
         $payload['loan_app_no'] = (string)($leadRow['loan_app_no'] ?? '');
@@ -211,6 +212,9 @@ try {
         $payload['login_mode'] = '';
     }
 
+    if ($loginCaseStatusVal === 'LOGIN' && ($prevCaseStatus !== 'LOGIN' || canEditBankLoginFields()) && ($error = leadLoginDetailsError($payload)) !== null) {
+        throw new RuntimeException($error);
+    }
     $payload['lead_status_new'] = syncLegacyLeadStatus($payload['lead_stage_new'], $loginCaseStatusVal);
 
     $isFinalNow = in_array((string)$loginCaseStatusVal, ['DISBURSED', 'REJECT'], true) || $payload['lead_stage_new'] === 'REJECT';
@@ -441,5 +445,5 @@ try {
 
 $postedMode = trim((string)($_POST['mode'] ?? ''));
 $redirectModeSuffix = in_array($postedMode, ['sales', 'login'], true) ? ('&mode=' . $postedMode) : '';
-header("Location: " . url('modules/leads/lead_view.php?id=' . $leadId . $redirectModeSuffix));
+header("Location: " . url('modules/leads/lead_editor.php?id=' . $leadId . $redirectModeSuffix));
 exit;

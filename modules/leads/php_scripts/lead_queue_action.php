@@ -73,6 +73,7 @@ switch ($action) {
         $res = pushLeadToBankLogin($link, $leadId, $actorId, $actorRole, [
             'login_bank_name' => $input['login_bank_name'] ?? '',
             'loan_app_no' => $input['loan_app_no'] ?? '',
+            'bank_rm_name' => $input['bank_rm_name'] ?? '',
             'login_mode' => $input['login_mode'] ?? '',
         ]);
         break;

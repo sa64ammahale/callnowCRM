@@ -91,8 +91,8 @@ table.dataTable thead .sorting_desc::before {
 </head>
 <body>
 <div class="app-shell">
-<?php include __DIR__ . '/sidebar.php'; ?>
+<?php if (empty($embeddedLeadEditor)) include __DIR__ . '/sidebar.php'; ?>
 
 <div class="app-main">
-<?php include __DIR__ . '/topbar.php'; ?>
+<?php if (empty($embeddedLeadEditor)) include __DIR__ . '/topbar.php'; ?>
 <main class="app-content">

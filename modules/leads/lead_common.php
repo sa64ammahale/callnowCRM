@@ -465,6 +465,18 @@ function leadJourneySteps(): array
     ];
 }
 
+function leadLoginDetailsError(array $details): ?string
+{
+    $missing = [];
+    foreach (['login_bank_name' => 'login bank', 'loan_app_no' => 'application ID', 'bank_rm_name' => 'RM name', 'login_mode' => 'login mode'] as $key => $label) {
+        $value = trim((string)($details[$key] ?? ''));
+        if ($value === '' || ($key === 'login_mode' && !in_array($value, loginModeOptions(), true))) {
+            $missing[] = $label;
+        }
+    }
+    return $missing ? 'Complete the following before bank login: ' . implode(', ', $missing) . '.' : null;
+}
+
 function loginModeOptions(): array
 {
     $defaults = ['ONLINE', 'MAIL', 'EXPRESS', 'PHYSICALLY'];

@@ -273,6 +273,10 @@ function pushLeadToBankLogin(mysqli $link, int $leadId, int $actorId, string $ac
     $loginMode = isset($extra['login_mode']) && in_array(strtoupper(trim((string)$extra['login_mode'])), loginModeOptions(), true)
         ? strtoupper(trim((string)$extra['login_mode']))
         : (in_array($existingLoginMode, loginModeOptions(), true) ? $existingLoginMode : null);
+    $bankRmName = trim((string)($extra['bank_rm_name'] ?? '')) ?: ($lead['bank_rm_name'] ?? null);
+    if (($error = leadLoginDetailsError(['login_bank_name' => $loginBankName, 'loan_app_no' => $loanAppNo, 'login_mode' => $loginMode, 'bank_rm_name' => $bankRmName])) !== null) {
+        return ['ok' => false, 'code' => 422, 'message' => $error];
+    }
     $stageDatesJson = appendLeadStageDate($lead['stage_dates'] ?? null, 'LOGIN', $actorId);
 
     $exec = execLeadStatement(
@@ -282,13 +286,13 @@ function pushLeadToBankLogin(mysqli $link, int $leadId, int $actorId, string $ac
              stage_dates = ?,
              login_status = 'SUCCESS', back_office_user_id = ?,
              login_submitted_by = ?, login_submitted_at = NOW(),
-             login_bank_name = ?, loan_app_no = ?, login_mode = ?,
+             login_bank_name = ?, loan_app_no = ?, login_mode = ?, bank_rm_name = ?,
              rework_flag = 0, rework_stage = NULL,
              is_locked_final = 0, locked_at = NULL, locked_by = NULL,
              updated_by = ?, updated_at = NOW()
          WHERE lead_id = ?",
-        'sssssiisssii',
-        [$salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $loginBankName, $loanAppNo, $loginMode, $actorId, $leadId]
+        'sssssiissssii',
+        [$salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $loginBankName, $loanAppNo, $loginMode, $bankRmName, $actorId, $leadId]
     );
     if (!$exec['ok']) {
         return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Bank Login.'];
@@ -336,6 +340,9 @@ function updateLeadCaseStatus(mysqli $link, int $leadId, string $newCaseStatus, 
     $legacyStatus = mapLegacyLeadStatusFromNew($leadStatusNew);
     $isFinal = in_array($newCaseStatus, ['DISBURSED', 'REJECT'], true);
 
+    if ($newCaseStatus === 'LOGIN' && ($error = leadLoginDetailsError($lead)) !== null) {
+        return ['ok' => false, 'code' => 422, 'message' => $error];
+    }
     $existingLoginStatus = strtoupper(trim((string)($lead['login_status'] ?? '')));
     $loginStatus = in_array($existingLoginStatus, ['PENDING', 'SUCCESS', 'REWORK_PENDING', 'REJECTED'], true)
         ? $existingLoginStatus
@@ -469,6 +476,9 @@ function cloneLeadToBank(mysqli $link, int $leadId, int $actorId, string $actorR
         }
     }
 
+    if (($error = leadLoginDetailsError(array_combine($copyCols, $vals))) !== null) {
+        return ['ok' => false, 'code' => 422, 'message' => $error];
+    }
     $colList = '`' . implode('`,`', $copyCols) . '`';
     $placeholders = rtrim(str_repeat('?,', count($copyCols)), ',');
 
@@ -595,6 +605,9 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
         $loginStatus = null;
     }
 
+    if ($caseStatus === 'LOGIN' && ($error = leadLoginDetailsError(['login_bank_name' => $loginBankName, 'loan_app_no' => $loanAppNo, 'bank_rm_name' => $bankRmName, 'login_mode' => $loginMode])) !== null) {
+        return ['ok' => false, 'code' => 422, 'message' => $error];
+    }
     $isFinal = ($salesStage === 'REJECT') || in_array((string)$caseStatus, ['DISBURSED', 'REJECT'], true);
     $isLockedFinal = $isFinal ? 1 : 0;
     $lockedAt = $isFinal ? date('Y-m-d H:i:s') : null;

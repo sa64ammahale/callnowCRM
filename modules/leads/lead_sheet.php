@@ -100,15 +100,9 @@ $loginModeOptions = loginModeOptions();
 $sheetColumns = function_exists('getLeadConfiguredColumns')
     ? getLeadConfiguredColumns($link, ['is_active' => 1, 'show_in_sheet' => 1])
     : [];
-$formCustomColumns = function_exists('getLeadConfiguredColumns')
-    ? getLeadConfiguredColumns($link, ['is_active' => 1, 'is_system' => 0, 'show_in_form' => 1])
-    : [];
 $canEditBankFields = canEditBankLoginFields();
-$canEditAssignment = canEditLeadAssignment(false);
-$modalAssignableUsers = getLeadAssignableTBL_USERS($link, false);
 
 $canExport = can('export_data');
-$canViewFullPhone = canViewFullPhone();
 $canOverrideFinal = canChangeFinalLeadStatus();
 $canDeleteLeads = canDeleteLeadsByRole();
 $canMoveStage = canMoveLeadStage() || ($sheetMode === 'login' && function_exists('isBackOffice') && isBackOffice());
@@ -1215,7 +1209,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     box-shadow: 0 24px 48px rgba(15, 23, 42, 0.18);
 }
 .ls-qe-modal-header {
-    background: linear-gradient(120deg, #4f46e5 0%, #6366f1 42%, #7c3aed 100%);
+    background: linear-gradient(115deg, #223751, #314f69);
     color: #fff;
     border-bottom: none;
     padding: 0.9rem 1.1rem;
@@ -2188,294 +2182,14 @@ $lsUnit = static function (array $summary, string $key): string {
 </div>
 
 <!-- Lead edit modal (sheet quick edit) -->
-<div class="modal fade" id="sheetQuickEditModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="sheetQuickEditModal" aria-labelledby="qeEditorTitle" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content ls-qe-modal">
             <div class="modal-header ls-qe-modal-header">
-                <div class="me-3 min-w-0">
-                    <h5 class="modal-title mb-0"><i class="bi bi-pencil-square me-2"></i>Edit lead #<span id="qeLeadIdLabel"></span></h5>
-                    <div class="ls-qe-subtitle">
-                        <span id="qeCustomerTitle" class="text-truncate">—</span>
-                        <span id="qeStatusBadge" class="badge bg-light text-dark">—</span>
-                    </div>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <h5 id="qeEditorTitle" class="modal-title">Lead details</h5>
+                <button type="button" id="qeEditorClose" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="sheetQuickEditForm">
-                <div class="modal-body ls-qe-modal-body">
-                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
-                    <input type="hidden" name="lead_id" id="qeLeadId">
-                    <input type="hidden" name="action" value="save_lead">
-                    <input type="hidden" name="ajax" value="1">
-                    <input type="hidden" name="keep_existing_mobile" id="qeKeepExistingMobile" value="0">
-                    <input type="hidden" name="lead_status_new" id="qeLeadStatusNew" value="LEAD">
-                    <?php if (!$canEditAssignment): ?>
-                        <input type="hidden" name="assigned_to" id="qeAssignedToHidden">
-                    <?php endif; ?>
-
-                    <div id="qeReworkAlert" class="alert alert-warning d-none py-2 small mb-2">
-                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                        <strong>Rework required:</strong> <span id="qeReworkReasonText"></span>
-                    </div>
-                    <div id="qeLockedAlert" class="alert alert-secondary d-none py-2 small mb-2">
-                        <i class="bi bi-lock-fill me-1"></i>
-                        <strong>Finalized &amp; locked:</strong> <span id="qeLockedStatusText"></span>. Only Admin or Super Admin can change status.
-                    </div>
-
-                    <ul class="nav nav-tabs ls-qe-tabs" id="qeTabNav" role="tablist">
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link active" type="button" data-bs-toggle="tab" data-bs-target="#qePaneStage" role="tab">Stage</button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#qePaneCustomer" role="tab">Customer</button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#qePaneBank" role="tab">Bank &amp; loan</button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#qePaneNotes" role="tab">Notes</button>
-                        </li>
-                        <?php if (!empty($formCustomColumns)): ?>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#qePaneCustom" role="tab">Custom</button>
-                        </li>
-                        <?php endif; ?>
-                    </ul>
-
-                    <div class="tab-content pt-2">
-                        <div class="tab-pane fade show active" id="qePaneStage" role="tabpanel">
-                            <div class="ls-qe-pane">
-                                <div class="ls-qe-pane-title">Workflow &amp; ownership</div>
-                                <div class="row g-2">
-                                    <?php if ($isSalesMode): ?>
-                                        <div class="col-md-4">
-                                            <label class="form-label">Sales stage</label>
-                                            <select name="lead_stage_new" id="qeSalesStage" class="form-select form-select-sm">
-                                                <?php foreach ($salesStageOptions as $sg): ?>
-                                                    <option value="<?= htmlspecialchars($sg, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($salesStageMeta[$sg]['label'] ?? $sg, ENT_QUOTES, 'UTF-8') ?></option>
-                                                <?php endforeach; ?>
-                                            </select>
-                                        </div>
-                                    <?php else: ?>
-                                        <input type="hidden" name="lead_stage_new" id="qeSalesStageHidden" value="">
-                                    <?php endif; ?>
-                                    <?php if ($isSalesMode): ?>
-                                        <input type="hidden" name="login_case_status" id="qeCaseStatusHidden" value="">
-                                        <input type="hidden" name="login_status" id="qeLoginStatusHidden" value="">
-                                    <?php else: ?>
-                                        <div class="col-md-4">
-                                            <label class="form-label">Login / case status</label>
-                                            <select name="login_case_status" id="qeCaseStatus" class="form-select form-select-sm">
-                                                <option value="">— (sales only)</option>
-                                                <?php foreach ($caseStatusOptions as $st): ?>
-                                                    <option value="<?= htmlspecialchars($st) ?>"><?= htmlspecialchars($caseStatusMeta[$st]['label'] ?? $st) ?></option>
-                                                <?php endforeach; ?>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-4 qe-bank-gated-wrap">
-                                            <label class="form-label">Login status</label>
-                                            <select name="login_status" id="qeLoginStatus" class="form-select form-select-sm qe-bank-gated">
-                                                <option value="">—</option>
-                                                <option value="PENDING">Login pending</option>
-                                                <option value="SUCCESS">Login success</option>
-                                                <option value="REWORK_PENDING">Rework pending</option>
-                                                <option value="REJECTED">Login rejected</option>
-                                            </select>
-                                        </div>
-                                    <?php endif; ?>
-                                    <div class="col-md-4">
-                                        <label class="form-label">Next follow-up</label>
-                                        <input type="date" name="next_followup_at" id="qeNextFollowup" class="form-control form-control-sm">
-                                    </div>
-                                    <div class="col-md-8">
-                                        <label class="form-label">Assigned agent</label>
-                                        <?php if ($canEditAssignment): ?>
-                                            <div class="input-group input-group-sm mb-1">
-                                                <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
-                                                <input type="text" id="qeAssignedSearch" class="form-control" placeholder="Search name, login, role…" autocomplete="off">
-                                            </div>
-                                            <select name="assigned_to" id="qeAssignedSelect" class="form-select form-select-sm">
-                                                <?php foreach ($modalAssignableUsers as $user):
-                                                    $uName = trim((string)($user['NAME'] ?? ''));
-                                                    $uLogin = trim((string)($user['LOGIN_ID'] ?? ''));
-                                                    $uRole = trim((string)($user['ROLE'] ?? ''));
-                                                    $uDisplay = $uName;
-                                                    if ($uLogin !== '') $uDisplay .= ' (@' . $uLogin . ')';
-                                                    if ($uRole !== '') $uDisplay .= ' — ' . $uRole;
-                                                    $uSearch = strtolower($uName . ' ' . $uLogin . ' ' . $uRole);
-                                                ?>
-                                                    <option value="<?= (int)$user['ID'] ?>" data-search="<?= htmlspecialchars($uSearch, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($uDisplay, ENT_QUOTES, 'UTF-8') ?></option>
-                                                <?php endforeach; ?>
-                                            </select>
-                                        <?php else: ?>
-                                            <input type="text" id="qeAssignedReadonly" class="form-control form-control-sm bg-light" readonly value="">
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="tab-pane fade" id="qePaneCustomer" role="tabpanel">
-                            <div class="ls-qe-pane">
-                                <div class="ls-qe-pane-title">Customer profile</div>
-                                <div class="row g-2">
-                                    <div class="col-md-4">
-                                        <label class="form-label">Customer name <span class="text-danger">*</span></label>
-                                        <input type="text" name="customer_name" id="qeCustomerName" class="form-control form-control-sm" required>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label">Mobile <span class="text-danger">*</span></label>
-                                        <input type="text" name="mobile" id="qeMobile" class="form-control form-control-sm" required>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label">Company / employer</label>
-                                        <input type="text" name="company_name" id="qeCompanyName" class="form-control form-control-sm">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label">Net salary</label>
-                                        <input type="text" name="net_salary" id="qeNetSalary" class="form-control form-control-sm">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label">Salary account bank</label>
-                                        <input type="text" name="salary_account" id="qeSalaryAccount" class="form-control form-control-sm">
-                                    </div>
-                                    <div class="col-md-3 qe-bank-gated-wrap">
-                                        <label class="form-label">DSA partner</label>
-                                        <input type="text" name="dsa_name" id="qeDsaName" class="form-control form-control-sm qe-bank-gated">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label">Other info 2</label>
-                                        <input type="text" name="other_info_2" id="qeOtherInfo2" class="form-control form-control-sm">
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label">Other customer information</label>
-                                        <textarea name="other_info" id="qeOtherInfo" class="form-control form-control-sm" rows="2"></textarea>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="tab-pane fade" id="qePaneBank" role="tabpanel">
-                            <div class="ls-qe-pane">
-                                <div class="ls-qe-pane-title">Bank login &amp; loan terms</div>
-                                <div class="row g-2">
-                                    <div class="col-md-3">
-                                        <label class="form-label">Login / sheet date</label>
-                                        <input type="date" name="login_date" id="qeLoginDate" class="form-control form-control-sm">
-                                    </div>
-                                    <div class="col-md-3 qe-bank-gated-wrap">
-                                        <label class="form-label">Submission mode</label>
-                                        <select name="login_mode" id="qeLoginMode" class="form-select form-select-sm qe-bank-gated">
-                                            <option value="">Select mode</option>
-                                            <?php foreach ($loginModeOptions as $m): ?>
-                                                <option value="<?= htmlspecialchars($m) ?>"><?= htmlspecialchars($m) ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label">Target bank</label>
-                                        <input type="text" name="bank_name" id="qeTargetBank" class="form-control form-control-sm" list="lsBankDatalist">
-                                    </div>
-                                    <div class="col-md-3 qe-bank-gated-wrap">
-                                        <label class="form-label">Sanction / disbursed bank</label>
-                                        <input type="text" name="login_bank_name" id="qeLoginBank" class="form-control form-control-sm qe-bank-gated" list="lsBankDatalist">
-                                    </div>
-                                    <div class="col-md-3 qe-bank-gated-wrap">
-                                        <label class="form-label">Login location</label>
-                                        <input type="text" name="login_location" id="qeLocation" class="form-control form-control-sm qe-bank-gated">
-                                    </div>
-                                    <div class="col-md-3 qe-bank-gated-wrap">
-                                        <label class="form-label">Bank RM name</label>
-                                        <input type="text" name="bank_rm_name" id="qeRmName" class="form-control form-control-sm qe-bank-gated">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label">Loan amount</label>
-                                        <input type="text" name="loan_amount" id="qeLoanAmount" class="form-control form-control-sm">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label">Tenure</label>
-                                        <input type="text" name="loan_tenure" id="qeLoanTenure" class="form-control form-control-sm">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label">Loan type</label>
-                                        <input type="text" name="loan_type" id="qeLoanType" class="form-control form-control-sm" list="lsLoanTypeDatalist">
-                                    </div>
-                                    <div class="col-md-3 qe-bank-gated-wrap">
-                                        <label class="form-label">Application no.</label>
-                                        <input type="text" name="loan_app_no" id="qeLoanAppNo" class="form-control form-control-sm qe-bank-gated">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label">Promo / scheme</label>
-                                        <input type="text" name="promo_code" id="qePromoCode" class="form-control form-control-sm">
-                                    </div>
-                                    <div class="col-12">
-                                        <label class="form-label">Balance transfer (BT) details</label>
-                                        <textarea name="bt_details" id="qeBtDetails" class="form-control form-control-sm" rows="2"></textarea>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="tab-pane fade" id="qePaneNotes" role="tabpanel">
-                            <div class="ls-qe-pane">
-                                <div class="ls-qe-pane-title">Disposition &amp; remarks</div>
-                                <label class="form-label">Remark / disposition notes</label>
-                                <textarea name="remarks" id="qeRemarks" class="form-control form-control-sm" rows="4" placeholder="Lead status notes, calling outcome, next steps…"></textarea>
-                            </div>
-                        </div>
-
-                        <?php if (!empty($formCustomColumns)): ?>
-                        <div class="tab-pane fade" id="qePaneCustom" role="tabpanel">
-                            <div class="ls-qe-pane">
-                                <div class="ls-qe-pane-title">Custom fields</div>
-                                <div class="row g-2">
-                                    <?php foreach ($formCustomColumns as $fc):
-                                        $fcKey = (string)($fc['column_key'] ?? '');
-                                        $fcLabel = (string)($fc['display_label'] ?? $fcKey);
-                                        $fcType = (string)($fc['field_type'] ?? 'text');
-                                        $fcReq = ((int)($fc['is_required'] ?? 0) === 1);
-                                        $fcGroup = (string)($fc['editable_group'] ?? 'all');
-                                        $fcOpts = json_decode((string)($fc['options_json'] ?? '[]'), true);
-                                        if (!is_array($fcOpts)) $fcOpts = [];
-                                    ?>
-                                        <div class="col-md-4">
-                                            <label class="form-label">
-                                                <?= htmlspecialchars($fcLabel, ENT_QUOTES, 'UTF-8') ?>
-                                                <?php if ($fcReq): ?><span class="text-danger">*</span><?php endif; ?>
-                                            </label>
-                                            <?php if ($fcType === 'select'): ?>
-                                                <select name="custom_fields[<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-select form-select-sm qe-custom-field" data-custom-key="<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>" data-editable-group="<?= htmlspecialchars($fcGroup, ENT_QUOTES, 'UTF-8') ?>" <?= $fcReq ? 'required' : '' ?>>
-                                                    <option value="">Select</option>
-                                                    <?php foreach ($fcOpts as $optVal): ?>
-                                                        <option value="<?= htmlspecialchars((string)$optVal, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string)$optVal, ENT_QUOTES, 'UTF-8') ?></option>
-                                                    <?php endforeach; ?>
-                                                </select>
-                                            <?php elseif ($fcType === 'textarea'): ?>
-                                                <textarea name="custom_fields[<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-control form-control-sm qe-custom-field" rows="2" data-custom-key="<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>" data-editable-group="<?= htmlspecialchars($fcGroup, ENT_QUOTES, 'UTF-8') ?>" <?= $fcReq ? 'required' : '' ?>></textarea>
-                                            <?php else:
-                                                $htmlType = in_array($fcType, ['number', 'date', 'email'], true) ? $fcType : 'text';
-                                            ?>
-                                                <input type="<?= $htmlType ?>" name="custom_fields[<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>]" class="form-control form-control-sm qe-custom-field" data-custom-key="<?= htmlspecialchars($fcKey, ENT_QUOTES, 'UTF-8') ?>" data-editable-group="<?= htmlspecialchars($fcGroup, ENT_QUOTES, 'UTF-8') ?>" <?= $fcReq ? 'required' : '' ?>>
-                                            <?php endif; ?>
-                                        </div>
-                                    <?php endforeach; ?>
-                                </div>
-                            </div>
-                        </div>
-                        <?php endif; ?>
-                    </div>
-                </div>
-                <div class="modal-footer ls-qe-modal-footer justify-content-between flex-wrap gap-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <div class="d-flex flex-wrap gap-1" id="qeWorkflowButtons"></div>
-                        <a href="#" class="ls-qe-open-full text-decoration-none" id="qeOpenFullLink" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1"></i>Open full record</a>
-                    </div>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
-                        <button type="submit" class="btn btn-primary btn-sm" id="qeSaveBtn"><i class="bi bi-check2-circle me-1"></i>Save changes</button>
-                    </div>
-                </div>
-            </form>
+            <iframe id="qeEditorFrame" title="Lead editor" class="w-100 border-0" style="height: min(78vh, 860px);"></iframe>
         </div>
     </div>
 </div>
@@ -2641,7 +2355,6 @@ $lsUnit = static function (array $summary, string $key): string {
     var CAN_DELETE_LEADS = <?= $canDeleteLeads ? 'true' : 'false' ?>;
     var DELETE_LEAD_URL = <?= json_encode(url('modules/leads/php_scripts/lead_delete.php')) ?>;
     var CAN_MOVE_STAGE = <?= $canMoveStage ? 'true' : 'false' ?>;
-    var CAN_VIEW_FULL_PHONE = <?= $canViewFullPhone ? 'true' : 'false' ?>;
     var KANBAN_STAGES = <?= json_encode(array_values(array_filter(array_map(static fn ($r) => strtoupper(trim((string)($r['stage_key'] ?? ''))), $kanbanStages)))) ?>;
     var IS_SALES_MODE = <?= $isSalesMode ? 'true' : 'false' ?>;
     var LEAD_EXPAND_STEPS = <?= json_encode($leadExpandSteps, JSON_UNESCAPED_UNICODE) ?>;
@@ -2757,7 +2470,6 @@ $lsUnit = static function (array $summary, string $key): string {
     }
 
     var CAN_EDIT_BANK_FIELDS = <?= $canEditBankFields ? 'true' : 'false' ?>;
-    var CAN_EDIT_ASSIGNMENT = <?= $canEditAssignment ? 'true' : 'false' ?>;
     var SALES_STAGE_OPTIONS = <?= json_encode(array_map(static function (string $sg) use ($salesStageMeta): array {
         return ['value' => $sg, 'label' => (string)($salesStageMeta[$sg]['label'] ?? $sg)];
     }, $salesStageOptions), JSON_UNESCAPED_UNICODE) ?>;
@@ -4384,197 +4096,28 @@ $lsUnit = static function (array $summary, string $key): string {
         reloadKanbanBoard();
     }
 
-    function qeDateOnly(val) {
-        if (!val) return '';
-        var s = String(val).trim();
-        return s.length >= 10 ? s.slice(0, 10) : s;
-    }
-
-    function filterQeAssignedOptions() {
-        var term = String($('#qeAssignedSearch').val() || '').trim().toLowerCase();
-        var visible = 0;
-        $('#qeAssignedSelect option').each(function () {
-            var hay = String($(this).data('search') || $(this).text() || '').toLowerCase();
-            var show = term === '' || hay.indexOf(term) !== -1;
-            $(this).toggle(show);
-            if (show) visible++;
-        });
-    }
-
-    // Quick Edit Modal
-    function openQuickEdit(id) {
-        var row = rowCache[id];
-        if (!row) return;
-        $('#qeLeadIdLabel').text(id);
-        $('#qeLeadId').val(id);
-        $('#qeCustomerTitle').text(row.customer_name || 'Unnamed lead');
-        var badgeCls = row.status_badge_class ? String(row.status_badge_class) : 'bg-secondary';
-        $('#qeStatusBadge').attr('class', 'badge ' + badgeCls).text(row.status_label || 'Lead');
-        $('#qeOpenFullLink').attr('href', VIEW_BASE_URL + '?id=' + id);
-        if (CAN_EDIT_ASSIGNMENT) {
-            $('#qeAssignedSelect').val(String(row.assigned_to || 0));
-            $('#qeAssignedSearch').val('');
-            filterQeAssignedOptions();
-        } else {
-            $('#qeAssignedToHidden').val(row.assigned_to || 0);
-            var officerLbl = row.officer_name ? String(row.officer_name) : ('User #' + (row.assigned_to || 0));
-            $('#qeAssignedReadonly').val(officerLbl);
-        }
-        $('#qeLeadStatusNew').val(row.lead_status_new || 'LEAD');
-        $('#qeLoginDate').val(qeDateOnly(row.login_date || row.sheet_date || ''));
-        $('#qeNextFollowup').val(qeDateOnly(row.next_followup_at || ''));
-        $('#qeLoginStatus').val(row.login_status || '');
-        $('#qeLoginStatusHidden').val(row.login_status || '');
-        $('#qeCustomerName').val(row.customer_name || '');
-        if (CAN_VIEW_FULL_PHONE) {
-            $('#qeMobile').val(row.mobile || '').prop('readonly', false);
-            $('#qeKeepExistingMobile').val('0');
-        } else {
-            $('#qeMobile').val(row.mobile_display || '').prop('readonly', true);
-            $('#qeKeepExistingMobile').val('1');
-        }
-        $('#qeCompanyName').val(row.company_name || '');
-        $('#qeNetSalary').val(row.net_salary || '');
-        $('#qeSalaryAccount').val(row.salary_account || '');
-        $('#qeLoanAmount').val(row.loan_amount || '');
-        $('#qeLoanTenure').val(row.loan_tenure || '');
-        $('#qePromoCode').val(row.promo_code || '');
-        $('#qeTargetBank').val(row.bank_name || row.target_bank_name || '');
-        $('#qeLoginBank').val(row.login_bank_name || '');
-        $('#qeSalesStage').val(row.lead_stage_new || 'NEW');
-        $('#qeSalesStageHidden').val(row.lead_stage_new || 'DOC_PICKUP');
-        $('#qeCaseStatus').val(row.login_case_status || '');
-        $('#qeCaseStatusHidden').val(row.login_case_status || '');
-        $('#qeLoginMode').val(row.login_mode || '');
-        $('#qeLoanType').val(row.loan_type || '');
-        $('#qeLoanAppNo').val(row.loan_app_no || '');
-        $('#qeLocation').val(row.login_location || '');
-        $('#qeRmName').val(row.bank_rm_name || '');
-        $('#qeDsaName').val(row.dsa_name || '');
-        $('#qeOtherInfo2').val(row.other_info_2 || '');
-        $('#qeBtDetails').val(row.bt_details || '');
-        $('#qeRemarks').val(row.remarks || '');
-        $('#qeOtherInfo').val(row.other_info || '');
-
-        var lockedForUser = Boolean(row.is_locked_final) && !CAN_OVERRIDE_FINAL;
-        var bankLocked = lockedForUser || !CAN_EDIT_BANK_FIELDS;
-        $('.qe-bank-gated').prop('disabled', bankLocked);
-        if (!CAN_EDIT_BANK_FIELDS) {
-            $('.qe-bank-gated-wrap').attr('title', 'Back Office / TL+ only');
-        }
-
-        if (row.rework_flag && row.rework_reason) {
-            $('#qeReworkReasonText').text(row.rework_reason);
-            $('#qeReworkAlert').removeClass('d-none');
-        } else {
-            $('#qeReworkAlert').addClass('d-none');
-        }
-
-        $('#qeSalesStage, #qeCaseStatus').prop('disabled', lockedForUser);
-        if (lockedForUser) {
-            $('#qeLockedStatusText').text(row.status_label || row.login_case_status || 'FINAL');
-            $('#qeLockedAlert').removeClass('d-none');
-        } else {
-            $('#qeLockedAlert').addClass('d-none');
-        }
-        var customVals = (row.custom_fields && typeof row.custom_fields === 'object') ? row.custom_fields : {};
-        $('.qe-custom-field').each(function () {
-            var $el = $(this);
-            var cKey = String($el.data('custom-key') || '');
-            var grp = String($el.data('editable-group') || 'all');
-            $el.val(customVals[cKey] !== undefined ? customVals[cKey] : '');
-            var groupBlocked = (grp === 'bank_login' && !CAN_EDIT_BANK_FIELDS) || (grp === 'admin_only' && !CAN_OVERRIDE_FINAL);
-            $el.prop('disabled', lockedForUser || groupBlocked || !row.can_edit);
-        });
-        $('#qeSaveBtn').prop('disabled', !row.can_edit);
-        if (!row.can_edit) {
-            $('#sheetQuickEditForm input, #sheetQuickEditForm select, #sheetQuickEditForm textarea').not('[name="csrf_token"],[name="lead_id"],[name="action"],[name="ajax"]').prop('disabled', true);
-        } else {
-            $('#sheetQuickEditForm input, #sheetQuickEditForm select, #sheetQuickEditForm textarea').prop('disabled', false);
-            $('#qeSalesStage, #qeCaseStatus').prop('disabled', lockedForUser);
-            $('.qe-bank-gated').prop('disabled', bankLocked);
-            if (!CAN_VIEW_FULL_PHONE) $('#qeMobile').prop('readonly', true);
-        }
-
-        var firstTab = document.querySelector('#qeTabNav .nav-link');
-        if (firstTab && window.bootstrap && bootstrap.Tab) {
-            bootstrap.Tab.getOrCreateInstance(firstTab).show();
-        }
-
-        var wfHtml = '';
-        var cs = (row.login_case_status || '').toUpperCase();
-        var ss = (row.lead_stage_new || 'NEW').toUpperCase();
-        if (row.can_edit && (!row.is_locked_final || CAN_OVERRIDE_FINAL)) {
-            if (IS_SALES_MODE) {
-                if ((cs === '' || cs === 'REWORK') && (ss === 'DOC_PICKUP' || ss === 'REWORK')) {
-                    wfHtml += '<button type="button" class="btn btn-outline-success btn-sm ls-btn-push-queue" data-id="' + id + '"><i class="bi bi-send-check me-1"></i>Send to Login</button>';
-                }
-            } else {
-                if (cs === '' || cs === 'REWORK') {
-                    wfHtml += '<button type="button" class="btn btn-outline-info btn-sm ls-btn-push-queue" data-id="' + id + '"><i class="bi bi-send-check me-1"></i>Push to Login Queue</button>';
-                }
-                if (row.can_back_office_queue && cs === 'LOGIN_QUEUE') {
-                    wfHtml += '<button type="button" class="btn btn-outline-success btn-sm ls-btn-push-login" data-id="' + id + '"><i class="bi bi-box-arrow-in-right me-1"></i>Push for Login</button>';
-                }
-                if (row.can_back_office_queue && ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].indexOf(cs) !== -1) {
-                    wfHtml += '<button type="button" class="btn btn-outline-warning btn-sm ls-btn-rework" data-id="' + id + '"><i class="bi bi-arrow-counterclockwise me-1"></i>Send to Rework</button>';
-                }
-            }
-        }
-        if (row.can_edit) {
-            wfHtml += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-clone" data-id="' + id + '"><i class="bi bi-bank2 me-1"></i>Copy to Other Bank</button>';
-        }
-        if (CAN_DELETE_LEADS) {
-            wfHtml += '<button type="button" class="btn btn-outline-danger btn-sm ls-btn-delete" data-id="' + id + '" data-name="' + esc(row.customer_name || '') + '"><i class="bi bi-trash me-1"></i>Delete</button>';
-        }
-        $('#qeWorkflowButtons').html(wfHtml);
-
+    function openQuickEdit(id, mode) {
+        const editorUrl = new URL(<?= json_encode(url('modules/leads/lead_editor.php')) ?>, location.href);
+        if (id) editorUrl.searchParams.set('id', id);
+        if (mode !== 'auto') editorUrl.searchParams.set('mode', mode || (IS_SALES_MODE ? 'sales' : 'login'));
+        $('#qeEditorTitle').text(id ? 'Lead #' + id : 'Add new lead');
+        $('#qeEditorFrame').attr('src', editorUrl.href);
         bootstrap.Modal.getOrCreateInstance(document.getElementById('sheetQuickEditModal')).show();
     }
-
-    function submitQuickEditForm() {
-        var wasStageDisabled = $('#qeSalesStage').prop('disabled');
-        var wasCaseDisabled = $('#qeCaseStatus').prop('disabled');
-        $('#qeSalesStage, #qeCaseStatus').prop('disabled', false);
-        var bodyStr = $('#sheetQuickEditForm').serialize();
-        $('#qeSalesStage').prop('disabled', wasStageDisabled);
-        $('#qeCaseStatus').prop('disabled', wasCaseDisabled);
-
-        fetch(UPDATE_URL, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'X-Requested-With': 'XMLHttpRequest'
-            },
-            body: bodyStr
-        })
-        .then(function (r) { return r.json(); })
-        .then(function (j) {
-            if (!j.success) {
-                showToast(extractApiError(j, 'Update failed'), false);
-                return;
-            }
-            var m = bootstrap.Modal.getInstance(document.getElementById('sheetQuickEditModal'));
-            if (m) m.hide();
-            showToast(j.message || 'Lead updated successfully.', true);
-            table.ajax.reload(null, false);
-        })
-        .catch(function () { showToast('Network error saving lead', false); });
+    $('#sheetQuickEditModal').on('hidden.bs.modal', function () {
+        $('#qeEditorFrame').attr('src', 'about:blank');
+        reloadActiveView(false);
+    });
+    const initialEditor = <?= json_encode((string)($_GET['editor'] ?? ''), JSON_HEX_TAG) ?>;
+    if (initialEditor === 'new' || /^[1-9]\d*$/.test(initialEditor)) {
+        $(function () { openQuickEdit(initialEditor === 'new' ? 0 : Number(initialEditor), <?= json_encode((string)($_GET['editor_mode'] ?? 'auto'), JSON_HEX_TAG) ?>); });
     }
-
-    $('#sheetQuickEditForm').on('submit', function (e) {
-        e.preventDefault();
-        var nextCase = ((IS_SALES_MODE ? $('#qeCaseStatusHidden').val() : $('#qeCaseStatus').val()) || '').toUpperCase();
-        var nextStage = ((IS_SALES_MODE ? $('#qeSalesStage').val() : $('#qeSalesStageHidden').val()) || '').toUpperCase();
-        if (!CAN_OVERRIDE_FINAL && (nextCase === 'DISBURSED' || nextCase === 'REJECT' || nextStage === 'REJECT')) {
-            var lbl = (nextCase === 'DISBURSED' || nextCase === 'REJECT') ? nextCase : nextStage;
-            openFinalityWarning(lbl, submitQuickEditForm);
-            return;
-        }
-        submitQuickEditForm();
+    $(document).on('click', 'a[href]', function (event) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || this.pathname !== new URL(VIEW_BASE_URL, location.href).pathname) return;
+        event.preventDefault();
+        openQuickEdit(Number(new URL(this.href).searchParams.get('id')));
     });
 
-    // Row & Modal Action Delegations
     $(document).on('click', '#leadCardsList .ls-btn-view-details', function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -4587,7 +4130,7 @@ $lsUnit = static function (array $summary, string $key): string {
         openQuickEdit(Number($(this).data('id')));
     });
 
-    $(document).on('input', '#qeAssignedSearch', filterQeAssignedOptions);
+
 
     $(document).on('click', '.ls-btn-edit', function () {
         openQuickEdit(Number($(this).data('id')));
