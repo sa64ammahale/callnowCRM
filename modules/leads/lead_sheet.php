@@ -756,6 +756,11 @@ include __DIR__ . '/../../php_scripts/header.php';
     background: #efeaff;
     color: #6d45f9;
 }
+.ls-card-officer {
+    font-size: 0.72rem;
+    color: var(--bs-secondary-color);
+    overflow-wrap: anywhere;
+}
 [data-bs-theme="dark"] .ls-card-type-pill {
     background: rgba(109, 69, 249, 0.22);
     color: #c4b5fd;
@@ -1187,8 +1192,9 @@ include __DIR__ . '/../../php_scripts/header.php';
     padding-top: 0.65rem;
     border-top: 1px solid #e2e8f0;
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
     gap: 0.4rem;
 }
 [data-bs-theme="dark"] .ls-expand-footer {
@@ -3218,6 +3224,7 @@ $lsUnit = static function (array $summary, string $key): string {
         html += '    <div class="ls-card-top-badges">';
         html += '      <span class="ls-card-status-pill" style="background:' + leadPastel(accent) + ';color:' + accent + ';"><i class="bi ' + leadStatusIcon(statusLabel) + '"></i>' + esc(statusLabel) + lockIcon + '</span>';
         html +=        datePill + rwBadge + typePill;
+        html += '      <span class="ls-card-officer">Sales officer: ' + esc(row.officer_name || 'Unassigned') + '</span>';
         html += '    </div>';
         html += '    <a href="' + VIEW_BASE_URL + '?id=' + id + (IS_SALES_MODE ? '&mode=sales' : '&mode=login') + '" class="ls-card-customer">' + esc(row.customer_name || 'Unnamed Lead') + '</a>';
         html += '    <div class="ls-card-sub">' + mobileHtml + (row.company_name && row.login_location ? ('<span>&bull; ' + esc(row.company_name) + '</span>') : '') + '</div>';
