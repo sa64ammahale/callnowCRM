@@ -346,13 +346,17 @@ if ($loan_type_filter !== '') {
 $lWhereSql = "WHERE " . implode(' AND ', $lWhere);
 $lSql = "
     SELECT 
-        l.lead_id, l.cust_id, l.NAME as name, l.MOBILE as mobile, l.COMPANY_NAME as company,
+        l.lead_id, l.cust_id,
+        COALESCE(NULLIF(TRIM(l.NAME), ''), NULLIF(TRIM(m.MAINDATABASE_NAME), ''), CONCAT('Lead #', l.lead_id)) AS name,
+        COALESCE(NULLIF(l.MOBILE, ''), m.MAINDATABASE_MOBILE, '') AS mobile,
+        l.COMPANY_NAME as company,
         l.loan_type, l.loan_amount, l.lead_status_new as pipeline_stage, l.bank_name, l.login_bank_name,
         l.created_at, l.converted_at,
         u.NAME as officer_name,
         t.NAME as team_name,
         s.NAME as supervisor_name
     FROM " . tn('TBL_LEADS') . " l
+    LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
     LEFT JOIN " . tn('TBL_USERS') . " u ON l.assigned_to = u.ID
     LEFT JOIN " . tn('TBL_TEAMS') . " t ON u.TEAM_ID = t.ID
     LEFT JOIN " . tn('TBL_USERS') . " s ON t.SUPERVISOR_ID = s.ID
@@ -651,7 +655,33 @@ $pageTitle = 'Call Reports & Telecalling Performance • CallNow CRM';
 include __DIR__ . '/../../php_scripts/header.php';
 ?>
 
-<div class="container-fluid px-3 py-3">
+<style>
+.reports-page .table-responsive .table {
+    --bs-table-hover-bg: rgba(94, 135, 155, .09);
+    font-variant-numeric: tabular-nums;
+}
+.reports-page .table-responsive .table thead th {
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-emphasis-color);
+    padding: .75rem .65rem;
+    font-size: .75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    border-bottom: 2px solid var(--bs-border-color);
+}
+.reports-page .table-responsive .table tbody td {
+    padding: .65rem;
+    border-color: var(--bs-border-color-translucent);
+}
+.reports-page #leadsReportTable .btn {
+    white-space: nowrap;
+}
+.reports-page #leadsReportTable .report-stage {
+    background: var(--bs-info-bg-subtle);
+    color: var(--bs-info-text-emphasis);
+}
+</style>
+<div class="container-fluid px-3 py-3 reports-page">
     <!-- Module Header -->
     <div class="module-header mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
@@ -1196,7 +1226,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                             <td class="font-monospace fs-xs text-muted">
                                                 <?= $l['cust_id'] ? '#' . $l['cust_id'] : '—' ?>
                                             </td>
-                                            <td><strong class="text-dark fs-xs"><?= htmlspecialchars($l['name']) ?></strong></td>
+                                            <td><strong class="text-dark fs-xs"><?= htmlspecialchars($l['name'], ENT_QUOTES, 'UTF-8') ?></strong></td>
                                             <td>
                                                 <?php $lCanView = canViewFullPhone(); $lMobile = $l['mobile'] ?? ''; ?>
                                                 <?php if ($lCanView || empty($lMobile)): ?>
@@ -1217,7 +1247,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                             <td><span class="badge badge-secondary fs-xs"><?= htmlspecialchars($l['loan_type'] ?: 'Personal Loan') ?></span></td>
                                             <td class="fs-xs fw-bold text-dark"><?= htmlspecialchars($l['loan_amount'] ?: '—') ?></td>
                                             <td>
-                                                <span class="badge badge-purple fs-xs"><?= htmlspecialchars($l['pipeline_stage']) ?></span>
+                                                <span class="badge report-stage fs-xs"><?= htmlspecialchars(ucwords(strtolower(str_replace('_', ' ', $l['pipeline_stage'] ?? '—'))), ENT_QUOTES, 'UTF-8') ?></span>
                                             </td>
                                             <td class="fs-xs text-muted"><?= date('d M Y, h:i A', strtotime($l['converted_at'] ?: $l['created_at'])) ?></td>
                                             <td class="text-center">
