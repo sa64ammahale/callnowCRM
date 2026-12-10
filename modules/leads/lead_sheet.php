@@ -1153,27 +1153,42 @@ include __DIR__ . '/../../php_scripts/header.php';
 .ls-expand-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.75rem 1.25rem;
+    gap: .75rem 1.25rem;
 }
 .ls-expand-col {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
+    min-width: 0;
+    margin: 0;
+    container-type: inline-size;
+}
+.ls-expand-field {
+    display: grid;
+    grid-template-columns: minmax(6rem, 32%) minmax(0, 1fr);
+    align-items: baseline;
+    gap: .1rem .65rem;
+    padding: .48rem 0;
+}
+.ls-expand-field + .ls-expand-field {
+    border-top: 1px solid var(--bs-border-color-translucent);
 }
 .ls-expand-lbl {
-    font-size: 0.62rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    color: #64748b;
+    margin: 0;
+    font-size: .77rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--bs-secondary-color);
 }
 .ls-expand-val {
-    font-size: 0.8rem;
-    color: #0f172a;
-    word-break: break-word;
+    margin: 0;
+    font-size: .93rem;
+    font-weight: 650;
+    line-height: 1.4;
+    color: var(--bs-emphasis-color);
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
 }
-[data-bs-theme="dark"] .ls-expand-val {
-    color: #e2e8f0;
+.ls-expand-val a { font-weight: inherit; }
+@container (max-width: 16rem) {
+    .ls-expand-field { grid-template-columns: minmax(0, 1fr); padding-block: .35rem; }
 }
 .ls-expand-footer {
     margin-top: 0.85rem;
@@ -2041,7 +2056,7 @@ $lsUnit = static function (array $summary, string $key): string {
             ?>
             <div class="ls-inline-search-wrap">
                 <i class="bi bi-search"></i>
-                <input type="text" id="lsFilterSearch" class="form-control" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search name, mobile, ID...">
+                <input type="text" id="lsFilterSearch" class="form-control" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search application no., name, mobile or ID" aria-label="Search by application number, customer name, mobile number or lead ID">
             </div>
             <div class="ls-filter-actions">
                 <button type="button" id="lsSearchBtn" class="btn ls-search-btn">
@@ -2732,7 +2747,7 @@ $lsUnit = static function (array $summary, string $key): string {
     }
 
     function renderExpandField(label, valueHtml) {
-        return '<div class="ls-expand-field"><div class="ls-expand-lbl">' + esc(label) + '</div><div class="ls-expand-val">' + (valueHtml || '—') + '</div></div>';
+        return '<div class="ls-expand-field"><dt class="ls-expand-lbl">' + esc(label) + '</dt><dd class="ls-expand-val">' + (valueHtml || '—') + '</dd></div>';
     }
 
     function truncateExpandText(str, maxLen) {
@@ -2774,16 +2789,16 @@ $lsUnit = static function (array $summary, string $key): string {
         var noteText = noteParts.join(' · ');
         var reworkVal = row.rework_flag ? (row.rework_reason || 'Rework flagged') : '—';
 
-        var colA = '<div class="ls-expand-col">' +
+        var colA = '<dl class="ls-expand-col">' +
             renderExpandField('Customer', esc(row.customer_name || '—')) +
             renderExpandField('Mobile', renderExpandPhoneHtml(row)) +
             renderExpandField('Company', esc(row.company_name || '—')) +
             renderExpandField('Location', esc(row.login_location || '—')) +
             renderExpandField('Login date', esc(row.login_date || '—')) +
             renderExpandField('Sheet date', esc(row.sheet_date || '—')) +
-            '</div>';
+            '</dl>';
 
-        var colB = '<div class="ls-expand-col">' +
+        var colB = '<dl class="ls-expand-col">' +
             renderExpandField('Loan amount', esc(row.loan_amount || '—')) +
             renderExpandField('Tenure', esc(row.loan_tenure || '—')) +
             renderExpandField('Net salary', esc(row.net_salary || '—')) +
@@ -2791,9 +2806,9 @@ $lsUnit = static function (array $summary, string $key): string {
             renderExpandField('App no.', esc(row.loan_app_no || '—')) +
             renderExpandField('Promo', esc(row.promo_code || '—')) +
             renderExpandField('Remarks / notes', truncateExpandText(noteText, 160)) +
-            '</div>';
+            '</dl>';
 
-        var colC = '<div class="ls-expand-col">' +
+        var colC = '<dl class="ls-expand-col">' +
             renderExpandField('Bank', esc(row.bank_name || '—')) +
             renderExpandField('Login mode', esc(String(row.login_mode || '—'))) +
             renderExpandField('RM', esc(row.bank_rm_name || '—')) +
@@ -2801,7 +2816,7 @@ $lsUnit = static function (array $summary, string $key): string {
             renderExpandField('Team', esc(row.team_name || '—')) +
             renderExpandField('TSA', esc(row.tsa_display || '—')) +
             renderExpandField('Rework', esc(reworkVal)) +
-            '</div>';
+            '</dl>';
 
         var editId = Number(row.lead_id);
         var salesStage = String(row.lead_stage_new || 'NEW').toUpperCase();

@@ -346,11 +346,13 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
             OR COALESCE(l.bank_rm_name, '') LIKE ?
             OR COALESCE(u.NAME, '') LIKE ?
             OR COALESCE(sup.NAME, '') LIKE ?
+            OR CAST(l.lead_id AS CHAR) = ?
         )";
-        $facetTypes .= str_repeat('s', 12);
+        $facetTypes .= str_repeat('s', 13);
         for ($i = 0; $i < 12; $i++) {
             $facetValues[] = $like;
         }
+        $facetValues[] = $search;
     }
 
     $baseSqlWhere = 'WHERE ' . implode(' AND ', $baseWhere);
