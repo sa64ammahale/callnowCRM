@@ -1649,15 +1649,15 @@ include __DIR__ . '/../../php_scripts/header.php';
     background-color: #212534;
 }
 #lsKanbanContainer {
-    background-color: #11131c;
-    border: 1px solid #262b3d;
+    background-color: #101923;
+    border: 1px solid #303e4e;
     border-radius: 0.5rem;
     padding: 0.75rem;
     color: #e2e8f0;
 }
 #lsKanbanContainer .pl-toolbar {
-    background: #171923;
-    border: 1px solid #262b3d;
+    background: #16212e;
+    border: 1px solid #303e4e;
     margin-bottom: 0.65rem;
     color: #cbd5e1;
 }
@@ -1666,17 +1666,26 @@ include __DIR__ . '/../../php_scripts/header.php';
     color: #cbd5e1;
 }
 #lsKanbanContainer .pl-drag-instruction {
-    background: rgba(109, 69, 249, 0.18);
-    color: #c4b5fd;
-    border: 1px solid rgba(139, 92, 246, 0.35);
+    background: #233347;
+    color: #c6dbef;
+    border: 1px solid #374b60;
 }
 #lsKanbanContainer .pl-col {
-    background: #171923;
-    border: 1px solid #262b3d;
+    --stage-accent: color-mix(in srgb, var(--stage-color) 48%, #b6c6d3);
+    background: #16212e;
+    border: 1px solid #303e4e;
 }
 #lsKanbanContainer .pl-col-head {
-    background: #0f111a;
-    border-bottom: 1px solid #262b3d;
+    background: #1b2938 !important;
+    border-top-color: var(--stage-accent) !important;
+    border-bottom: 1px solid #303e4e;
+}
+#lsKanbanContainer .pl-col-icon,
+#lsKanbanContainer .pl-stage-count,
+#lsKanbanContainer .pl-empty-bubble {
+    color: var(--stage-accent);
+    background: #243244 !important;
+    border: 1px solid #354456 !important;
 }
 #lsKanbanContainer .pl-col-title {
     color: #f8fafc;
@@ -1685,19 +1694,23 @@ include __DIR__ . '/../../php_scripts/header.php';
     color: #94a3b8;
 }
 #lsKanbanContainer .pl-col-body {
-    background: #171923;
+    background: #16212e;
 }
 #lsKanbanContainer .pl-col-body.is-drop-target {
     background: rgba(109, 69, 249, 0.12);
     outline: 2px dashed #8b5cf6;
 }
 #lsKanbanContainer .pl-card {
-    background: #212534;
-    border-color: #2d3348;
+    background: #223041 !important;
+    border: 1px solid #384859 !important;
+    border-left: 3px solid var(--stage-accent) !important;
+    box-shadow: 0 2px 5px rgb(0 0 0 / 14%) !important;
     color: #e2e8f0;
 }
 #lsKanbanContainer .pl-card:hover {
-    border-color: #6d45f9;
+    background: #283849 !important;
+    border-color: #5d7186 !important;
+    border-left-color: var(--stage-accent) !important;
 }
 #lsKanbanContainer .pl-card-title,
 #lsKanbanContainer .pl-card-title a {
@@ -1705,7 +1718,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 #lsKanbanContainer .pl-card-title:hover,
 #lsKanbanContainer .pl-card-title a:hover {
-    color: #c4b5fd;
+    color: #c6dbef;
 }
 #lsKanbanContainer .pl-card-sub,
 #lsKanbanContainer .pl-card-meta,
@@ -1727,9 +1740,9 @@ include __DIR__ . '/../../php_scripts/header.php';
     border-color: #475569;
 }
 #lsKanbanContainer .pl-badge-loan {
-    background-color: #3b0764;
-    color: #d8b4fe;
-    border-color: #6b21a8;
+    background: #243e41 !important;
+    color: #b4e3d9 !important;
+    border-color: #39595b !important;
 }
 #lsKanbanContainer .pl-badge-type {
     background-color: #334155;
@@ -1742,7 +1755,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     border-color: #b91c1c;
 }
 #lsKanbanContainer .pl-card-detail .bg-light {
-    background-color: #171923 !important;
+    background-color: #16212e !important;
     color: #cbd5e1 !important;
     border-color: #2d3348 !important;
 }
@@ -2138,19 +2151,20 @@ $lsUnit = static function (array $summary, string $key): string {
                 }
                 $stLabel = (string)($stRow['display_label'] ?? $stKey);
                 $stColor = trim((string)($stRow['color_hex'] ?? '#6d45f9'));
+                $stColor = preg_match('/^#[0-9a-f]{6}$/i', $stColor) ? $stColor : '#64748b';
                 $stIcon = trim((string)($stRow['icon'] ?? 'bi-circle'));
                 $stDesc = trim((string)($stRow['description'] ?? ''));
                 ?>
-                <section class="pl-col" data-status="<?= htmlspecialchars($stKey, ENT_QUOTES, 'UTF-8') ?>">
-                    <div class="pl-col-head" style="border-top-color: <?= htmlspecialchars($stColor, ENT_QUOTES, 'UTF-8') ?>;">
+                <section class="pl-col" style="--stage-color: <?= $stColor ?>;" data-status="<?= htmlspecialchars($stKey, ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="pl-col-head">
                         <div class="pl-col-head-top">
                             <div class="pl-col-title-wrap">
-                                <span class="pl-col-icon" style="background-color: rgba(255,255,255,0.08); color: <?= htmlspecialchars($stColor, ENT_QUOTES, 'UTF-8') ?>;">
+                                <span class="pl-col-icon">
                                     <i class="bi <?= htmlspecialchars($stIcon, ENT_QUOTES, 'UTF-8') ?>"></i>
                                 </span>
                                 <span class="pl-col-title"><?= htmlspecialchars($stLabel, ENT_QUOTES, 'UTF-8') ?></span>
                             </div>
-                            <span class="pl-col-count-badge pl-stage-count" data-stage="<?= htmlspecialchars($stKey, ENT_QUOTES, 'UTF-8') ?>" style="background-color: rgba(255,255,255,0.08); color: <?= htmlspecialchars($stColor, ENT_QUOTES, 'UTF-8') ?>; border: 1px solid <?= htmlspecialchars($stColor, ENT_QUOTES, 'UTF-8') ?>;">
+                            <span class="pl-col-count-badge pl-stage-count" data-stage="<?= htmlspecialchars($stKey, ENT_QUOTES, 'UTF-8') ?>">
                                 0
                             </span>
                         </div>
@@ -2161,7 +2175,7 @@ $lsUnit = static function (array $summary, string $key): string {
                     <div class="pl-col-body" data-stage="<?= htmlspecialchars($stKey, ENT_QUOTES, 'UTF-8') ?>">
                         <div class="pl-cards-container"></div>
                         <div class="pl-empty">
-                            <div class="pl-empty-bubble" style="background-color: rgba(255,255,255,0.06); color: <?= htmlspecialchars($stColor, ENT_QUOTES, 'UTF-8') ?>;">
+                            <div class="pl-empty-bubble">
                                 <i class="bi <?= htmlspecialchars($stIcon, ENT_QUOTES, 'UTF-8') ?>"></i>
                             </div>
                             <div class="pl-empty-text">No leads in this stage</div>
