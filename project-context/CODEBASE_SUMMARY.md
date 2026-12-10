@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Shared CRM typography and stage timeline
+- The CRM interface uses Poppins. Expanded lead cards in both sheets use a connected timeline with a status pill, stage date, and earlier visits for repeated stages.
+
 ## Stage-specific required fields
 - Configure system and custom fields in Leads Customizer under Sheet & Form Columns. Add and Edit Lead validate configured requirements for the destination sales or login stage, in addition to built-in requirements. The stage list is stored in lead_custom_columns.required_stages.
 

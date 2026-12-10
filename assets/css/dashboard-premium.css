@@ -321,7 +321,7 @@
     font-weight: 800;
     color: var(--dash-text-primary);
     line-height: 1.15;
-    font-family: 'JetBrains Mono', 'Plus Jakarta Sans', monospace;
+    font-family: var(--font-sans);
     letter-spacing: -0.03em;
     margin-bottom: 6px;
 }
@@ -712,7 +712,7 @@
     font-size: 17px;
     font-weight: 800;
     color: var(--dash-text-primary);
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--font-sans);
     line-height: 1;
 }
 .dash-donut-center-lbl {
@@ -824,7 +824,7 @@
     font-size: 20px;
     font-weight: 800;
     color: var(--dash-text-primary);
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--font-sans);
     line-height: 1.1;
 }
 

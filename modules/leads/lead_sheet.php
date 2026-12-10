@@ -722,7 +722,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     margin-bottom: 0.3rem;
 }
 .ls-card-id {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 0.73rem;
     font-weight: 700;
     color: var(--text-primary, #1e293b);
@@ -1075,59 +1075,81 @@ include __DIR__ . '/../../php_scripts/header.php';
     box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.25);
 }
 .ls-stage-rail {
-    font-family: "Segoe UI", Roboto, Arial, sans-serif;
+    container-type: inline-size;
+    font-family: var(--font-sans);
+    border-bottom: 1px solid var(--bs-border-color);
+    padding: .7rem 0 1rem;
     margin-bottom: 1rem;
 }
 .ls-stage-track {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
-    gap: .45rem;
+    grid-template-columns: repeat(var(--stage-count), minmax(0, 1fr));
+    row-gap: 1rem;
 }
 .ls-stage-item {
-    --stage-ink: var(--bs-secondary-color);
     min-width: 0;
-    border: 1px solid var(--bs-border-color);
-    border-top: 3px solid var(--stage-line, var(--bs-border-color));
-    border-radius: .6rem;
-    background: var(--bs-body-bg);
-    padding: .65rem .6rem;
+    position: relative;
+    padding-right: .5rem;
+    --marker: #607d8b;
+    --pill-bg: var(--bs-tertiary-bg);
+    --pill-text: var(--bs-secondary-color);
+}
+.ls-stage-item.is-done { --marker: #26833a; --pill-bg: var(--bs-success-bg-subtle); --pill-text: var(--bs-success-text-emphasis); }
+.ls-stage-item.is-active { --marker: #3379bc; --pill-bg: var(--bs-primary-bg-subtle); --pill-text: var(--bs-primary-text-emphasis); }
+.ls-stage-item.is-closed { --marker: #ab454b; --pill-bg: var(--bs-danger-bg-subtle); --pill-text: var(--bs-danger-text-emphasis); }
+.ls-stage-node {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    background: var(--marker);
+    color: white;
+    border-radius: 50%;
+}
+.ls-stage-item:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: .875rem;
+    left: 2rem;
+    right: .25rem;
+    height: 2px;
+    background: var(--marker);
+}
+.ls-stage-item.is-active::after { background: #89949a; }
+.ls-stage-label {
+    margin: .45rem 0 .35rem;
+    color: var(--bs-emphasis-color);
+    font-size: .93rem;
+    line-height: 1.35;
+    font-weight: 500;
     overflow-wrap: anywhere;
 }
-.ls-stage-item.is-done {
-    --stage-line: #399579;
-    --stage-ink: var(--bs-success-text-emphasis);
-}
-.ls-stage-item.is-active {
-    --stage-line: #4879b5;
-    --stage-ink: var(--bs-primary-text-emphasis);
-    background: var(--bs-tertiary-bg);
-}
-.ls-stage-item.is-closed {
-    --stage-line: #b85f69;
-    --stage-ink: var(--bs-danger-text-emphasis);
-}
 .ls-stage-cap {
-    display: flex;
-    align-items: center;
-    gap: .35rem;
-    font-size: .8rem;
-    color: var(--stage-ink);
-    line-height: 1.3;
-}
-.ls-stage-label {
-    margin: .38rem 0 .28rem;
-    color: var(--bs-emphasis-color);
-    font-size: 1rem;
-    line-height: 1.2;
-    font-weight: 600;
+    display: inline-block;
+    border: 1px solid var(--marker);
+    border-radius: 2rem;
+    background: var(--pill-bg);
+    color: var(--pill-text);
+    padding: .12rem .45rem;
+    font-size: .75rem;
 }
 .ls-stage-date, .ls-stage-history {
     color: var(--bs-secondary-color);
     font-size: .8rem;
     font-variant-numeric: tabular-nums;
-    line-height: 1.4;
+    line-height: 1.45;
+    margin-top: .4rem;
 }
 .ls-stage-history summary { cursor: pointer; }
+@container (max-width: 64rem) {
+    .ls-stage-track { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ls-stage-item:nth-child(3n)::after { display: none; }
+}
+@container (max-width: 33rem) {
+    .ls-stage-track { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ls-stage-item:nth-child(3n):not(:last-child)::after { display: block; }
+    .ls-stage-item:nth-child(2n)::after { display: none !important; }
+}
 .ls-expand-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2727,16 +2749,17 @@ $lsUnit = static function (array $summary, string $key): string {
         var stageDatesMap = row.stage_dates || {};
         var milestoneDates = { LOGIN_QUEUE: row.pushed_to_login_at, LOGIN: row.login_submitted_at };
         if (activeKey === 'DISBURSED' || activeKey === 'REJECT') milestoneDates[activeKey] = row.locked_at;
-        var railHtml = '<div class="ls-stage-rail"><div class="ls-stage-track" role="list" aria-label="Lead stage history">';
+        var railHtml = '<div class="ls-stage-rail"><div class="ls-stage-track" style="--stage-count:' + stepsForRow.length + '" role="list" aria-label="Lead stage history">';
         stepsForRow.forEach(function (step, i) {
             var state = leadExpandStepState(i, activeIndex, activeKey);
             var entries = Array.isArray(stageDatesMap[step.key]) ? stageDatesMap[step.key] : [];
             var dates = entries.map(function (entry) { return entry && typeof entry === 'object' ? entry.at : entry; }).filter(Boolean).sort().reverse();
             if (!dates.length && milestoneDates[step.key]) dates.push(milestoneDates[step.key]);
-            var icon = state === 'done' ? 'bi-check-circle' : String(step.icon || 'bi-circle');
+            var icon = state === 'done' ? 'bi-check-lg' : String(step.icon || 'bi-circle');
             railHtml += '<div class="ls-stage-item is-' + state + '" role="listitem">';
-            railHtml += '<div class="ls-stage-cap"><i class="bi ' + esc(icon) + '" aria-hidden="true"></i>' + leadExpandStepCaption(state) + '</div>';
+            railHtml += '<div class="ls-stage-node" aria-hidden="true"><i class="bi ' + esc(icon) + '"></i></div>';
             railHtml += '<div class="ls-stage-label">' + esc(step.label) + '</div>';
+            railHtml += '<div class="ls-stage-cap">' + leadExpandStepCaption(state) + '</div>';
             railHtml += '<div class="ls-stage-date">' + (dates.length ? formatLeadExpandDateTime(dates[0]) : 'No date recorded') + '</div>';
             if (dates.length > 1) {
                 railHtml += '<details class="ls-stage-history"><summary>Earlier visits (' + (dates.length - 1) + ')</summary>';

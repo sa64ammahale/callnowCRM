@@ -1094,14 +1094,14 @@ document.addEventListener('DOMContentLoaded', function() {
                             boxWidth: 10,
                             boxHeight: 10,
                             usePointStyle: true,
-                            font: { size: 10.5, family: 'Plus Jakarta Sans', weight: '600' },
+                            font: { size: 10.5, family: 'Poppins', weight: '600' },
                             color: '#64748B'
                         }
                     },
                     tooltip: {
                         backgroundColor: '#1E293B',
-                        titleFont: { size: 11, family: 'Plus Jakarta Sans', weight: '700' },
-                        bodyFont: { size: 11, family: 'Plus Jakarta Sans' },
+                        titleFont: { size: 11, family: 'Poppins', weight: '700' },
+                        bodyFont: { size: 11, family: 'Poppins' },
                         padding: 10,
                         cornerRadius: 8,
                         displayColors: true
@@ -1111,7 +1111,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     x: {
                         grid: { display: false },
                         ticks: {
-                            font: { size: 10.5, family: 'Plus Jakarta Sans' },
+                            font: { size: 10.5, family: 'Poppins' },
                             color: '#94A3B8'
                         }
                     },
@@ -1119,7 +1119,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         beginAtZero: true,
                         grid: { color: '#F1F5F9' },
                         ticks: {
-                            font: { size: 10, family: 'JetBrains Mono' },
+                            font: { size: 10, family: 'Poppins' },
                             color: '#94A3B8',
                             precision: 0
                         }
@@ -1166,8 +1166,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     },
                     tooltip: {
                         backgroundColor: '#1E293B',
-                        titleFont: { size: 11, family: 'Plus Jakarta Sans', weight: '700' },
-                        bodyFont: { size: 11, family: 'Plus Jakarta Sans' },
+                        titleFont: { size: 11, family: 'Poppins', weight: '700' },
+                        bodyFont: { size: 11, family: 'Poppins' },
                         padding: 10,
                         cornerRadius: 8,
                         callbacks: {
