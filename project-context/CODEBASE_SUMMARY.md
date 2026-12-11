@@ -3,7 +3,7 @@
 ## Web and Android notifications
 - The navbar bell and Workspace Notifications use one tenant inbox. Lead triggers enqueue successful stage and assignment changes. Profile and follow-up reminders are reconciled on authenticated reads. Urgent announcements support acknowledgement and defer-until-tomorrow.
 - Android uses the bearer-authenticated telecaller/notifications and telecaller/notifications/action endpoints while foregrounded. Web and mobile share read, archive and acknowledgement state.
-- On an existing tenant run `php scripts/notification_worker.php COMPANY_CODE --install` once. Configure the same command without --install every five minutes per active tenant. The job evaluates full-day dial and lead targets after 18:00 IST. Exhaustion requires both poor performance and no callable numbers, and is restricted to Admins with database access. The local Incredit worker uses Windows Task Scheduler.
+- Web and API login, notification access, and the scheduled worker automatically check each tenant against `database/notifications.sql` and restore missing notification tables, columns, indexes and lead triggers. Concurrent repairs use a database-specific advisory lock. Configure `php scripts/notification_worker.php COMPANY_CODE` every five minutes per active tenant for scheduled alerts. The optional `--install` flag runs schema repair alone. The job evaluates full-day dial and lead targets after 18:00 IST. Exhaustion requires both poor performance and no callable numbers, and is restricted to Admins with database access. The local Incredit worker uses Windows Task Scheduler.
 
 
 ## Login Queue visibility

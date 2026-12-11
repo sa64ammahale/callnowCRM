@@ -498,6 +498,12 @@ function crmRunSchemaNullHeal(mysqli $link): bool
 
 function ensureDailySchemaNullHeal(mysqli $link): bool
 {
+    require_once __DIR__ . '/notification_schema.php';
+    try {
+        ensureNotificationSchema($link);
+    } catch (Throwable $e) {
+        error_log('Notification schema repair failed: ' . $e->getMessage());
+    }
     static $done = [];
     $dbRes = mysqli_query($link, 'SELECT DATABASE() AS db_name');
     $dbRow = $dbRes ? mysqli_fetch_assoc($dbRes) : null;

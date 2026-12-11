@@ -2,6 +2,7 @@
 require_once __DIR__.'/php_scripts/auth.php';
 require_once __DIR__.'/php_scripts/notification_service.php';
 requireRole(['Manager','Admin','Super Admin']);
+ensureNotificationSchema($link);
 $actor=noticeUser($link,USER_ID);
 $branch = isSuperAdmin() ? (int)($_POST['branch']??$_GET['branch']??0) : (isAdmin() ? USER_ID : (int)$actor['admin_id']);
 $branches=noticeRows($link,"SELECT ID,NAME FROM users WHERE ROLE='Admin' AND STATUS='Active' ORDER BY NAME");

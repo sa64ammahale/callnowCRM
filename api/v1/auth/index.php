@@ -655,6 +655,7 @@ function handleMobileProfileUpdate(mysqli $link, int $userId, array $input): voi
 
     require_once __DIR__ . '/../../../php_scripts/notification_service.php';
     try {
+        ensureNotificationSchema($link);
         noticeProfile($link, $userId);
     } catch (Throwable $e) {
         error_log('Notification profile refresh failed: ' . $e->getMessage());

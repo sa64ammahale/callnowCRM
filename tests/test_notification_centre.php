@@ -20,7 +20,7 @@ try {
         if (str_starts_with($table,'crm_notification') || $table==='crm_announcements') continue;
         $link->query("CREATE TABLE `$table` LIKE `$source`.`$table`");
     }
-    foreach (explode(';',file_get_contents(__DIR__.'/../database/notifications.sql')) as $sql) if(trim($sql)!=='') $link->query($sql);
+    ensureNotificationSchema($link);
     foreach ([1=>'Super Admin',2=>'Admin',3=>'Manager',4=>'Supervisor',5=>'Back Office',6=>'Officer',7=>'Admin',8=>'Officer'] as $id=>$role) {
         noticeQuery($link,"INSERT INTO users (ID,ROLE,NAME,LOGIN_ID,PASSWORD,MOBILE,admin_id,manager_id,TEAM_ID,supervisor_id,STATUS) VALUES (?,?, 'Fixture User',?,'unused','9876543210',?,?,?,?, 'Active')",'issiiii',[$id,$role,"fixture$id@example.test",$id>=7?7:2,$id===6?3:null,$id===6?10:null,$id===6?4:null]);
         foreach (['view_sales_leads','view_login_sheet','manage_database','view_reports'] as $perm) {
@@ -50,6 +50,10 @@ try {
     checkNotification(count($get(4,'lead'))===1,'Rework alerts direct supervisor');
     $entry=$get(6,'lead')[0];
     noticeInbox($link,6,['action'=>'archive','id'=>$entry['id']]);
+    $link->query('ALTER TABLE crm_notifications DROP COLUMN snooze_until, DROP INDEX recipient_order');
+    $link->query('DROP TRIGGER crm_notify_lead_update');
+    ensureNotificationSchema($link);
+    checkNotification(notificationSchemaRepairs($link)===[], 'partial notification schema repaired');
     checkNotification(count(noticeInbox($link,6,['view'=>'archived'])['items'])===1,'archived state persists');
     $link->query("INSERT INTO crm_announcements(author_id,branch_id,title,body,urgent,status) VALUES(2,2,'Urgent','Test',1,'published')");
     $announcement=$link->insert_id;

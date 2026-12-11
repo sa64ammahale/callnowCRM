@@ -9,10 +9,9 @@ require_once __DIR__.'/../php_scripts/config.php';
 if (!resolveTenant($argv[1])) throw new RuntimeException('Unknown or inactive tenant');
 date_default_timezone_set('Asia/Kolkata');
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+require_once __DIR__.'/../php_scripts/notification_schema.php';
+ensureNotificationSchema($link);
 if (($argv[2]??'')==='--install') {
-    foreach (explode(';',file_get_contents(__DIR__.'/../database/notifications.sql')) as $statement) {
-        if (trim($statement)!=='') $link->query($statement);
-    }
     echo "Notification schema installed.\n";
     exit;
 }

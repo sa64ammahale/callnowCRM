@@ -201,6 +201,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
                         $type = "success";
                         require_once __DIR__ . '/php_scripts/notification_service.php';
                         try {
+                            ensureNotificationSchema($link);
                             noticeProfile($link, USER_ID);
                         } catch (Throwable $e) {
                             error_log('Notification profile refresh failed: ' . $e->getMessage());

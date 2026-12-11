@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/hierarchy_engine.php';
+require_once __DIR__ . '/notification_schema.php';
 
 function noticeQuery(mysqli $db, string $sql, string $types = '', array $values = []): mysqli_stmt {
     $stmt = $db->prepare($sql);
@@ -172,6 +173,7 @@ function noticeUpdate(mysqli $db, array $user, string $action, int $id): array {
 }
 
 function noticeInbox(mysqli $db, int $id, array $input): array {
+    ensureNotificationSchema($db);
     $user = noticeUser($db, $id);
     if (!$user) throw new DomainException('Account unavailable.', 403);
     if (!empty($input['action'])) return noticeUpdate($db, $user, (string)$input['action'], (int)($input['id'] ?? 0));

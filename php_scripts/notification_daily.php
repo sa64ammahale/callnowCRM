@@ -23,6 +23,7 @@ function noticeExhausted(mysqli $db, array $officers): bool {
 }
 
 function noticeRunDaily(mysqli $db, bool $immediate = false, ?DateTimeImmutable $clock = null): void {
+    ensureNotificationSchema($db);
     $zone = new DateTimeZone('Asia/Kolkata');
     $clock = ($clock ?? new DateTimeImmutable('now', $zone))->setTimezone($zone);
     $day = $clock->format('Y-m-d');
