@@ -507,6 +507,15 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
                         $insFollow->close();
                     }
                 }
+                if ($leadId > 0 && trim((string)$notes) !== '') {
+                    $insNote = $link->prepare("INSERT INTO " . tn('TBL_LEAD_NOTES') . " (lead_id, user_id, note, created_at) VALUES (?, ?, ?, NOW())");
+                    if ($insNote) {
+                        $noteBody = 'Call note: ' . trim((string)$notes);
+                        $insNote->bind_param('iis', $leadId, $userId, $noteBody);
+                        $insNote->execute();
+                        $insNote->close();
+                    }
+                }
             } else {
                 $leadId = (int)$existingL['lead_id'];
                 $updLead = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET 
@@ -535,6 +544,15 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
                         $insFollow->bind_param('iisiiss', $leadId, $mainCustId, $source, $callLogId, $userId, $nextFollowup, $notes);
                         $insFollow->execute();
                         $insFollow->close();
+                    }
+                }
+                if ($leadId > 0 && trim((string)$notes) !== '') {
+                    $insNote = $link->prepare("INSERT INTO " . tn('TBL_LEAD_NOTES') . " (lead_id, user_id, note, created_at) VALUES (?, ?, ?, NOW())");
+                    if ($insNote) {
+                        $noteBody = 'Call note: ' . trim((string)$notes);
+                        $insNote->bind_param('iis', $leadId, $userId, $noteBody);
+                        $insNote->execute();
+                        $insNote->close();
                     }
                 }
             }

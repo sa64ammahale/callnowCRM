@@ -1807,11 +1807,14 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         if ($newLeadId > 0 && $nextFollowupAt !== null) {
             ensureOpenLeadFollowupIfDateProvided($link, $newLeadId, $userId, $nextFollowupAt, $remarksText);
         }
+        if ($newLeadId > 0 && trim((string)$remarksText) !== '') {
+            addLeadAuditNote($link, $newLeadId, $userId, 'Initial remarks: ' . trim((string)$remarksText));
+        }
 
         logActivity($link, $userId, $isNew ? 'API_LEAD_CREATED' : 'API_LEAD_UPDATED', 
             ($isNew ? "Created lead" : "Updated existing lead") . " for $name ($mobile) in $source", 
-            (string)$createdId, 
-            $source === 'TEMP' ? 'TBL_TEMP' : 'TBL_MAIN'
+            (string)($newLeadId > 0 ? $newLeadId : $createdId), 
+            $newLeadId > 0 ? tn('TBL_LEADS') : ($source === 'TEMP' ? 'TBL_TEMP' : 'TBL_MAIN')
         );
 
         $salesMeta = leadSalesStageMeta();
@@ -1968,14 +1971,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
 
     $nextFollowup = !empty($input['next_followup']) ? date('Y-m-d H:i:s', strtotime($input['next_followup'])) : null;
     if ($nextFollowup) {
-        $fStmt = $link->prepare("INSERT INTO " . tn('TBL_LEAD_FOLLOWUPS') . " (lead_id, client_contact_id, contact_source, user_id, followup_at, note, status, created_at) VALUES (?, ?, 'MAIN', ?, ?, ?, 'OPEN', NOW())");
-        if ($fStmt) {
-            $fNote = $remarks ?: "Follow-up for {$newStageOut} stage";
-            $fStmt->bind_param('iiiss', $realLeadId, $custId, $userId, $nextFollowup, $fNote);
-            $fStmt->execute();
-            $fStmt->close();
-        }
-        syncLeadNextFollowupMeta($link, $realLeadId);
+        ensureOpenLeadFollowupIfDateProvided($link, $realLeadId, $userId, $nextFollowup, $remarks ?: "Follow-up for {$newStageOut} stage");
     }
 
     apiSuccess([
@@ -1990,6 +1986,41 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         'updated_by' => $userId,
         'updated_at' => date('Y-m-d H:i:s')
     ]);
+
+} elseif (preg_match('#^/leads/(\d+)/notes/?$#', $relativePath, $matches)) {
+    $noteLeadId = (int)$matches[1];
+    $lead = fetchLeadRecordById($link, $noteLeadId);
+    if (!$lead || !canViewLead($link, $lead)) {
+        apiError(404, 'Lead not found or access denied');
+    }
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        $rows = [];
+        $ns = $link->prepare("SELECT n.id, n.lead_id, n.user_id, n.note, n.created_at, u.NAME AS author FROM " . tn('TBL_LEAD_NOTES') . " n LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = n.user_id WHERE n.lead_id = ? ORDER BY n.created_at ASC, n.id ASC");
+        if ($ns) {
+            $ns->bind_param('i', $noteLeadId);
+            $ns->execute();
+            $res = $ns->get_result();
+            while ($res && ($r = $res->fetch_assoc())) {
+                $rows[] = $r;
+            }
+            $ns->close();
+        }
+        apiSuccess(['notes' => $rows]);
+    } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (!canEditLead($lead)) {
+            apiError(403, 'This lead is not in your tray');
+        }
+        $input = getJsonInput();
+        $noteText = trim((string)($input['note'] ?? ''));
+        if ($noteText === '') {
+            apiError(422, 'Note text is required');
+        }
+        addLeadAuditNote($link, $noteLeadId, $userId, $noteText);
+        logActivity($link, $userId, 'REMARK', "Added note on lead #$noteLeadId", (string)$noteLeadId, tn('TBL_LEADS'));
+        apiSuccess(['message' => 'Note added successfully'], 201);
+    } else {
+        apiError(405, 'Method not allowed');
+    }
 
 } elseif (preg_match('#^/leads/(\d+)$#', $relativePath, $matches)) {
     $leadId = (int)$matches[1];
@@ -2316,6 +2347,31 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             $lUpd->close();
         }
 
+        $targetLeadIdForHistory = $isCrmLead ? $leadId : 0;
+        if ($targetLeadIdForHistory <= 0) {
+            $lLookup = $link->prepare("SELECT lead_id FROM " . tn('TBL_LEADS') . " WHERE cust_id = ? ORDER BY lead_id DESC LIMIT 1");
+            if ($lLookup) {
+                $lLookup->bind_param('i', $leadId);
+                $lLookup->execute();
+                $lRow = $lLookup->get_result()->fetch_assoc();
+                $lLookup->close();
+                if ($lRow) $targetLeadIdForHistory = (int)$lRow['lead_id'];
+            }
+        }
+        if ($targetLeadIdForHistory > 0) {
+            $rawFollowup = trim((string)($input['next_followup_at'] ?? $input['next_followup'] ?? ''));
+            if ($rawFollowup !== '') {
+                $normFu = normalizeFollowupDate($rawFollowup);
+                if ($normFu !== null) {
+                    ensureOpenLeadFollowupIfDateProvided($link, $targetLeadIdForHistory, $userId, $normFu, $otherInfo);
+                }
+            }
+            if (trim((string)$otherInfo) !== '') {
+                addLeadAuditNote($link, $targetLeadIdForHistory, $userId, 'Remark updated: ' . trim((string)$otherInfo));
+            }
+            logActivity($link, $userId, 'API_LEAD_UPDATED', "Updated lead #{$targetLeadIdForHistory} via API", (string)$targetLeadIdForHistory, tn('TBL_LEADS'));
+        }
+
         apiSuccess(['message' => 'Lead updated successfully']);
     } elseif ($_SERVER['REQUEST_METHOD'] === 'DELETE') {
         $leadCreationTime = null;
@@ -2357,14 +2413,32 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
 
         $todayStr = date('Y-m-d');
         $delCountStmt = $link->prepare("SELECT COUNT(*) as c FROM " . tn('TBL_ACTIVITY_LOG') . " 
-            WHERE USER_ID = ? AND ACTION_TYPE = 'LEAD_DELETED' AND DATE(LOG_TIME) = ?");
-        $delCountStmt->bind_param('is', $userId, $todayStr);
+            WHERE USER_ID = ? AND ACTION_TYPE IN ('DELETE', 'LEAD_DELETED') AND TARGET_TABLE IN (?, 'TBL_LEADS', 'TBL_MAIN', 'TBL_TEMP') AND DATE(LOG_TIME) = ?");
+        $tblLeadsForDel = tn('TBL_LEADS');
+        $delCountStmt->bind_param('iss', $userId, $tblLeadsForDel, $todayStr);
         $delCountStmt->execute();
         $delCount = (int)$delCountStmt->get_result()->fetch_assoc()['c'];
         $delCountStmt->close();
 
         if ($delCount >= 2) {
             apiError(429, 'Daily lead deletion limit reached. You cannot delete more than 2 leads in a single day.');
+        }
+
+        if ($isCrmLead) {
+            foreach ([tn('TBL_LEAD_NOTES'), tn('TBL_LEAD_FOLLOWUPS'), tn('TBL_LEAD_ASSIGNMENTS')] as $childTbl) {
+                $cDel = $link->prepare("DELETE FROM {$childTbl} WHERE lead_id = ?");
+                if ($cDel) {
+                    $cDel->bind_param('i', $leadId);
+                    $cDel->execute();
+                    $cDel->close();
+                }
+            }
+            $detach = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET parent_lead_id = NULL WHERE parent_lead_id = ?");
+            if ($detach) {
+                $detach->bind_param('i', $leadId);
+                $detach->execute();
+                $detach->close();
+            }
         }
 
         $delLeadStmt = $link->prepare("DELETE FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? OR cust_id = ?");

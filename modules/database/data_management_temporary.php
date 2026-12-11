@@ -174,6 +174,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $ok = mysqli_stmt_execute($stmt);
         if ($ok) {
             $affected = mysqli_stmt_affected_rows($stmt);
+            mysqli_stmt_close($stmt);
+            $tblCallLogs = tn('TBL_CALL_LOGS');
+            $checkTable = mysqli_query($link, "SHOW TABLES LIKE '" . mysqli_real_escape_string($link, $tblCallLogs) . "'");
+            if ($checkTable && mysqli_num_rows($checkTable) > 0) {
+                $idSql = implode(',', $ids);
+                mysqli_query(
+                    $link,
+                    "UPDATE {$tblCallLogs} cl
+                     JOIN " . tn('TBL_TEMP') . " t ON cl.record_id = t.ID AND cl.source = 'TEMP'
+                     JOIN " . tn('TBL_MAIN') . " m ON t.CUST_MOBILE = m.MAINDATABASE_MOBILE
+                     SET cl.record_id = m.ID, cl.client_contact_id = m.ID, cl.source = 'MAIN'
+                     WHERE t.ID IN ({$idSql})"
+                );
+            }
             logActivity($link, $current_user_id, 'TRANSFER', 'Transferred to TBL_MAIN', implode(',', $ids), tn('TBL_TEMP'));
             respond_json(['success' => true, 'affected' => $affected]);
         } else {
@@ -233,7 +247,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $migrateSql = "UPDATE " . $tblCallLogs . " cl
                         JOIN " . tn('TBL_TEMP') . " t ON cl.record_id = t.ID AND cl.source = 'TEMP'
                         JOIN " . tn('TBL_MAIN') . " m ON t.CUST_MOBILE = m.MAINDATABASE_MOBILE
-                        SET cl.record_id = m.ID, cl.source = 'MAIN'";
+                        SET cl.record_id = m.ID, cl.client_contact_id = m.ID, cl.source = 'MAIN'";
                     $migrateStmt = mysqli_prepare($link, $migrateSql);
                     if ($migrateStmt) {
                         mysqli_stmt_execute($migrateStmt);

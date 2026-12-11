@@ -129,7 +129,9 @@ try {
         'dsa_name' => trim((string)($_POST['dsa_name'] ?? '')),
         'other_info' => trim((string)($_POST['other_info'] ?? '')),
         'other_info_2' => trim((string)($_POST['other_info_2'] ?? ($leadRow['other_info_2'] ?? ''))),
-        'next_followup_at' => normalizeFollowupDate($_POST['next_followup_at'] ?? null),
+        'next_followup_at' => array_key_exists('next_followup_at', $_POST)
+            ? normalizeFollowupDate($_POST['next_followup_at'])
+            : ($leadRow['next_followup_at'] ?? null),
         'login_status' => trim((string)($_POST['login_status'] ?? '')),
         'rework_flag' => (int)($_POST['rework_flag'] ?? $leadRow['rework_flag'] ?? 0),
         'rework_stage' => trim((string)($_POST['rework_stage'] ?? $leadRow['rework_stage'] ?? ''))
@@ -429,6 +431,35 @@ try {
 
     if ($nextFollowupAt !== null && trim((string)$nextFollowupAt) !== '') {
         ensureOpenLeadFollowupIfDateProvided($link, $leadId, (int)($assignedTo ?: USER_ID), $nextFollowupAt, (string)$remarks);
+    }
+
+    $prevRemarks = trim((string)($leadRow['remarks'] ?? ''));
+    if ($remarks !== '' && $remarks !== $prevRemarks) {
+        $noteStmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_LEAD_NOTES') . " (lead_id, user_id, note, created_at) VALUES (?, ?, ?, NOW())");
+        if ($noteStmt) {
+            $noteBody = 'Remark updated: ' . $remarks;
+            $uidActor = (int)USER_ID;
+            mysqli_stmt_bind_param($noteStmt, 'iis', $leadId, $uidActor, $noteBody);
+            mysqli_stmt_execute($noteStmt);
+            mysqli_stmt_close($noteStmt);
+        }
+    }
+
+    $prevAssignedTo = (int)($leadRow['assigned_to'] ?? 0);
+    $prevTeamId = (int)($leadRow['team_id'] ?? 0);
+    if ($assignedTo > 0 && $assignedTo !== $prevAssignedTo) {
+        $asgStmt = mysqli_prepare(
+            $link,
+            "INSERT INTO " . tn('TBL_LEAD_ASSIGNMENTS') . " (lead_id, from_user_id, to_user_id, from_team_id, to_team_id, reason, created_at) VALUES (?, ?, ?, ?, ?, 'Lead updated', NOW())"
+        );
+        if ($asgStmt) {
+            $fromUserParam = $prevAssignedTo > 0 ? $prevAssignedTo : null;
+            $fromTeamParam = $prevTeamId > 0 ? $prevTeamId : null;
+            $toTeamParam = $teamId > 0 ? $teamId : null;
+            mysqli_stmt_bind_param($asgStmt, 'iiiii', $leadId, $fromUserParam, $assignedTo, $fromTeamParam, $toTeamParam);
+            mysqli_stmt_execute($asgStmt);
+            mysqli_stmt_close($asgStmt);
+        }
     }
 
     logActivity(

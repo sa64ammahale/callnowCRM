@@ -143,6 +143,7 @@ if ($action === 'move_stage') {
                 api_error('Failed to update sales stage', 500);
             }
 
+            addLeadAuditNote($link, $leadId, $actorId, "Sales stage moved from {$prevStage} to {$newStage} via Sales Pipeline");
             logActivity($link, USER_ID, 'UPDATE', "Moved lead #{$leadId} from {$prevStage} to {$newStage} via Sales Pipeline", (string)$leadId, tn('TBL_LEADS'));
         } else {
             $isFinalNow = isLeadLockedFinal($lead) ? 1 : 0;
@@ -185,6 +186,7 @@ if ($action === 'move_stage') {
                 }
                 $isFinalNow = 0;
 
+                addLeadAuditNote($link, $leadId, $actorId, "Moved from {$prevStage} to Pre-Login REWORK ({$reworkReason}) via Login Pipeline");
                 logActivity($link, USER_ID, 'UPDATE', "Moved lead #{$leadId} from {$prevStage} to Pre-Login REWORK ({$reworkReason}) via Login Pipeline", (string)$leadId, tn('TBL_LEADS'));
             } else {
                 $isFinalNow = in_array($newCaseStatus, ['DISBURSED', 'REJECT'], true) ? 1 : 0;
@@ -218,6 +220,7 @@ if ($action === 'move_stage') {
                     api_error('Failed to update login case status', 500);
                 }
 
+                addLeadAuditNote($link, $leadId, $actorId, "Case status moved from {$prevStage} to {$newStage} via Login Pipeline");
                 logActivity($link, USER_ID, 'UPDATE', "Moved lead #{$leadId} from {$prevStage} to {$newStage} via Login Pipeline", (string)$leadId, tn('TBL_LEADS'));
             }
         } else {

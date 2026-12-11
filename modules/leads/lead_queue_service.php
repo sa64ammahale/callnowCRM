@@ -58,22 +58,6 @@ function updateLeadSalesStage(mysqli $link, int $leadId, string $newStage, int $
         return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
     }
 
-    $cloneTargetBank = trim((string)($overrides['login_bank_name'] ?? ''));
-    $cloneTargetAppNo = trim((string)($overrides['loan_app_no'] ?? ''));
-    if (function_exists('findDuplicateLeadForCustomer')) {
-        $dupClone = findDuplicateLeadForCustomer(
-            $link,
-            (int)($lead['cust_id'] ?? 0),
-            (string)($lead['MOBILE'] ?? ''),
-            $cloneTargetBank,
-            $cloneTargetBank,
-            $cloneTargetAppNo
-        );
-        if (!empty($dupClone['conflict_lead'])) {
-            return ['ok' => false, 'code' => 409, 'message' => (string)$dupClone['error']];
-        }
-    }
-
     if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole, $lead)) {
         return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Your role cannot edit this stage.'];
     }
@@ -140,22 +124,6 @@ function pushLeadToLoginQueue(mysqli $link, int $leadId, int $actorId, string $a
     $lead = fetchLeadRecordById($link, $leadId);
     if (!$lead) {
         return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
-    }
-
-    $cloneTargetBank = trim((string)($overrides['login_bank_name'] ?? ''));
-    $cloneTargetAppNo = trim((string)($overrides['loan_app_no'] ?? ''));
-    if (function_exists('findDuplicateLeadForCustomer')) {
-        $dupClone = findDuplicateLeadForCustomer(
-            $link,
-            (int)($lead['cust_id'] ?? 0),
-            (string)($lead['MOBILE'] ?? ''),
-            $cloneTargetBank,
-            $cloneTargetBank,
-            $cloneTargetAppNo
-        );
-        if (!empty($dupClone['conflict_lead'])) {
-            return ['ok' => false, 'code' => 409, 'message' => (string)$dupClone['error']];
-        }
     }
 
     if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole, $lead)) {
@@ -228,22 +196,6 @@ function sendLeadToRework(mysqli $link, int $leadId, int $actorId, string $actor
         return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
     }
 
-    $cloneTargetBank = trim((string)($overrides['login_bank_name'] ?? ''));
-    $cloneTargetAppNo = trim((string)($overrides['loan_app_no'] ?? ''));
-    if (function_exists('findDuplicateLeadForCustomer')) {
-        $dupClone = findDuplicateLeadForCustomer(
-            $link,
-            (int)($lead['cust_id'] ?? 0),
-            (string)($lead['MOBILE'] ?? ''),
-            $cloneTargetBank,
-            $cloneTargetBank,
-            $cloneTargetAppNo
-        );
-        if (!empty($dupClone['conflict_lead'])) {
-            return ['ok' => false, 'code' => 409, 'message' => (string)$dupClone['error']];
-        }
-    }
-
     if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole, $lead)) {
         return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Your role cannot edit this stage.'];
     }
@@ -296,22 +248,6 @@ function pushLeadToBankLogin(mysqli $link, int $leadId, int $actorId, string $ac
     $lead = fetchLeadRecordById($link, $leadId);
     if (!$lead) {
         return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
-    }
-
-    $cloneTargetBank = trim((string)($overrides['login_bank_name'] ?? ''));
-    $cloneTargetAppNo = trim((string)($overrides['loan_app_no'] ?? ''));
-    if (function_exists('findDuplicateLeadForCustomer')) {
-        $dupClone = findDuplicateLeadForCustomer(
-            $link,
-            (int)($lead['cust_id'] ?? 0),
-            (string)($lead['MOBILE'] ?? ''),
-            $cloneTargetBank,
-            $cloneTargetBank,
-            $cloneTargetAppNo
-        );
-        if (!empty($dupClone['conflict_lead'])) {
-            return ['ok' => false, 'code' => 409, 'message' => (string)$dupClone['error']];
-        }
     }
 
     if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole, $lead)) {
@@ -390,22 +326,6 @@ function updateLeadCaseStatus(mysqli $link, int $leadId, string $newCaseStatus, 
     $lead = fetchLeadRecordById($link, $leadId);
     if (!$lead) {
         return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
-    }
-
-    $cloneTargetBank = trim((string)($overrides['login_bank_name'] ?? ''));
-    $cloneTargetAppNo = trim((string)($overrides['loan_app_no'] ?? ''));
-    if (function_exists('findDuplicateLeadForCustomer')) {
-        $dupClone = findDuplicateLeadForCustomer(
-            $link,
-            (int)($lead['cust_id'] ?? 0),
-            (string)($lead['MOBILE'] ?? ''),
-            $cloneTargetBank,
-            $cloneTargetBank,
-            $cloneTargetAppNo
-        );
-        if (!empty($dupClone['conflict_lead'])) {
-            return ['ok' => false, 'code' => 409, 'message' => (string)$dupClone['error']];
-        }
     }
 
     if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole, $lead)) {
@@ -858,6 +778,10 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
 
         if ($leadId > 0 && $nextFollowupAt !== null && trim((string)$nextFollowupAt) !== '') {
             ensureOpenLeadFollowupIfDateProvided($link, $leadId, (int)($assignedTo ?: $actorId), $nextFollowupAt, (string)$remarks);
+        }
+
+        if ($leadId > 0 && trim((string)$remarks) !== '') {
+            addLeadAuditNote($link, $leadId, $actorId, 'Initial remarks: ' . trim((string)$remarks));
         }
 
         logActivity(

@@ -150,7 +150,7 @@ $filteredSql = "
     JOIN " . tn('TBL_USERS') . " u ON cl.user_id = u.ID
     LEFT JOIN " . tn('TBL_TEMP') . " t ON cl.source = 'TEMP' AND cl.record_id = t.ID
     LEFT JOIN " . tn('TBL_MAIN') . " m ON cl.source = 'MAIN' AND cl.record_id = m.ID
-    LEFT JOIN " . tn('TBL_LEADS') . " l ON cl.source = 'LEADS' AND cl.record_id = l.lead_id
+    LEFT JOIN " . tn('TBL_LEADS') . " l ON l.lead_id = COALESCE(cl.lead_id, CASE WHEN cl.source = 'LEADS' THEN cl.record_id ELSE NULL END)
     $whereSql
 ";
 $filteredStmt = mysqli_prepare($link, $filteredSql);
@@ -203,7 +203,7 @@ $dataSql = "
     JOIN " . tn('TBL_USERS') . " u ON cl.user_id = u.ID
     LEFT JOIN " . tn('TBL_TEMP') . " t ON cl.source = 'TEMP' AND cl.record_id = t.ID
     LEFT JOIN " . tn('TBL_MAIN') . " m ON cl.source = 'MAIN' AND cl.record_id = m.ID
-    LEFT JOIN " . tn('TBL_LEADS') . " l ON cl.source = 'LEADS' AND cl.record_id = l.lead_id
+    LEFT JOIN " . tn('TBL_LEADS') . " l ON l.lead_id = COALESCE(cl.lead_id, CASE WHEN cl.source = 'LEADS' THEN cl.record_id ELSE NULL END)
     $whereSql
     $orderSql
 ";

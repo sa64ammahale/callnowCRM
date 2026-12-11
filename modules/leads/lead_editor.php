@@ -135,6 +135,10 @@ if ($isCreateMode) {
     $notes = [];
     $followups = [];
     $callLogs = [];
+    $auditLogs = [];
+    $assignmentLogs = [];
+    $stageTimeline = [];
+    $lineageLeadIds = [];
     $leadCustomFields = is_array($_POST['custom_fields'] ?? null) ? $_POST['custom_fields'] : [];
 } else {
     $accessCondition = getLeadAccessCondition($link, 'l');
@@ -179,44 +183,195 @@ if ($isCreateMode) {
     $currentSalesStage = strtoupper(trim((string)($lead['lead_stage_new'] ?? 'NEW')));
     $currentCaseStatus = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
 
+    $lineageLeadIds = [$leadId];
+    $parentWalkId = (int)($lead['parent_lead_id'] ?? 0);
+    $parentStageDatesList = [];
+    for ($hop = 0; $hop < 5 && $parentWalkId > 0 && !in_array($parentWalkId, $lineageLeadIds, true); $hop++) {
+        $lineageLeadIds[] = $parentWalkId;
+        $pStmt = mysqli_prepare($link, "SELECT lead_id, parent_lead_id, stage_dates FROM " . tn('TBL_LEADS') . " WHERE lead_id = ? LIMIT 1");
+        if (!$pStmt) {
+            break;
+        }
+        mysqli_stmt_bind_param($pStmt, 'i', $parentWalkId);
+        mysqli_stmt_execute($pStmt);
+        $pRow = mysqli_stmt_get_result($pStmt)->fetch_assoc();
+        mysqli_stmt_close($pStmt);
+        if (!$pRow) {
+            break;
+        }
+        if (!empty($pRow['stage_dates'])) {
+            $parentStageDatesList[(int)$pRow['lead_id']] = decodeLeadStageDates($pRow['stage_dates']);
+        }
+        $parentWalkId = (int)($pRow['parent_lead_id'] ?? 0);
+    }
+    $cStmt = mysqli_prepare($link, "SELECT lead_id FROM " . tn('TBL_LEADS') . " WHERE parent_lead_id = ?");
+    if ($cStmt) {
+        mysqli_stmt_bind_param($cStmt, 'i', $leadId);
+        mysqli_stmt_execute($cStmt);
+        $cRes = mysqli_stmt_get_result($cStmt);
+        while ($cRes && ($cRow = mysqli_fetch_assoc($cRes))) {
+            $cid = (int)$cRow['lead_id'];
+            if ($cid > 0 && !in_array($cid, $lineageLeadIds, true)) {
+                $lineageLeadIds[] = $cid;
+            }
+        }
+        mysqli_stmt_close($cStmt);
+    }
+    $lineageSql = implode(',', array_map('intval', $lineageLeadIds));
+
     $notes = [];
-    $ns = mysqli_prepare($link, "SELECT n.*, u.NAME AS author FROM " . tn('TBL_LEAD_NOTES') . " n LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = n.user_id WHERE n.lead_id = ? ORDER BY n.created_at ASC");
+    $ns = mysqli_query($link, "SELECT n.*, u.NAME AS author FROM " . tn('TBL_LEAD_NOTES') . " n LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = n.user_id WHERE n.lead_id IN ({$lineageSql}) ORDER BY n.created_at ASC, n.id ASC");
     if ($ns) {
-        mysqli_stmt_bind_param($ns, 'i', $leadId);
-        mysqli_stmt_execute($ns);
-        $nr = mysqli_stmt_get_result($ns);
-        while ($nr && $row = mysqli_fetch_assoc($nr)) $notes[] = $row;
-        mysqli_stmt_close($ns);
+        while ($row = mysqli_fetch_assoc($ns)) $notes[] = $row;
     }
 
     $followups = [];
-    $fs = mysqli_prepare($link, "SELECT * FROM " . tn('TBL_LEAD_FOLLOWUPS') . " WHERE lead_id = ? ORDER BY followup_at ASC");
+    $leadCustId = (int)($lead['cust_id'] ?? 0);
+    $fuWhere = "f.lead_id IN ({$lineageSql})";
+    if ($leadCustId > 0) {
+        $fuWhere .= " OR ((f.lead_id IS NULL OR f.lead_id = 0) AND f.client_contact_id = {$leadCustId})";
+    }
+    $fs = mysqli_query($link, "SELECT f.*, u.NAME AS owner_name, cu.NAME AS completed_by_name FROM " . tn('TBL_LEAD_FOLLOWUPS') . " f LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = f.user_id LEFT JOIN " . tn('TBL_USERS') . " cu ON cu.ID = f.completed_by WHERE {$fuWhere} ORDER BY f.followup_at ASC, f.id ASC");
     if ($fs) {
-        mysqli_stmt_bind_param($fs, 'i', $leadId);
-        mysqli_stmt_execute($fs);
-        $fr = mysqli_stmt_get_result($fs);
-        while ($fr && $row = mysqli_fetch_assoc($fr)) $followups[] = $row;
-        mysqli_stmt_close($fs);
+        while ($row = mysqli_fetch_assoc($fs)) $followups[] = $row;
     }
 
     $callLogs = [];
-    $leadCustId = (int)($lead['cust_id'] ?? 0);
-    $cls = mysqli_prepare($link, "
-        SELECT cl.*, u.NAME as officer_name 
+    $callConditions = ["cl.lead_id IN ({$lineageSql})"];
+    if ($leadCustId > 0) {
+        $callConditions[] = "cl.client_contact_id = {$leadCustId}";
+        $callConditions[] = "(cl.record_id = {$leadCustId} AND cl.source = 'MAIN')";
+    }
+    $rawLeadMob = trim((string)($lead['mobile'] ?? ''));
+    if ($rawLeadMob !== '' && $rawLeadMob !== 'N/A') {
+        $digits = preg_replace('/\D+/', '', $rawLeadMob);
+        $last10 = strlen($digits) >= 10 ? substr($digits, -10) : $digits;
+        $mobVariants = array_values(array_unique(array_filter([$rawLeadMob, $digits, $last10, $last10 !== '' ? '+91' . $last10 : '', $last10 !== '' ? '91' . $last10 : ''])));
+        if (!empty($mobVariants)) {
+            $mobPh = implode(',', array_fill(0, count($mobVariants), '?'));
+            $mobTypes = str_repeat('s', count($mobVariants));
+            $mainMatchIds = [];
+            $mMobStmt = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE IN ({$mobPh})");
+            if ($mMobStmt) {
+                mysqli_stmt_bind_param($mMobStmt, $mobTypes, ...$mobVariants);
+                mysqli_stmt_execute($mMobStmt);
+                $mRes = mysqli_stmt_get_result($mMobStmt);
+                while ($mRes && ($mr = mysqli_fetch_assoc($mRes))) $mainMatchIds[] = (int)$mr['ID'];
+                mysqli_stmt_close($mMobStmt);
+            }
+            if (!empty($mainMatchIds)) {
+                $mIdsSql = implode(',', array_map('intval', $mainMatchIds));
+                $callConditions[] = "(cl.record_id IN ({$mIdsSql}) AND cl.source = 'MAIN')";
+                $callConditions[] = "(cl.client_contact_id IN ({$mIdsSql}))";
+            }
+            $tempMatchIds = [];
+            $tMobStmt = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_TEMP') . " WHERE CUST_MOBILE IN ({$mobPh})");
+            if ($tMobStmt) {
+                mysqli_stmt_bind_param($tMobStmt, $mobTypes, ...$mobVariants);
+                mysqli_stmt_execute($tMobStmt);
+                $tRes = mysqli_stmt_get_result($tMobStmt);
+                while ($tRes && ($tr = mysqli_fetch_assoc($tRes))) $tempMatchIds[] = (int)$tr['ID'];
+                mysqli_stmt_close($tMobStmt);
+            }
+            if (!empty($tempMatchIds)) {
+                $tIdsSql = implode(',', array_map('intval', $tempMatchIds));
+                $callConditions[] = "(cl.record_id IN ({$tIdsSql}) AND cl.source = 'TEMP')";
+            }
+        }
+    }
+    $callWhere = implode(' OR ', $callConditions);
+    $cls = mysqli_query($link, "
+        SELECT cl.*, u.NAME as officer_name
         FROM " . tn('TBL_CALL_LOGS') . " cl
         LEFT JOIN " . tn('TBL_USERS') . " u ON cl.user_id = u.ID
-        WHERE cl.lead_id = ? 
-           OR (cl.client_contact_id = ? AND cl.source IN ('MAIN', 'TEMP'))
-           OR (cl.record_id = ? AND cl.source IN ('MAIN', 'TEMP'))
+        WHERE {$callWhere}
         ORDER BY COALESCE(cl.call_time, cl.created_at) DESC
     ");
     if ($cls) {
-        mysqli_stmt_bind_param($cls, 'iii', $leadId, $leadCustId, $leadCustId);
-        mysqli_stmt_execute($cls);
-        $clr = mysqli_stmt_get_result($cls);
-        while ($clr && $row = mysqli_fetch_assoc($clr)) $callLogs[] = $row;
-        mysqli_stmt_close($cls);
+        while ($row = mysqli_fetch_assoc($cls)) $callLogs[] = $row;
     }
+
+    $assignmentLogs = [];
+    $asgRes = mysqli_query($link, "
+        SELECT la.*, fu.NAME AS from_user_name, tu.NAME AS to_user_name,
+               COALESCE(NULLIF(ft.NAME, ''), NULLIF(ft.TEAM_NAME, ''), '') AS from_team_name,
+               COALESCE(NULLIF(tt.NAME, ''), NULLIF(tt.TEAM_NAME, ''), '') AS to_team_name
+        FROM " . tn('TBL_LEAD_ASSIGNMENTS') . " la
+        LEFT JOIN " . tn('TBL_USERS') . " fu ON fu.ID = la.from_user_id
+        LEFT JOIN " . tn('TBL_USERS') . " tu ON tu.ID = la.to_user_id
+        LEFT JOIN " . tn('TBL_TEAMS') . " ft ON ft.ID = la.from_team_id
+        LEFT JOIN " . tn('TBL_TEAMS') . " tt ON tt.ID = la.to_team_id
+        WHERE la.lead_id IN ({$lineageSql})
+        ORDER BY la.created_at DESC, la.id DESC
+    ");
+    if ($asgRes) {
+        while ($row = mysqli_fetch_assoc($asgRes)) $assignmentLogs[] = $row;
+    }
+
+    $auditLogs = [];
+    $tblLeadsName = mysqli_real_escape_string($link, tn('TBL_LEADS'));
+    $idConds = [];
+    foreach ($lineageLeadIds as $lidItem) {
+        $lidInt = (int)$lidItem;
+        $idConds[] = "FIND_IN_SET('{$lidInt}', REPLACE(COALESCE(al.AFFECTED_IDS, ''), ' ', '')) > 0";
+    }
+    $idCondSql = implode(' OR ', $idConds);
+    $alRes = mysqli_query($link, "
+        SELECT al.*, COALESCE(NULLIF(al.actor_name, ''), u.NAME, 'System') AS actor_display
+        FROM " . tn('TBL_ACTIVITY_LOG') . " al
+        LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = al.USER_ID
+        WHERE al.TARGET_TABLE IN ('{$tblLeadsName}', 'leads_table', 'TBL_LEADS')
+          AND ({$idCondSql})
+        ORDER BY al.LOG_TIME DESC, al.LOG_ID DESC
+        LIMIT 50
+    ");
+    if ($alRes) {
+        while ($row = mysqli_fetch_assoc($alRes)) $auditLogs[] = $row;
+    }
+
+    $stageTimeline = [];
+    $allStageMeta = array_merge(leadSalesStageMeta(), leadLoginCaseStatusMeta());
+    $stageUserIds = [];
+    $collectStageEntries = static function (array $decodedMap, int $srcLeadId) use (&$stageTimeline, &$stageUserIds, $allStageMeta): void {
+        foreach ($decodedMap as $stKey => $entries) {
+            if (!is_array($entries)) continue;
+            $label = (string)($allStageMeta[$stKey]['label'] ?? $stKey);
+            foreach ($entries as $entry) {
+                $at = (string)($entry['at'] ?? '');
+                $ts = strtotime($at);
+                if ($ts === false) continue;
+                $byId = (int)($entry['by'] ?? 0);
+                if ($byId > 0) $stageUserIds[$byId] = true;
+                $stageTimeline[] = [
+                    'stage_key' => $stKey,
+                    'stage_label' => $label,
+                    'at' => $at,
+                    'ts' => $ts,
+                    'by' => $byId,
+                    'source_lead_id' => $srcLeadId,
+                ];
+            }
+        }
+    };
+    $collectStageEntries(decodeLeadStageDates($lead['stage_dates'] ?? null), $leadId);
+    foreach ($parentStageDatesList as $pLid => $pDecoded) {
+        $collectStageEntries($pDecoded, (int)$pLid);
+    }
+    if (!empty($stageUserIds)) {
+        $uIdsSql = implode(',', array_map('intval', array_keys($stageUserIds)));
+        $uNameMap = [];
+        $suRes = mysqli_query($link, "SELECT ID, NAME FROM " . tn('TBL_USERS') . " WHERE ID IN ({$uIdsSql})");
+        if ($suRes) {
+            while ($ur = mysqli_fetch_assoc($suRes)) {
+                $uNameMap[(int)$ur['ID']] = (string)$ur['NAME'];
+            }
+        }
+        foreach ($stageTimeline as &$stItem) {
+            $stItem['by_name'] = $uNameMap[$stItem['by']] ?? ($stItem['by'] > 0 ? 'User #' . $stItem['by'] : 'System');
+        }
+        unset($stItem);
+    }
+    usort($stageTimeline, static fn(array $a, array $b): int => $b['ts'] <=> $a['ts']);
 }
 
 $flashMessage = $_SESSION['success_message'] ?? '';
@@ -840,6 +995,8 @@ include __DIR__ . '/../../php_scripts/header.php';
                     <span><i class="bi bi-chat-left-text text-primary me-2"></i>Activity, notes &amp; calls</span>
                     <span class="ms-auto d-inline-flex align-items-center gap-2">
                         <span class="badge bg-light text-secondary border"><?= count($notes) ?> notes</span>
+                        <span class="badge bg-light text-secondary border"><?= count($callLogs) ?> calls</span>
+                        <span class="badge bg-light text-secondary border"><?= count($followups) ?> follow-ups</span>
                         <i class="bi bi-chevron-down lv-collapse-chevron text-muted"></i>
                     </span>
                 </button>
@@ -854,11 +1011,16 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <?php else: ?>
                                 <?php foreach ($notes as $n): ?>
                                     <div class="p-2 bg-surface border rounded mb-1">
-                                        <div class="d-flex justify-content-between small text-muted mb-1" style="font-size:0.6875rem;">
-                                            <strong><?= htmlspecialchars($n['author'] ?? 'System') ?></strong>
-                                            <span><?= htmlspecialchars(date('d M Y, h:i A', strtotime($n['created_at']))) ?></span>
+                                        <div class="d-flex justify-content-between align-items-center small text-muted mb-1" style="font-size:0.6875rem;">
+                                            <span>
+                                                <strong><?= htmlspecialchars($n['author'] ?? 'System', ENT_QUOTES, 'UTF-8') ?></strong>
+                                                <?php if ((int)($n['lead_id'] ?? 0) !== $leadId): ?>
+                                                    <span class="badge bg-light text-secondary border ms-1" style="font-size:0.6rem;">From Lead #<?= (int)$n['lead_id'] ?></span>
+                                                <?php endif; ?>
+                                            </span>
+                                            <span><?= htmlspecialchars(date('d M Y, h:i A', strtotime($n['created_at'])), ENT_QUOTES, 'UTF-8') ?></span>
                                         </div>
-                                        <div class="small text-dark"><?= nl2br(htmlspecialchars($n['note'])) ?></div>
+                                        <div class="small text-dark"><?= nl2br(htmlspecialchars($n['note'], ENT_QUOTES, 'UTF-8')) ?></div>
                                     </div>
                                 <?php endforeach; ?>
                             <?php endif; ?>
@@ -914,27 +1076,114 @@ include __DIR__ . '/../../php_scripts/header.php';
                     </div>
 
                     <!-- Scheduled Follow-ups -->
-                    <div>
-                        <div class="form-section-title"><i class="bi bi-clock-history text-primary"></i> Follow-up Tasks</div>
+                    <div class="mb-3">
+                        <div class="form-section-title d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-clock-history text-primary"></i> Follow-up Tasks</span>
+                            <span class="badge bg-secondary" style="font-size:0.65rem;"><?= count($followups) ?> Tasks</span>
+                        </div>
                         <div class="p-2 border rounded bg-subtle mb-2" style="max-height: 180px; overflow-y: auto;">
                             <?php if (empty($followups)): ?>
                                 <div class="text-muted small text-center py-2">No scheduled follow-ups.</div>
                             <?php else: ?>
                                 <?php foreach ($followups as $f): ?>
-                                    <div class="p-2 bg-surface border rounded mb-1 d-flex justify-content-between align-items-center">
+                                    <div class="p-2 bg-surface border rounded mb-1 d-flex justify-content-between align-items-center gap-2">
                                         <div>
-                                            <div class="fw-semibold small text-dark"><i class="bi bi-alarm text-primary me-1"></i><?= htmlspecialchars(date('d M Y, h:i A', strtotime($f['followup_at']))) ?></div>
-                                            <div class="text-muted" style="font-size:0.6875rem;"><?= htmlspecialchars($f['note'] ?: 'Follow-up call') ?></div>
+                                            <div class="fw-semibold small text-dark">
+                                                <i class="bi bi-alarm text-primary me-1"></i><?= htmlspecialchars(date('d M Y, h:i A', strtotime($f['followup_at'])), ENT_QUOTES, 'UTF-8') ?>
+                                                <?php $fLid = (int)($f['lead_id'] ?? 0); ?>
+                                                <?php if ($fLid <= 0): ?>
+                                                    <span class="badge bg-light text-secondary border ms-1" style="font-size:0.6rem;">Contact Follow-up</span>
+                                                <?php elseif ($fLid !== $leadId): ?>
+                                                    <span class="badge bg-light text-secondary border ms-1" style="font-size:0.6rem;">From Lead #<?= $fLid ?></span>
+                                                <?php endif; ?>
+                                            </div>
+                                            <div class="text-muted" style="font-size:0.6875rem;">
+                                                <?= htmlspecialchars($f['note'] ?: 'Follow-up call', ENT_QUOTES, 'UTF-8') ?>
+                                                <?php if (!empty($f['owner_name'])): ?>
+                                                    <span class="ms-1 text-secondary">• <?= htmlspecialchars($f['owner_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                <?php endif; ?>
+                                            </div>
                                         </div>
                                         <div>
                                             <?php if ($f['status'] === 'DONE'): ?>
-                                                <span class="badge bg-success">Done</span>
+                                                <span class="badge bg-success" title="<?= !empty($f['completed_at']) ? htmlspecialchars(date('d M Y, h:i A', strtotime($f['completed_at'])), ENT_QUOTES, 'UTF-8') : '' ?>">Done</span>
                                             <?php elseif ($canEditFields): ?>
                                                 <button type="button" class="btn btn-sm btn-outline-success lv-mini-done py-0 px-2" style="font-size:0.75rem;" data-id="<?= (int)$f['id'] ?>"><i class="bi bi-check-lg"></i> Done</button>
                                             <?php endif; ?>
                                         </div>
                                     </div>
                                 <?php endforeach; ?>
+                            <?php endif; ?>
+                        </div>
+                        <?php if ($canEditFields): ?>
+                        <div class="d-flex flex-wrap gap-2" id="followupFormContainer">
+                            <input type="datetime-local" id="quickFollowupAt" class="form-control form-control-sm" style="max-width: 210px;">
+                            <input type="text" id="quickFollowupNote" class="form-control form-control-sm flex-grow-1" placeholder="Follow-up note (optional)...">
+                            <button type="button" id="quickFollowupBtn" class="btn btn-outline-primary btn-sm"><i class="bi bi-calendar-plus"></i> Schedule</button>
+                        </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <!-- Audit & Stage History -->
+                    <div>
+                        <div class="form-section-title d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-shield-check text-primary"></i> Audit &amp; Stage History</span>
+                            <span class="badge bg-secondary" style="font-size:0.65rem;"><?= count($stageTimeline) + count($assignmentLogs) + count($auditLogs) ?> Events</span>
+                        </div>
+                        <div class="p-2 border rounded bg-subtle" style="max-height: 240px; overflow-y: auto;">
+                            <?php if (empty($stageTimeline) && empty($assignmentLogs) && empty($auditLogs)): ?>
+                                <div class="text-muted small text-center py-2">No audit or stage history recorded yet.</div>
+                            <?php else: ?>
+                                <?php if (!empty($stageTimeline)): ?>
+                                    <div class="small fw-semibold text-secondary mb-1" style="font-size:0.6875rem;">Stage Transitions</div>
+                                    <?php foreach ($stageTimeline as $st): ?>
+                                        <div class="p-2 bg-surface border rounded mb-1 d-flex justify-content-between align-items-center" style="font-size:0.72rem;">
+                                            <span>
+                                                <span class="badge bg-primary-subtle text-primary border me-1"><?= htmlspecialchars($st['stage_label'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                <span class="text-muted">by <?= htmlspecialchars($st['by_name'] ?? 'System', ENT_QUOTES, 'UTF-8') ?></span>
+                                                <?php if ((int)$st['source_lead_id'] !== $leadId): ?>
+                                                    <span class="badge bg-light text-secondary border ms-1" style="font-size:0.6rem;">From Lead #<?= (int)$st['source_lead_id'] ?></span>
+                                                <?php endif; ?>
+                                            </span>
+                                            <span class="text-muted"><?= htmlspecialchars(date('d M Y, h:i A', $st['ts']), ENT_QUOTES, 'UTF-8') ?></span>
+                                        </div>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+
+                                <?php if (!empty($assignmentLogs)): ?>
+                                    <div class="small fw-semibold text-secondary mt-2 mb-1" style="font-size:0.6875rem;">Assignments</div>
+                                    <?php foreach ($assignmentLogs as $al): ?>
+                                        <div class="p-2 bg-surface border rounded mb-1" style="font-size:0.72rem;">
+                                            <div class="d-flex justify-content-between text-muted">
+                                                <strong class="text-dark">
+                                                    <?= htmlspecialchars($al['from_user_name'] ?: 'Unassigned', ENT_QUOTES, 'UTF-8') ?>
+                                                    &rarr;
+                                                    <?= htmlspecialchars($al['to_user_name'] ?: 'Unassigned', ENT_QUOTES, 'UTF-8') ?>
+                                                </strong>
+                                                <span><?= htmlspecialchars(date('d M Y, h:i A', strtotime($al['created_at'])), ENT_QUOTES, 'UTF-8') ?></span>
+                                            </div>
+                                            <?php if (!empty($al['reason'])): ?>
+                                                <div class="text-muted mt-1"><?= htmlspecialchars($al['reason'], ENT_QUOTES, 'UTF-8') ?></div>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+
+                                <?php if (!empty($auditLogs)): ?>
+                                    <div class="small fw-semibold text-secondary mt-2 mb-1" style="font-size:0.6875rem;">Activity Log</div>
+                                    <?php foreach ($auditLogs as $log): ?>
+                                        <div class="p-2 bg-surface border rounded mb-1" style="font-size:0.72rem;">
+                                            <div class="d-flex justify-content-between text-muted mb-1">
+                                                <span>
+                                                    <span class="badge bg-light text-dark border me-1"><?= htmlspecialchars($log['ACTION_TYPE'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                    <strong><?= htmlspecialchars($log['actor_display'] ?: 'System', ENT_QUOTES, 'UTF-8') ?></strong>
+                                                </span>
+                                                <span><?= htmlspecialchars(date('d M Y, h:i A', strtotime($log['LOG_TIME'])), ENT_QUOTES, 'UTF-8') ?></span>
+                                            </div>
+                                            <div class="text-dark"><?= htmlspecialchars($log['ACTION_DETAILS'] ?? '', ENT_QUOTES, 'UTF-8') ?></div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -1254,12 +1503,33 @@ include __DIR__ . '/../../php_scripts/header.php';
         });
     }
 
+    // Quick Add follow-up
+    var quickFollowupBtn = document.getElementById('quickFollowupBtn');
+    if (quickFollowupBtn) {
+        quickFollowupBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            var atInput = document.getElementById('quickFollowupAt');
+            var noteInput = document.getElementById('quickFollowupNote');
+            if (!atInput || !atInput.value.trim()) {
+                lvToast('Please select a follow-up date and time.', false);
+                return;
+            }
+            lvPost(<?= json_encode(url('modules/leads/php_scripts/lead_followup_add.php')) ?>, {
+                csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
+                lead_id: <?= $leadId ?>,
+                followup_at: atInput.value.trim(),
+                note: noteInput ? noteInput.value.trim() : ''
+            }, function () { location.reload(); });
+        });
+    }
+
     // Mark follow-up done
     document.querySelectorAll('.lv-mini-done').forEach(function (btn) {
         btn.addEventListener('click', function () {
             lvPost(<?= json_encode(url('modules/leads/php_scripts/lead_followup_done.php')) ?>, {
                 csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
-                id: btn.getAttribute('data-id')
+                id: btn.getAttribute('data-id'),
+                lead_id: <?= $leadId ?>
             }, function () { location.reload(); });
         });
     });
