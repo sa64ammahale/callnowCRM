@@ -242,6 +242,8 @@ function crmDailyNullableCatalog(): array
 
     return [
         $leads => crmLeadNullableColumnSpecs(),
+        'crm_notifications' => ['snooze_until' => 'DATETIME NULL DEFAULT NULL'],
+        'crm_announcements' => ['expires_at' => 'DATETIME NULL DEFAULT NULL'],
         $users => [
             'TEAM_ID' => 'INT NULL DEFAULT NULL',
             'supervisor_id' => 'INT NULL DEFAULT NULL',

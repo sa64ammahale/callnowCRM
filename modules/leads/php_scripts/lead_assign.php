@@ -65,8 +65,8 @@ if ($toUserId > 0) {
     $realToTeam = (int)$u['TEAM_ID'];
 }
 
-$stmt = mysqli_prepare($link, "UPDATE " . tn('TBL_LEADS') . " SET assigned_to = ?, team_id = ?, assigned_by = ?, updated_at = NOW() WHERE lead_id = ?");
-mysqli_stmt_bind_param($stmt, 'iiii', $realToUser, $realToTeam, $actorId, $leadId);
+$stmt = mysqli_prepare($link, "UPDATE " . tn('TBL_LEADS') . " SET assigned_to = ?, team_id = ?, assigned_by = ?, updated_by = ?, updated_at = NOW() WHERE lead_id = ?");
+mysqli_stmt_bind_param($stmt, 'iiiii', $realToUser, $realToTeam, $actorId, $actorId, $leadId);
 if (!mysqli_stmt_execute($stmt)) {
     api_error('Failed to assign lead', 500);
 }

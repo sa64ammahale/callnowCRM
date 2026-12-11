@@ -1,0 +1,106 @@
+(() => {
+    const bell = document.getElementById('crmNoticeBell');
+    if (!bell) return;
+    const byId = id => document.getElementById(id);
+    const base = new URL(bell.dataset.base.replace(/\/?$/, '/'), location.origin);
+    const page = byId('crmInbox');
+    let offset = 0, loading = false, pending = false, modal = null;
+    function element(tag, text, css) {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        node.className = css || '';
+        return node;
+    }
+    function button(label, handler) {
+        const node = element('button', label, 'btn btn-sm btn-outline-secondary me-1');
+        node.type = 'button';
+        node.onclick = handler;
+        return node;
+    }
+    async function request(params, post = false) {
+        const url = new URL(bell.dataset.endpoint, location.origin);
+        const options = {cache:'no-store'};
+        if (post) {
+            options.method = 'POST';
+            options.body = new URLSearchParams({...params, csrf_token:bell.dataset.token});
+        } else url.search = new URLSearchParams(params);
+        const response = await fetch(url, options);
+        if (!response.ok) throw new Error('Notifications could not be loaded.');
+        return response.json();
+    }
+    async function change(action, id) {
+        try { await request({action, id}, true); await refresh(); return true; }
+        catch { window.crmShowToast?.('Unable to update notification. Please retry.', 'danger'); return false; }
+    }
+    function row(item, full) {
+        const node = element('div', '', full ? 'list-group-item p-3' : 'px-2 py-2 border-bottom');
+        node.append(element('strong',item.title,item.read ? 'fw-normal' : 'fw-bold'),element('div',item.body,'small text-body-secondary text-break'));
+        node.querySelector('div').style.whiteSpace='pre-line';
+        node.id = (full ? 'notification-' : 'preview-') + item.id;
+        if (!full) {
+            const link = element('a','','dropdown-item text-wrap rounded');
+            link.href = new URL('notifications.php#notification-'+item.id,base);
+            link.append(node);
+            return link;
+        }
+        node.append(element('small',item.created_at+' IST','text-secondary'));
+        const actions = element('div','','mt-2');
+        const destinations = {profile:'profile.php',performance:'modules/logs/Reports.php'};
+        if (item.destination_lead) destinations[item.category] = 'modules/leads/'+(item.board==='login'?'lead_sheet':'sales_leads')+'.php?editor='+item.destination_lead;
+        if (destinations[item.category]) actions.append(button('Open',async () => {if (await change('read',item.id)) location.assign(new URL(destinations[item.category],base));}));
+        if (!item.read) actions.append(button('Mark read',()=>change('read',item.id)));
+        if (item.urgent && !item.acknowledged) actions.append(button('Acknowledge',()=>change('ack',item.id)));
+        else actions.append(button(item.archived?'Restore':'Archive',()=>change(item.archived?'restore':'archive',item.id)));
+        node.append(actions);
+        return node;
+    }
+    function alertUrgent(item) {
+        if (modal && modal.dataset.noticeId !== String(item?.id)) {
+            bootstrap.Modal.getInstance(modal)?.hide();
+            return;
+        }
+        if (!item || modal || !window.bootstrap || document.hidden || document.querySelector('.modal.show, .modal.showing') || document.activeElement?.matches('input,select,textarea') || /lead_editor|calling/i.test(location.pathname)) return;
+        modal=element('div','','modal fade');
+        modal.tabIndex=-1;
+        modal.dataset.noticeId=String(item.id);
+        modal.innerHTML='<div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h5"></h2></div><div class="modal-body"></div><div class="modal-footer"></div></div></div>';
+        modal.querySelector('h2').textContent=item.title;
+        modal.querySelector('.modal-body').textContent=item.body;
+        document.body.append(modal);
+        const instance=new bootstrap.Modal(modal,{backdrop:'static',keyboard:false});
+        for (const [label,action] of [['Later','later'],['Acknowledge','ack']]) modal.querySelector('.modal-footer').append(button(label,async()=>{if (await change(action,item.id)) instance.hide();}));
+        modal.addEventListener('hidden.bs.modal',()=>{instance.dispose();modal.remove();modal=null;},{once:true});
+        instance.show();
+    }
+    async function refresh() {
+        if (loading) {pending=true;return;}
+        loading=true;
+        try {
+            const inbox=await request({});
+            const badge=byId('noticeBadge');
+            badge.textContent=inbox.unread>99?'99+':inbox.unread;
+            badge.hidden=!inbox.unread;
+            byId('noticePreview').replaceChildren(...inbox.items.slice(0,5).map(i=>row(i,false)));
+            if (!inbox.items.length) byId('noticePreview').append(element('p','No notifications','small px-2'));
+            if(page) {
+                const view=byId('noticeView').value,category=byId('noticeCategory').value;
+                const data=view||category||offset?await request({view,category,offset}):inbox;
+                byId('noticeList').replaceChildren(...data.items.map(i=>row(i,true)));
+                if (!data.items.length) byId('noticeList').append(element('p','No notifications in this view.','p-3 mb-0'));
+                byId('noticePrevious').disabled=!offset;
+                byId('noticeNext').disabled=offset+25>=data.total;
+            }
+            alertUrgent(inbox.urgent);
+        } catch { byId('noticeBadge').hidden=true; byId('noticePreview').textContent='Notifications unavailable'; if(page) byId('noticeList').textContent='Unable to load notifications.'; }
+        finally {loading=false;if(pending){pending=false;refresh();}}
+    }
+    if(page) {
+        for(const id of ['noticeView','noticeCategory']) byId(id).onchange=()=>{offset=0;refresh();};
+        byId('noticeReadAll').onclick=()=>change('read_all',0);
+        byId('noticePrevious').onclick=()=>{offset=Math.max(0,offset-25);refresh();};
+        byId('noticeNext').onclick=()=>{offset+=25;refresh();};
+    }
+    refresh();
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden) refresh();});
+    setInterval(()=>{if(!document.hidden)refresh();},60000);
+})();

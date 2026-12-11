@@ -74,6 +74,7 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
         </a>
         <?php endif; ?>
 
+        <?php include __DIR__.'/notification_bell.php'; ?>
         <!-- User Profile Dropdown -->
         <div class="dropdown">
             <a class="app-topbar-user dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">

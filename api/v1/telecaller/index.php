@@ -93,6 +93,23 @@ $pos = strpos($path, '/api/v1/telecaller');
 $relativePath = ($pos !== false) ? substr($path, $pos + strlen('/api/v1/telecaller')) : $path;
 $relativePath = '/' . trim($relativePath, '/');
 
+if ($relativePath === '/notifications' || $relativePath === '/notifications/action') {
+    require_once __DIR__ . '/../../../php_scripts/notification_service.php';
+    $method = $_SERVER['REQUEST_METHOD'];
+    if ($relativePath === '/notifications' && $method === 'GET') {
+        $input = $_GET;
+        unset($input['action']);
+    } elseif ($relativePath === '/notifications/action' && $method === 'POST') {
+        $input = apiReadJson();
+        if (empty($input['action'])) apiError(400, 'Action required');
+    } else apiError(405, 'Method not allowed');
+    try {
+        apiSuccess(noticeInbox($link, $userId, $input));
+    } catch (DomainException $e) {
+        apiError($e->getCode(), $e->getMessage());
+    }
+}
+
 // Role check helpers supporting any admin / manager / supervisor variant
 function isSupervisorRole(string $role): bool {
     return function_exists('getNormalizedRole') && getNormalizedRole($role) === 'Supervisor';
@@ -557,6 +574,9 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
 
     try {
         $res = claimLeadBatch($link, $userId, $companyCode, $deviceId, $sessionEpoch, $claimRequestId, $batchSize, $prefetch, $forceFresh);
+        if (!empty($res['success']) && isset($res['total_allocated']) && (int)$res['total_allocated'] === 0) {
+            noticeCheckAfterEmptyBatch($link);
+        }
         if (!empty($res['error'])) {
             apiError($res['code'] ?? 400, $res['message'] ?? 'Error claiming batch');
         }
@@ -755,6 +775,9 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     
     try {
         $claimRes = claimLeadBatch($link, $userId, $companyCode, $deviceId, $sessionEpoch, $claimRequestId, $limit, false);
+        if (!empty($claimRes['success']) && isset($claimRes['total_allocated']) && (int)$claimRes['total_allocated'] === 0) {
+            noticeCheckAfterEmptyBatch($link);
+        }
         if (!empty($claimRes['error'])) {
             apiError($claimRes['code'] ?? 400, $claimRes['message'] ?? 'Error claiming batch');
         }
@@ -798,6 +821,9 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     
     try {
         $claimRes = claimLeadBatch($link, $userId, $companyCode, $deviceId, $sessionEpoch, $claimRequestId, 1, false);
+        if (!empty($claimRes['success']) && isset($claimRes['total_allocated']) && (int)$claimRes['total_allocated'] === 0) {
+            noticeCheckAfterEmptyBatch($link);
+        }
         if (!empty($claimRes['error'])) {
             apiError($claimRes['code'] ?? 400, $claimRes['message'] ?? 'Error fetching next call');
         }
@@ -1376,6 +1402,12 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         if (($period !== null && strtolower(trim($period)) !== 'all') || $hasCustomDates) {
             $effectivePeriod = $hasCustomDates ? 'custom' : $period;
             $whereParts[] = buildDateCondition($effectivePeriod, $dateFrom, $dateTo, 'COALESCE(l.created_at, l.updated_at)');
+        }
+
+        if (isset($_GET['lead_id'])) {
+            $whereParts[] = "l.lead_id = ?";
+            $params[] = (int)$_GET['lead_id'];
+            $types .= 'i';
         }
 
         // Strictly show only self-assigned leads in mobile app for every role

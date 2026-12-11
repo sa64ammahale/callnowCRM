@@ -2,6 +2,20 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/phone_helper.php';
 
+function noticeCheckAfterEmptyBatch(mysqli $link): void {
+    $driver = new mysqli_driver();
+    $previous = $driver->report_mode;
+    try {
+        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+        require_once __DIR__ . '/notification_daily.php';
+        noticeRunDaily($link, true);
+    } catch (Throwable $e) {
+        error_log('Notification inventory check failed: ' . $e->getMessage());
+    } finally {
+        mysqli_report($previous);
+    }
+}
+
 function cnGenerateUuid(): string {
     $data = random_bytes(16);
     $data[6] = chr(ord($data[6]) & 0x0f | 0x40);

@@ -199,6 +199,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
                         }
                         $Message = "Profile updated successfully!";
                         $type = "success";
+                        require_once __DIR__ . '/php_scripts/notification_service.php';
+                        try {
+                            noticeProfile($link, USER_ID);
+                        } catch (Throwable $e) {
+                            error_log('Notification profile refresh failed: ' . $e->getMessage());
+                        }
                         logActivity($link, USER_ID, "UPDATE", "Updated profile & avatar", (string)USER_ID, "TBL_USERS");
 
                         $userStmt = mysqli_prepare($link, "SELECT ID, NAME, MOBILE, EMAIL, LOGIN_ID, ROLE, role_id, TEAM_ID, COMPANY_NAME, COMPANY, JOIN_DATE, CREATED_AT, STATUS, profile_photo, profile_picture, profile_picture_blob, PASSWORD FROM " . tn('TBL_USERS') . " WHERE ID = ? LIMIT 1");

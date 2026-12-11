@@ -653,6 +653,12 @@ function handleMobileProfileUpdate(mysqli $link, int $userId, array $input): voi
     }
     $stmt->close();
 
+    require_once __DIR__ . '/../../../php_scripts/notification_service.php';
+    try {
+        noticeProfile($link, $userId);
+    } catch (Throwable $e) {
+        error_log('Notification profile refresh failed: ' . $e->getMessage());
+    }
     logActivity($link, $userId, 'UPDATE', 'User updated profile via mobile app' . ($passwordChanged ? ' (including password)' : ''), (string)$userId, 'TBL_USERS');
 
     $refreshed = getFullUserProfileData($link, $userId);

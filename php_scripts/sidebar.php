@@ -13,7 +13,7 @@ function navActive($patterns) {
     return false;
 }
 
-$isWorkspaceActive = navActive(['dashboard.php', 'profile.php']);
+$isWorkspaceActive = navActive(['dashboard.php', 'profile.php', 'notifications.php', 'announcements.php']);
 $isLeadsActive     = navActive(['sales_leads.php', 'lead_sheet.php', 'lead_pipeline.php', 'lead_view.php', 'leads_dashboard.php', 'lead_insert.php', 'lead_list.php', 'leads_reports.php']);
 $isDataActive      = navActive(['data_management_main.php', 'data_management_temporary.php', 'upload_data.php', 'add_single_number.php', 'add_update_status.php', 'ViewDND.php', 'download_bach.php']);
 $isReportsActive   = navActive(['call_history.php', 'Reports.php', 'manage_activity.php']);
@@ -57,6 +57,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                         <i class="bi bi-grid-1x2 co-blue"></i>
                         <span class="link-text">Dashboard</span>
                     </a>
+                    <a class="app-sidebar-link <?= navActive(['notifications.php','announcements.php']) ? 'active' : '' ?>" href="<?= url('notifications.php') ?>"><i class="bi bi-bell co-purple"></i><span class="link-text">Notifications</span></a>
                     <a class="app-sidebar-link <?= navActive(['profile.php']) ? 'active' : '' ?>" href="<?= url('profile.php') ?>" title="User Profile">
                         <i class="bi bi-person-badge co-amber"></i>
                         <span class="link-text">My Profile</span>
