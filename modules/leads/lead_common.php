@@ -393,6 +393,81 @@ function appendLeadStageDate(?string $existingJson, string $stageKey, ?int $user
     return $encoded !== false ? $encoded : '{}';
 }
 
+function findDuplicateLeadForCustomer(mysqli $link, int $custId, string $mobile, string $bankName, string $loginBankName, string $loanAppNo = ''): array
+{
+    $table = tn('TBL_LEADS');
+    $rows = [];
+    if ($custId > 0 && $mobile !== '') {
+        $stmt = mysqli_prepare($link, "SELECT lead_id, bank_name, login_bank_name, loan_app_no, assigned_to, lead_stage_new, login_case_status, is_locked_final, custom_fields_json FROM {$table} WHERE cust_id = ? OR MOBILE = ? ORDER BY lead_id DESC");
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, 'is', $custId, $mobile);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            while ($res && ($r = mysqli_fetch_assoc($res))) {
+                $rows[] = $r;
+            }
+            mysqli_stmt_close($stmt);
+        }
+    } elseif ($custId > 0) {
+        $stmt = mysqli_prepare($link, "SELECT lead_id, bank_name, login_bank_name, loan_app_no, assigned_to, lead_stage_new, login_case_status, is_locked_final, custom_fields_json FROM {$table} WHERE cust_id = ? ORDER BY lead_id DESC");
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, 'i', $custId);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            while ($res && ($r = mysqli_fetch_assoc($res))) {
+                $rows[] = $r;
+            }
+            mysqli_stmt_close($stmt);
+        }
+    } elseif ($mobile !== '') {
+        $stmt = mysqli_prepare($link, "SELECT lead_id, bank_name, login_bank_name, loan_app_no, assigned_to, lead_stage_new, login_case_status, is_locked_final, custom_fields_json FROM {$table} WHERE MOBILE = ? ORDER BY lead_id DESC");
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, 's', $mobile);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            while ($res && ($r = mysqli_fetch_assoc($res))) {
+                $rows[] = $r;
+            }
+            mysqli_stmt_close($stmt);
+        }
+    }
+
+    if (empty($rows)) {
+        return ['has_existing' => false, 'conflict_lead' => null, 'latest_lead' => null, 'error' => null];
+    }
+
+    $latestLead = $rows[0];
+    $incomingBank = strtolower(trim($loginBankName !== '' ? $loginBankName : $bankName));
+    $incomingAppNo = strtolower(trim($loanAppNo));
+
+    if ($incomingBank === '') {
+        return [
+            'has_existing' => true,
+            'conflict_lead' => $latestLead,
+            'latest_lead' => $latestLead,
+            'error' => 'A lead already exists for this customer. Please enter a different bank name to create a separate lead copy.',
+        ];
+    }
+
+    foreach ($rows as $ex) {
+        $exBank = strtolower(trim((string)(($ex['login_bank_name'] ?? '') !== '' ? $ex['login_bank_name'] : ($ex['bank_name'] ?? ''))));
+        $exAppNo = strtolower(trim((string)($ex['loan_app_no'] ?? '')));
+        if ($exBank === $incomingBank) {
+            $sameApp = ($incomingAppNo !== '' && $exAppNo !== '' && $exAppNo === $incomingAppNo);
+            return [
+                'has_existing' => true,
+                'conflict_lead' => $ex,
+                'latest_lead' => $latestLead,
+                'error' => $sameApp
+                    ? 'A lead for this customer with the same bank name and application ID already exists.'
+                    : 'A lead for this customer with the same bank name already exists. Please use a different bank name.',
+            ];
+        }
+    }
+
+    return ['has_existing' => true, 'conflict_lead' => null, 'latest_lead' => $latestLead, 'error' => null];
+}
+
 function leadStatusOptions(): array
 {
     return ['LEAD', 'FOLLOWUP', 'INTERNAL_UNDERWRITING', 'LOGIN', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];

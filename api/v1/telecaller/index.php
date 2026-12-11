@@ -1410,10 +1410,11 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             $types .= 'i';
         }
 
-        // Strictly show only self-assigned leads in mobile app for every role
-        $whereParts[] = "l.assigned_to = ?";
+        // Strictly show only self-assigned leads in mobile app for every role (plus unassigned leads created by self)
+        $whereParts[] = "(l.assigned_to = ? OR ((l.assigned_to IS NULL OR l.assigned_to = 0) AND l.created_by = ?))";
         $params[] = $userId;
-        $types .= 'i';
+        $params[] = $userId;
+        $types .= 'ii';
 
         if ($statusFilter !== '' && $statusFilter !== 'all') {
             if (strtolower($statusFilter) === 'not_called' || strtolower($statusFilter) === 'not called') {
@@ -1762,121 +1763,45 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $customFieldsDecoded = $cfRes['data'] ?? [];
 
         $newLeadId = 0;
+        $respStageNew = $leadStageNew;
+        $respCaseStatus = null;
+        $respLockedFinal = 0;
         if ($createdId > 0) {
-            $lChk = $link->prepare("SELECT lead_id, custom_fields_json FROM " . tn('TBL_LEADS') . " WHERE cust_id = ? OR MOBILE = ? ORDER BY lead_id DESC LIMIT 1");
-            if ($lChk) {
-                $lChk->bind_param('is', $createdId, $mobile);
-                $lChk->execute();
-                $lExist = $lChk->get_result()->fetch_assoc();
-                $lChk->close();
-
-                if (!$lExist) {
-                    $apiStageDates = appendLeadStageDate(null, $leadStageNew, $userId);
-                    $lStmt = $link->prepare("INSERT INTO " . tn('TBL_LEADS') . " (
-                        cust_id, NAME, MOBILE, COMPANY_NAME, OTHER_INFO, other_info_2, assigned_to, assigned_by,
-                        lead_status, lead_status_new, lead_stage_new, loan_amount, loan_type, loan_tenure, promo_code, bt_details,
-                        login_date, login_bank_name, bank_name, bank_rm_name, dsa_name, login_mode, login_location, loan_app_no,
-                        net_salary, salary_account, priority, lead_stage, next_followup_at, remarks, custom_fields_json, stage_dates,
-                        created_by, updated_by, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
-                    if (!$lStmt) {
-                        apiError(500, 'Failed to prepare lead insert.');
-                    }
-                    $lStmt->bind_param('isssssiisssssssssssssssssssssssii',
-                        $createdId, $name, $mobile, $company, $otherInfo, $otherInfo2, $userId, $userId,
-                        $leadStatusNew, $leadStageNew, $package, $loanType, $loanTenure, $promoCode, $btDetails,
-                        $loginDate, $loginBank, $bankName, $bankRmName, $dsaName, $loginMode, $loginLocation, $loanAppNo,
-                        $netSalary, $salaryAccount, $priority, $leadStage, $nextFollowupAt, $remarksText, $customFieldsJson, $apiStageDates,
-                        $userId, $userId
-                    );
-                    if (!$lStmt->execute()) {
-                        $lStmt->close();
-                        apiError(500, 'Failed to save lead.');
-                    }
-                    $newLeadId = (int)$lStmt->insert_id;
-                    $lStmt->close();
-                } else {
-                    $newLeadId = (int)$lExist['lead_id'];
-                    $existingCf = !empty($lExist['custom_fields_json']) ? (json_decode((string)$lExist['custom_fields_json'], true) ?: []) : [];
-                    if (!empty($rawCustomFields)) {
-                        $cfUpdRes = extractSanitizedCustomFields($link, $rawCustomFields, $existingCf, $userRole);
-                        if (!($cfUpdRes['ok'] ?? false)) {
-                            apiError(422, (string)($cfUpdRes['message'] ?? 'Invalid custom fields'));
-                        }
-                        $customFieldsJson = $cfUpdRes['json'];
-                        $customFieldsDecoded = $cfUpdRes['data'] ?? [];
-                    } else {
-                        $customFieldsJson = $lExist['custom_fields_json'];
-                        $customFieldsDecoded = $existingCf;
-                    }
-                    $lUpd = $link->prepare("UPDATE " . tn('TBL_LEADS') . " SET 
-                        NAME = CASE WHEN ? != '' THEN ? ELSE NAME END,
-                        MOBILE = CASE WHEN ? != '' THEN ? ELSE MOBILE END,
-                        COMPANY_NAME = CASE WHEN ? != '' THEN ? ELSE COMPANY_NAME END,
-                        OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE OTHER_INFO END,
-                        other_info_2 = CASE WHEN ? != '' THEN ? ELSE other_info_2 END,
-                        loan_amount = CASE WHEN ? != '' THEN ? ELSE loan_amount END,
-                        loan_type = CASE WHEN ? != '' THEN ? ELSE loan_type END,
-                        loan_tenure = CASE WHEN ? != '' THEN ? ELSE loan_tenure END,
-                        promo_code = CASE WHEN ? != '' THEN ? ELSE promo_code END,
-                        bt_details = CASE WHEN ? != '' THEN ? ELSE bt_details END,
-                        login_date = COALESCE(?, login_date),
-                        login_bank_name = CASE WHEN ? != '' THEN ? ELSE login_bank_name END,
-                        bank_name = CASE WHEN ? != '' THEN ? ELSE bank_name END,
-                        bank_rm_name = CASE WHEN ? != '' THEN ? ELSE bank_rm_name END,
-                        dsa_name = CASE WHEN ? != '' THEN ? ELSE dsa_name END,
-                        login_mode = CASE WHEN ? != '' THEN ? ELSE login_mode END,
-                        login_location = CASE WHEN ? != '' THEN ? ELSE login_location END,
-                        loan_app_no = CASE WHEN ? != '' THEN ? ELSE loan_app_no END,
-                        net_salary = CASE WHEN ? != '' THEN ? ELSE net_salary END,
-                        salary_account = CASE WHEN ? != '' THEN ? ELSE salary_account END,
-                        priority = CASE WHEN ? != '' THEN ? ELSE priority END,
-                        lead_stage = CASE WHEN ? != '' THEN ? ELSE lead_stage END,
-                        next_followup_at = COALESCE(?, next_followup_at),
-                        remarks = CASE WHEN ? != '' THEN ? ELSE remarks END,
-                        custom_fields_json = ?,
-                        updated_by = ?,
-                        updated_at = NOW()
-                        WHERE lead_id = ?");
-                    if (!$lUpd) {
-                        apiError(500, 'Failed to prepare lead update.');
-                    }
-                    $lUpd->bind_param('sssssssssssssssssssssssssssssssssssssssssssssssii',
-                        $name, $name,
-                        $mobile, $mobile,
-                        $company, $company,
-                        $otherInfo, $otherInfo,
-                        $otherInfo2, $otherInfo2,
-                        $package, $package,
-                        $loanType, $loanType,
-                        $loanTenure, $loanTenure,
-                        $promoCode, $promoCode,
-                        $btDetails, $btDetails,
-                        $loginDate,
-                        $loginBank, $loginBank,
-                        $bankName, $bankName,
-                        $bankRmName, $bankRmName,
-                        $dsaName, $dsaName,
-                        $loginMode, $loginMode,
-                        $loginLocation, $loginLocation,
-                        $loanAppNo, $loanAppNo,
-                        $netSalary, $netSalary,
-                        $salaryAccount, $salaryAccount,
-                        $priority, $priority,
-                        $leadStage, $leadStage,
-                        $nextFollowupAt,
-                        $remarksText, $remarksText,
-                        $customFieldsJson,
-                        $userId,
-                        $newLeadId
-                    );
-                    if (!$lUpd->execute()) {
-                        $lUpd->close();
-                        apiError(500, 'Failed to update lead.');
-                    }
-                    $lUpd->close();
-                }
+            $dupCheck = findDuplicateLeadForCustomer($link, $createdId, $mobile, $bankName, $loginBank, $loanAppNo);
+            if (!empty($dupCheck['conflict_lead'])) {
+                apiError(409, (string)$dupCheck['error'], [
+                    'existing_lead_id' => (int)$dupCheck['conflict_lead']['lead_id'],
+                ]);
             }
+
+            $parentLeadId = !empty($dupCheck['latest_lead']) ? (int)$dupCheck['latest_lead']['lead_id'] : null;
+            if (!empty($dupCheck['has_existing'])) {
+                $isNew = true;
+            }
+            $apiStageDates = appendLeadStageDate(null, $leadStageNew, $userId);
+            $lStmt = $link->prepare("INSERT INTO " . tn('TBL_LEADS') . " (
+                cust_id, parent_lead_id, NAME, MOBILE, COMPANY_NAME, OTHER_INFO, other_info_2, assigned_to, assigned_by,
+                lead_status, lead_status_new, lead_stage_new, loan_amount, loan_type, loan_tenure, promo_code, bt_details,
+                login_date, login_bank_name, bank_name, bank_rm_name, dsa_name, login_mode, login_location, loan_app_no,
+                net_salary, salary_account, priority, lead_stage, next_followup_at, remarks, custom_fields_json, stage_dates,
+                created_by, updated_by, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
+            if (!$lStmt) {
+                apiError(500, 'Failed to prepare lead insert.');
+            }
+            $lStmt->bind_param('iisssssiisssssssssssssssssssssssii',
+                $createdId, $parentLeadId, $name, $mobile, $company, $otherInfo, $otherInfo2, $userId, $userId,
+                $leadStatusNew, $leadStageNew, $package, $loanType, $loanTenure, $promoCode, $btDetails,
+                $loginDate, $loginBank, $bankName, $bankRmName, $dsaName, $loginMode, $loginLocation, $loanAppNo,
+                $netSalary, $salaryAccount, $priority, $leadStage, $nextFollowupAt, $remarksText, $customFieldsJson, $apiStageDates,
+                $userId, $userId
+            );
+            if (!$lStmt->execute()) {
+                $lStmt->close();
+                apiError(500, 'Failed to save lead.');
+            }
+            $newLeadId = (int)$lStmt->insert_id;
+            $lStmt->close();
         }
 
         if ($newLeadId > 0 && $nextFollowupAt !== null) {
@@ -1906,11 +1831,11 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 'other_info_2' => $otherInfo2,
                 'status' => $status,
                 'last_status' => $status,
-                'lead_stage_new' => $leadStageNew,
-                'login_case_status' => null,
-                'is_locked_final' => 0,
-                'stage_label' => $salesMeta[$leadStageNew]['label'] ?? $leadStageNew,
-                'case_status_label' => null,
+                'lead_stage_new' => $respStageNew,
+                'login_case_status' => $respCaseStatus,
+                'is_locked_final' => $respLockedFinal,
+                'stage_label' => $salesMeta[$respStageNew]['label'] ?? $respStageNew,
+                'case_status_label' => $respCaseStatus ? (loginCaseStatusMeta()[$respCaseStatus]['label'] ?? $respCaseStatus) : null,
                 'custom_fields' => $customFieldsDecoded,
                 'created_at' => date('Y-m-d H:i:s'),
             ]
