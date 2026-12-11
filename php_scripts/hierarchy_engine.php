@@ -730,6 +730,10 @@ function getHierarchyLeadFilterSQL(mysqli $link, int $actorId, string $actorRole
 /**
  * Role promotion and assignment permission validator
  */
+function ownsBackOfficeBranch(array $user): bool {
+    return (isAdmin() || isSuperAdmin()) && (int)($user['admin_id'] ?? 0) === (int)USER_ID;
+}
+
 function canActorAssignRole(string $actorRole, string $targetRole): bool {
     $actorNorm  = getNormalizedRole($actorRole);
     $targetNorm = getNormalizedRole($targetRole);

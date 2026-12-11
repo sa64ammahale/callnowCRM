@@ -194,9 +194,11 @@ if ($sr) while ($s = mysqli_fetch_assoc($sr)) $settings[$s['setting_key']] = $s[
             <p class="text-muted small mb-0">General preferences, branding assets, telecalling defaults, and session parameters</p>
         </div>
         <div class="d-flex align-items-center gap-2">
+            <?php if (isAdmin() || isSuperAdmin()): ?>
             <a href="<?= url('modules/settings/permissions_manager.php') ?>" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-shield-lock me-1"></i> Access Control Hub
             </a>
+            <?php endif; ?>
 
         </div>
     </div>

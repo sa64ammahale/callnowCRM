@@ -3,6 +3,9 @@
 ## Login Queue visibility
 - While a lead is in Login Queue, its queue-entry timestamp determines its period and displayed sheet date. The sheet supports tenants with and without the legacy login_submitted_at column.
 
+## Back Office administration
+- Back Office accounts stay outside operational teams. Only the owning branch Admin can change their role, manager access, or individual permissions. The shared Back Office permission baseline is read-only in Access Control.
+
 ## Shared CRM typography and stage timeline
 - The CRM interface uses Poppins. Expanded lead cards in both sheets use a connected timeline with a status pill, stage date, and earlier visits for repeated stages.
 

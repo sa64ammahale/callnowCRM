@@ -35,10 +35,11 @@ if (($_POST['action'] ?? '') === 'assign_member') {
         $team_id = ($_POST['team_id'] ?? '') !== '' ? (int)$_POST['team_id'] : null;
         if ($user_id <= 0) { $msg = "Invalid member."; $msg_type = "danger"; }
         else {
-            $stmt = $link->prepare("SELECT TEAM_ID FROM " . tn('TBL_USERS') . " WHERE ID = ?");
+            $stmt = $link->prepare("SELECT ROLE, TEAM_ID FROM " . tn('TBL_USERS') . " WHERE ID = ?");
             $stmt->bind_param("i", $user_id); $stmt->execute();
             $userRow = $stmt->get_result()->fetch_assoc();
             if (!$userRow) { $msg = "User not found."; $msg_type = "danger"; }
+            elseif (getNormalizedRole($userRow['ROLE']) === 'Back Office') { $msg = "Back Office access is managed by the branch Admin."; $msg_type = "danger"; }
             else {
                 $current_team_id = $userRow['TEAM_ID'] !== null ? (int)$userRow['TEAM_ID'] : null;
                 if (isManager()) {
@@ -432,7 +433,9 @@ if ($rd) while ($r = mysqli_fetch_assoc($rd)) $roleDesc[$r['role_name']] = $r['d
                                                 </div>
                                             </td>
                                             <td class="text-end">
-                                                <?php if ($canManageTeams): ?>
+                                                <?php if (getNormalizedRole($u['ROLE']) === 'Back Office'): ?>
+                                                    <span class="small text-muted">Branch-managed access</span>
+                                                <?php elseif ($canManageTeams): ?>
                                                     <form method="POST" class="d-inline-flex gap-1 align-items-center justify-content-end">
                                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                                         <input type="hidden" name="action" value="assign_member">

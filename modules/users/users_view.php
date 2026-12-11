@@ -397,7 +397,7 @@ $totalInactive = max(0, $globalTotal - $totalActive);
                                             }
                                         }
                                         ?>
-                                        <?php if ($canEditThisUser): ?>
+                                        <?php if ($canEditThisUser && (getNormalizedRole($u['ROLE']) !== 'Back Office' || ownsBackOfficeBranch($u))): ?>
                                             <a href="<?= url('modules/users/users_add.php') ?>?ID=<?= $u['ID'] ?>" class="btn btn-sm btn-outline-secondary px-2 py-1" title="Edit User">
                                                 <i class="bi bi-pencil-square"></i>
                                             </a>
@@ -519,7 +519,7 @@ $totalInactive = max(0, $globalTotal - $totalActive);
                                                 }
                                             }
                                             ?>
-                                            <?php if ($canEditOther): ?>
+                                            <?php if ($canEditOther && (getNormalizedRole($u['ROLE']) !== 'Back Office' || ownsBackOfficeBranch($u))): ?>
                                                 <a href="<?= url('modules/users/users_add.php') ?>?ID=<?= $u['ID'] ?>" class="btn btn-sm btn-outline-secondary px-2 py-1" title="Edit User">
                                                     <i class="bi bi-pencil-square"></i>
                                                 </a>

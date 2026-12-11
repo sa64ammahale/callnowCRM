@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/../../php_scripts/team_auth.php';
 require_once __DIR__ . '/../../php_scripts/permissions.php';
+requireRole('Admin');
 requirePermission('manage_settings');
 seedExportDbPermission($link);
 
@@ -21,13 +22,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $action = $_POST['pm_action'] ?? '';
 
+        if (in_array($action, ['save_user_perms', 'clear_user_perms', 'assign_role'], true)) {
+            $uid = (int)($_POST['user_id'] ?? 0);
+            $targetStmt = $link->prepare("SELECT ROLE, admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ?");
+            $targetStmt->bind_param('i', $uid);
+            $targetStmt->execute();
+            $target = $targetStmt->get_result()->fetch_assoc();
+            $targetStmt->close();
+            $assigningBackOffice = $action === 'assign_role' && getNormalizedRole((string)($_POST['role'] ?? '')) === 'Back Office';
+            if (!$target || !canUserAccessTargetUser($link, (int)USER_ID, USER_ROLE, $uid)
+                || ((getNormalizedRole($target['ROLE']) === 'Back Office' || $assigningBackOffice) && !ownsBackOfficeBranch($target))) {
+                http_response_code(403);
+                exit('Access denied for this user.');
+            }
+        }
+
         // Role permission matrix
         if ($action === 'save_role_perms') {
             $role = $_POST['role'] ?? '';
+            if (getNormalizedRole($role) === 'Back Office') {
+                http_response_code(403);
+                exit('Manage Back Office permissions per user in the owning branch.');
+            }
             if (!isSuperAdmin() && in_array($role, [ROLE_SUPER_ADMIN, ROLE_ADMIN], true)) {
                 $msg = 'Access denied: Admin-level roles can only be modified by Super Admin.';
                 $msg_type = 'danger';
-                $action = '';
+                http_response_code(403);
+                exit($msg);
             }
             $cs = $link->prepare("SELECT role_name FROM " . tn('TBL_ROLES') . " WHERE role_name = ?");
             $cs->bind_param('s', $role);
@@ -54,11 +75,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Per-user override matrix
         if ($action === 'save_user_perms') {
             $uid = (int)($_POST['user_id'] ?? 0);
-            if (!isSuperAdmin() && !canUserAccessTargetUser($link, (int)USER_ID, USER_ROLE, $uid)) {
-                $msg = 'Access denied: target user is outside your branch.';
-                $msg_type = 'danger';
-                $action = '';
-            }
             $role = $_POST['role'] ?? '';
             $us = $link->prepare("SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ?");
             $us->bind_param('i', $uid);
@@ -86,11 +102,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Clear per-user overrides
         if ($action === 'clear_user_perms') {
             $uid = (int)($_POST['user_id'] ?? 0);
-            if (!isSuperAdmin() && !canUserAccessTargetUser($link, (int)USER_ID, USER_ROLE, $uid)) {
-                $msg = 'Access denied: target user is outside your branch.';
-                $msg_type = 'danger';
-                $action = '';
-            }
             $link->query("DELETE FROM " . tn('TBL_USER_PERMISSIONS') . " WHERE user_id = $uid");
             clearRbacCache();
             $msg = "Overrides cleared; user #$uid now inherits base role permissions.";
@@ -102,10 +113,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'assign_role') {
             $uid = (int)($_POST['user_id'] ?? 0);
             $role = $_POST['role'] ?? '';
-            if (!isSuperAdmin() && (!canUserAccessTargetUser($link, (int)USER_ID, USER_ROLE, $uid) || in_array($role, [ROLE_SUPER_ADMIN, ROLE_ADMIN], true))) {
+            if (!isSuperAdmin() && (in_array(getNormalizedRole($target['ROLE']), [ROLE_SUPER_ADMIN, ROLE_ADMIN], true) || in_array(getNormalizedRole($role), [ROLE_SUPER_ADMIN, ROLE_ADMIN], true))) {
                 $msg = 'Access denied: you cannot assign Admin-level roles or alter users outside your branch.';
                 $msg_type = 'danger';
-                $action = '';
+                http_response_code(403);
+                exit($msg);
             }
             $cs = $link->prepare("SELECT role_name, id FROM " . tn('TBL_ROLES') . " WHERE role_name = ?");
             $cs->bind_param('s', $role);
@@ -116,6 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $msg_type = 'danger';
             } else {
                 $up = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET ROLE = ?, role_id = ? WHERE ID = ?");
+                $role = $cr['role_name'];
                 $up->bind_param('sii', $role, $cr['id'], $uid);
                 $up->execute();
                 if ($role === 'Back Office') {
@@ -147,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $backOfficeUser = $boResult ? mysqli_fetch_assoc($boResult) : null;
                 mysqli_stmt_close($boStmt);
                 $branchAdminId = (int)($backOfficeUser['admin_id'] ?? 0);
-                if (!$backOfficeUser || (!isSuperAdmin() && $branchAdminId !== (int)USER_ID)) {
+                if (!$backOfficeUser || !ownsBackOfficeBranch($backOfficeUser)) {
                     $msg = 'Back Office user not found in your company branch.';
                     $msg_type = 'danger';
                 } else {
@@ -396,8 +409,13 @@ if ($selectedRole) {
 
 $allUsers = [];
 $userScopeSql = isSuperAdmin() ? "ROLE != 'Super Admin'" : ("ROLE != 'Super Admin' AND " . getHierarchyUserFilterSQL($link, (int)USER_ID, USER_ROLE, 'u', 'ID'));
-$ur = mysqli_query($link, "SELECT ID, NAME, ROLE FROM " . tn('TBL_USERS') . " u WHERE $userScopeSql ORDER BY NAME");
-if ($ur) while ($u = mysqli_fetch_assoc($ur)) $allUsers[] = $u;
+$ur = mysqli_query($link, "SELECT ID, NAME, ROLE, admin_id FROM " . tn('TBL_USERS') . " u WHERE $userScopeSql ORDER BY NAME");
+if ($ur) while ($u = mysqli_fetch_assoc($ur)) {
+    if (getNormalizedRole($u['ROLE']) !== 'Back Office' || ownsBackOfficeBranch($u)) $allUsers[] = $u;
+}
+if ($selectedUser !== null && !in_array($selectedUser, array_map('intval', array_column($allUsers, 'ID')), true)) {
+    $selectedUser = null;
+}
 
 if ($selectedUser === null && !empty($allUsers)) {
     $selectedUser = (int)$allUsers[0]['ID'];
@@ -406,7 +424,7 @@ $userInfo = null;
 $userPerms = [];
 $effectivePerms = [];
 if ($selectedUser) {
-    $us = $link->prepare("SELECT ID, NAME, ROLE FROM " . tn('TBL_USERS') . " WHERE ID = ?");
+    $us = $link->prepare("SELECT ID, NAME, ROLE, admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ?");
     $us->bind_param('i', $selectedUser);
     $us->execute();
     $userInfo = $us->get_result()->fetch_assoc();
@@ -425,7 +443,7 @@ if ($selectedUser) {
 
 $backOfficeUsers = [];
 if ($canManageBackOfficeAssignments) {
-    $boScope = isSuperAdmin() ? '' : ' AND admin_id = ' . (int)USER_ID;
+    $boScope = ' AND admin_id = ' . (int)USER_ID;
     $boUsersResult = mysqli_query($link, "SELECT ID, NAME, LOGIN_ID, admin_id FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Back Office'{$boScope} ORDER BY NAME");
     while ($boUsersResult && $boUser = mysqli_fetch_assoc($boUsersResult)) $backOfficeUsers[] = $boUser;
 }
@@ -542,7 +560,9 @@ if ($selectedBackOfficeUser) {
             </div>
         </div>
         <div class="card-body p-0">
-            <?php if ($selectedRole): ?>
+            <?php if ($selectedRole && getNormalizedRole($selectedRole) === 'Back Office'): ?>
+            <p class="p-3 mb-0">Manage Back Office permissions under per-user overrides for your branch.</p>
+            <?php elseif ($selectedRole): ?>
             <form method="POST">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
                 <input type="hidden" name="pm_action" value="save_role_perms">

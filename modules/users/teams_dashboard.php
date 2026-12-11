@@ -89,7 +89,7 @@ if (($_POST['action'] ?? '') === 'reassign_members') {
                 $destinationManager = !empty($toTeam['MANAGER_ID']) ? (int)$toTeam['MANAGER_ID'] : null;
                 $destinationAdmin = (int)$toTeam['admin_id'];
                 $destinationSupervisor = !empty($toTeam['SUPERVISOR_ID']) ? (int)$toTeam['SUPERVISOR_ID'] : null;
-                $stmt = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = ?, manager_id = ?, admin_id = ?, supervisor_id = CASE WHEN ROLE = 'Officer' THEN ? ELSE supervisor_id END WHERE TEAM_ID = ? AND ROLE NOT IN ('Admin', 'Super Admin', 'Manager')");
+                $stmt = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = ?, manager_id = ?, admin_id = ?, supervisor_id = CASE WHEN ROLE = 'Officer' THEN ? ELSE supervisor_id END WHERE TEAM_ID = ? AND ROLE NOT IN ('Admin', 'Super Admin', 'Manager', 'Back Office', 'BackOffice', 'Back Office Executive', 'back_office', 'back-office')");
                 $stmt->bind_param("iiiii", $to_team_id, $destinationManager, $destinationAdmin, $destinationSupervisor, $from_team_id);
                 $stmt->execute();
                 $affected = $stmt->affected_rows;
@@ -247,7 +247,7 @@ if (($_POST['action'] ?? '') === 'edit') {
         $stmt = $link->prepare($sql);
         $stmt->bind_param($updateTypes, ...$updateParams);
         if ($stmt->execute()) {
-            $syncStmt = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET manager_id = ?, admin_id = ?, supervisor_id = CASE WHEN ROLE = 'Officer' THEN ? ELSE supervisor_id END WHERE TEAM_ID = ? AND ROLE NOT IN ('Admin', 'Super Admin', 'Manager')");
+            $syncStmt = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET manager_id = ?, admin_id = ?, supervisor_id = CASE WHEN ROLE = 'Officer' THEN ? ELSE supervisor_id END WHERE TEAM_ID = ? AND ROLE NOT IN ('Admin', 'Super Admin', 'Manager', 'Back Office', 'BackOffice', 'Back Office Executive', 'back_office', 'back-office')");
             $syncStmt->bind_param('iiii', $manager_id, $targetAdminId, $supervisor_id, $id);
             $syncStmt->execute();
             $syncStmt->close();
@@ -270,6 +270,13 @@ if (($_POST['action'] ?? '') === 'delete') {
     } else {
         $id = (int)($_POST['team_id'] ?? 0);
         if ($id > 0 && canManageTeamId($link, $id)) {
+            $protected = $link->prepare("SELECT ID FROM " . tn('TBL_USERS') . " WHERE TEAM_ID = ? AND ROLE IN ('Back Office', 'BackOffice', 'Back Office Executive', 'back_office', 'back-office') LIMIT 1");
+            $protected->bind_param('i', $id);
+            $protected->execute();
+            if ($protected->get_result()->fetch_assoc()) {
+                http_response_code(409);
+                exit('The branch Admin must clear legacy Back Office memberships before deleting this team.');
+            }
             $link->query("UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL WHERE TEAM_ID = " . $id);
             if ($link->query("DELETE FROM " . tn('TBL_TEAMS') . " WHERE ID = " . $id)) {
                 $msg = "Team deleted successfully!";

@@ -66,7 +66,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         </div>
 
         <!-- 2. Leads & Pipeline Section -->
-        <?php if (can('view_sales_leads') || can('view_login_sheet') || can('manage_leads') || can('view_leads_reports') || can('view_reports')): ?>
+        <?php if (can('view_sales_leads') || can('view_login_sheet') || can('view_leads_reports') || can('view_reports')): ?>
         <div class="app-sidebar-section <?= $isLeadsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="leads">
             <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Leads &amp; Pipeline" aria-expanded="<?= $isLeadsActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
@@ -95,7 +95,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                         <span class="link-text">Leads Reports</span>
                     </a>
                     <?php endif; ?>
-                    <?php if (can('manage_leads')): ?>
+                    <?php if (can('manage_leads') && (can('view_sales_leads') || can('view_login_sheet'))): ?>
                     <a class="app-sidebar-link <?= navActive(['lead_view.php', 'lead_insert.php']) ? 'active' : '' ?>" href="<?= url('modules/leads/lead_view.php') ?>" title="Add New Lead">
                         <i class="bi bi-plus-circle co-teal"></i>
                         <span class="link-text">+ Add New Lead</span>
@@ -107,7 +107,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         <?php endif; ?>
 
         <!-- 3. Database Management Section -->
-        <?php if (can('manage_database')): ?>
+        <?php if (can('manage_database') || can('upload_data') || can('export_db')): ?>
         <div class="app-sidebar-section <?= $isDataActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="database">
             <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Data Management" aria-expanded="<?= $isDataActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
@@ -118,6 +118,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             </button>
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
+                    <?php if (can('manage_database')): ?>
                     <a class="app-sidebar-link <?= navActive(['data_management_main.php']) ? 'active' : '' ?>" href="<?= url('modules/database/data_management_main.php') ?>" title="Main Customer Database">
                         <i class="bi bi-database co-blue"></i>
                         <span class="link-text">Main DB</span>
@@ -126,10 +127,14 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                         <i class="bi bi-table co-teal"></i>
                         <span class="link-text">Temporary DB</span>
                     </a>
+                    <?php endif; ?>
+                    <?php if (can('upload_data')): ?>
                     <a class="app-sidebar-link <?= navActive(['upload_data.php']) ? 'active' : '' ?>" href="<?= url('modules/database/upload_data.php') ?>" title="Upload CSV Data">
                         <i class="bi bi-cloud-arrow-up co-orange"></i>
                         <span class="link-text">Upload Data</span>
                     </a>
+                    <?php endif; ?>
+                    <?php if (can('manage_database')): ?>
                     <a class="app-sidebar-link <?= navActive(['add_single_number.php']) ? 'active' : '' ?>" href="<?= url('modules/database/add_single_number.php') ?>" title="Add Single Number">
                         <i class="bi bi-telephone-plus co-green"></i>
                         <span class="link-text">Add Single Number</span>
@@ -142,6 +147,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                         <i class="bi bi-slash-circle co-pink"></i>
                         <span class="link-text">DND Numbers</span>
                     </a>
+                    <?php endif; ?>
                     <?php if (can('export_db')): ?>
                     <a class="app-sidebar-link <?= navActive(['download_bach.php']) ? 'active' : '' ?>" href="<?= url('modules/database/maindatabase_ajax/download_bach.php') ?>" title="Export Full Database">
                         <i class="bi bi-cloud-arrow-down co-blue"></i>
@@ -154,6 +160,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         <?php endif; ?>
 
         <!-- 4. Activities & Reports Section -->
+        <?php if (can('view_reports') || can('view_activity')): ?>
         <div class="app-sidebar-section <?= $isReportsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="reports">
             <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Activities &amp; Reports" aria-expanded="<?= $isReportsActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
@@ -183,6 +190,8 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                 </div>
             </div>
         </div>
+
+        <?php endif; ?>
 
         <!-- 5. Users & Teams Section -->
         <?php if (can('manage_users') || can('manage_teams')): ?>
@@ -222,7 +231,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         <?php endif; ?>
 
         <!-- 6a. Settings Section -->
-        <?php if (can('manage_settings') || isAdmin() || isManager()): ?>
+        <?php if (can('manage_api') || can('manage_settings') || isAdmin() || isManager()): ?>
         <div class="app-sidebar-section <?= $isSettingsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="settings">
             <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Settings" aria-expanded="<?= $isSettingsActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
@@ -257,7 +266,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         <?php endif; ?>
 
         <!-- 6b. Admin Control Section -->
-        <?php if (can('manage_settings') || isSuperAdmin()): ?>
+        <?php if ((can('manage_settings') && isAdmin()) || isSuperAdmin()): ?>
         <div class="app-sidebar-section <?= $isAdminControlActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="admin_control">
             <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Admin Control" aria-expanded="<?= $isAdminControlActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
@@ -268,7 +277,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             </button>
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
-                    <?php if (isAdmin() || isSuperAdmin()): ?>
+                    <?php if (can('manage_settings') && (isAdmin() || isSuperAdmin())): ?>
                     <a class="app-sidebar-link <?= navActive(['permissions_manager.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/permissions_manager.php') ?>" title="Access Control Matrix">
                         <i class="bi bi-shield-lock co-blue"></i>
                         <span class="link-text">Access Control</span>

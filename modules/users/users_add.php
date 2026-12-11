@@ -70,6 +70,10 @@ if ($isEdit) {
     mysqli_stmt_execute($stmt);
     $result = mysqli_stmt_get_result($stmt);
     $editUser = mysqli_fetch_assoc($result);
+    if ($editUser && getNormalizedRole($editUser['ROLE']) === 'Back Office' && !ownsBackOfficeBranch($editUser)) {
+        http_response_code(403);
+        exit('Only the owning branch Admin can modify this Back Office user.');
+    }
     if (!$editUser) { header("Location: users_view.php"); exit; }
     if (!isSuperAdmin() && !canUserAccessTargetUser($link, (int)USER_ID, USER_ROLE, $userID)) {
         http_response_code(403);
@@ -137,6 +141,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
             $allowedRoles = ['Supervisor', 'Officer'];
         }
 
+        if ($role === 'Back Office' && $isEdit && !ownsBackOfficeBranch($editUser)) {
+            http_response_code(403);
+            exit('Only the owning branch Admin can assign Back Office access.');
+        }
         if ($role === 'Super Admin') {
             $Message = 'The system supports one Super Admin account only.';
         } elseif (!canActorAssignRole(USER_ROLE, $role) && !($isEdit && (int)$userID === (int)USER_ID)) {
@@ -238,6 +246,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                 }
 
                 if ($role === 'Back Office') {
+                    $creatorAdminId = (int)USER_ID;
                     $teamIdInt = null;
                     $teamInfo = null;
                     $teamSupId = null;
