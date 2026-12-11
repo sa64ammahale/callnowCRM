@@ -226,6 +226,8 @@ function crmLeadNullableColumnSpecs(): array
         'parent_lead_id' => "INT NULL DEFAULT NULL",
         'back_office_user_id' => "INT NULL DEFAULT NULL",
         'rework_reason' => "TEXT NULL",
+        'other_info_2' => "VARCHAR(255) NULL DEFAULT NULL",
+        'custom_fields_json' => "LONGTEXT NULL",
         'stage_dates' => "LONGTEXT NULL",
         'login_date' => "DATE NULL DEFAULT NULL",
     ];
@@ -242,6 +244,7 @@ function crmDailyNullableCatalog(): array
 
     return [
         $leads => crmLeadNullableColumnSpecs(),
+        'lead_custom_columns' => ['options_json' => 'TEXT NULL'],
         'crm_notifications' => ['snooze_until' => 'DATETIME NULL DEFAULT NULL'],
         'crm_announcements' => ['expires_at' => 'DATETIME NULL DEFAULT NULL'],
         $users => [
@@ -280,7 +283,11 @@ function crmDailyNullableCatalog(): array
 function crmDailyEnumAlignCatalog(): array
 {
     $leads = function_exists('tn') ? tn('TBL_LEADS') : 'leads_table';
+    $users = function_exists('tn') ? tn('TBL_USERS') : 'users';
     return [
+        $users => [
+            'current_calling_db' => "ENUM('temporary','main','leads') NOT NULL DEFAULT 'temporary'",
+        ],
         $leads => [
             'lead_stage_new' => "ENUM('NEW','FOLLOWUP','DOC_PICKUP','REWORK','REJECT') NOT NULL DEFAULT 'NEW'",
             'login_case_status' => "ENUM('LOGIN_QUEUE','REWORK','LOGIN','HOLD','PENDING','BANK_UNDERWRITING','SANCTIONED','DISBURSED','REJECT') NULL DEFAULT NULL",

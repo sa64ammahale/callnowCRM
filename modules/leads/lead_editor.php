@@ -330,7 +330,7 @@ if ($isCreateMode) {
     }
 
     $stageTimeline = [];
-    $allStageMeta = array_merge(leadSalesStageMeta(), leadLoginCaseStatusMeta());
+    $allStageMeta = array_merge(leadSalesStageMeta(), loginCaseStatusMeta());
     $stageUserIds = [];
     $collectStageEntries = static function (array $decodedMap, int $srcLeadId) use (&$stageTimeline, &$stageUserIds, $allStageMeta): void {
         foreach ($decodedMap as $stKey => $entries) {

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../../php_scripts/auth.php';
 require_once __DIR__ . '/../lead_common.php';
+require_once __DIR__ . '/../lead_queue_service.php';
 
 api_init();
 requireAnyPermission(['view_sales_leads', 'view_login_sheet', 'manage_leads']);

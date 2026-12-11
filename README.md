@@ -288,12 +288,15 @@ The next CRM login that day applies the change on that company's database. Verif
 
 ## Testing & Verification
 
-### Run CRM Backend Tests
-Verify multi-tenant isolation, database switching, sanitization, and provisioning:
+### Verify schema repair
+
+Run the schema checks against a staging database:
+
 ```powershell
-php tests/test_multi_tenant.php
+php tests/test_schema_null_heal.php
+php tests/test_login_schema_heal.php
+php tests/test_daily_schema_null_heal.php
 ```
-*(Expected output: 26 Passed, 0 Failed)*.
 
 ### Batch PHP Syntax Linting
 Verify zero syntax errors across all PHP files:

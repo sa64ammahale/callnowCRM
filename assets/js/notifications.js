@@ -5,6 +5,7 @@
     const base = new URL(bell.dataset.base.replace(/\/?$/, '/'), location.origin);
     const page = byId('crmInbox');
     let offset = 0, loading = false, pending = false, modal = null;
+    let renderedItems = null;
     function element(tag, text, css) {
         const node = document.createElement(tag);
         node.textContent = text;
@@ -106,15 +107,35 @@
             if(page) {
                 const view=byId('noticeView').value,category=byId('noticeCategory').value;
                 const data=view||category||offset?await request({view,category,offset}):inbox;
-                byId('noticeList').replaceChildren(...data.items.map(i=>row(i,true)));
-                if (!data.items.length) byId('noticeList').append(element('p','No notifications in this view.','p-3 mb-0'));
-                byId('noticeRange').textContent=data.items.length ? (offset+1)+'–'+(offset+data.items.length)+' of '+data.total : '';
+                const lastOffset = Math.max(0, (Math.ceil(data.total / 25) - 1) * 25);
+                if (!data.items.length && offset > lastOffset) {
+                    offset = lastOffset;
+                    pending = true;
+                    return;
+                }
+                const fingerprint = JSON.stringify(data.items);
+                if (renderedItems !== fingerprint) {
+                    const list = byId('noticeList');
+                    list.replaceChildren(...data.items.map(item => row(item, true)));
+                    if (!data.items.length) list.append(element('p','No notifications in this view.','p-3 mb-0'));
+                    renderedItems = fingerprint;
+                }
+                byId('noticeRange').textContent=data.items.length ? (offset+1)+'\u2013'+(offset+data.items.length)+' of '+data.total : '';
                 byId('noticeReadAll').disabled=!inbox.unread;
                 byId('noticePrevious').disabled=!offset;
                 byId('noticeNext').disabled=offset+25>=data.total;
             }
             alertUrgent(inbox.urgent);
-        } catch { byId('noticeBadge').hidden=true; byId('noticePreview').textContent='Notifications unavailable'; if(page) byId('noticeList').textContent='Unable to load notifications.'; }
+        } catch {
+            byId('noticeBadge').hidden = true;
+            byId('noticePreview').textContent = 'Notifications unavailable';
+            if (page) {
+                renderedItems = null;
+                byId('noticeList').textContent = 'Unable to load notifications.';
+                byId('noticeRange').textContent = '';
+                for (const id of ['noticeReadAll','noticePrevious','noticeNext']) byId(id).disabled = true;
+            }
+        }
         finally {loading=false;if(pending){pending=false;refresh();}}
     }
     if(page) {

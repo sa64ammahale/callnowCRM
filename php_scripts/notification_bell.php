@@ -5,4 +5,4 @@
         <a class="dropdown-item text-primary" href="<?= url('notifications.php') ?>">View all notifications</a>
     </div>
 </div>
-<script defer src="<?= url('assets/js/notifications.js') ?>?v=2"></script>
+<script defer src="<?= url('assets/js/notifications.js') ?>?v=<?= filemtime(__DIR__ . '/../assets/js/notifications.js') ?>"></script>

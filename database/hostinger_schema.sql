@@ -46,6 +46,10 @@ CREATE TABLE IF NOT EXISTS `users` (
   `LAST_LOGIN` datetime DEFAULT NULL,
   `CREATED_AT` datetime DEFAULT current_timestamp(),
   `UPDATED_AT` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `profile_photo` varchar(255) DEFAULT NULL,
+  `profile_picture_blob` mediumblob DEFAULT NULL,
+  `profile_picture` longtext DEFAULT NULL,
+  `current_calling_db` enum('temporary','main','leads') NOT NULL DEFAULT 'temporary',
   PRIMARY KEY (`ID`),
   UNIQUE KEY `LOGIN_ID` (`LOGIN_ID`),
   UNIQUE KEY `idx_email` (`EMAIL`),
@@ -53,7 +57,6 @@ CREATE TABLE IF NOT EXISTS `users` (
   KEY `idx_team` (`TEAM_ID`),
   KEY `idx_status` (`STATUS`),
   KEY `idx_company` (`COMPANY`),
-  KEY `idx_login_id` (`LOGIN_ID`),
   KEY `idx_mobile` (`MOBILE`),
   KEY `idx_team_role` (`TEAM_ID`,`ROLE`),
   KEY `fk_user_role` (`role_id`),
@@ -287,7 +290,6 @@ CREATE TABLE IF NOT EXISTS `temporary_database` (
   `CLEAN_MOBILE` varchar(10) GENERATED ALWAYS AS (RIGHT(REGEXP_REPLACE(`CUST_MOBILE`, '[^0-9]', ''), 10)) VIRTUAL,
   PRIMARY KEY (`ID`),
   UNIQUE KEY `idx_cust_mobile` (`CUST_MOBILE`),
-  KEY `idx_dial_status` (`CALL_DIALED_STATUS`),
   KEY `idx_telecaller` (`CALL_DIALED_TELECALLER`),
   KEY `idx_last_dialed` (`LAST_DIALED_DATE_TIME`),
   KEY `idx_temp_status` (`CALL_DIALED_STATUS`),
@@ -351,10 +353,20 @@ CREATE TABLE IF NOT EXISTS `leads_table` (
   `last_contacted_at` datetime DEFAULT NULL,
   `remarks` text DEFAULT NULL,
   `converted_at` datetime DEFAULT NULL,
+  `pushed_to_login_at` datetime DEFAULT NULL,
+  `pushed_to_login_by` int(11) DEFAULT NULL,
+  `locked_at` datetime DEFAULT NULL,
+  `locked_by` int(11) DEFAULT NULL,
+  `other_info_2` varchar(255) DEFAULT NULL,
+  `back_office_user_id` int(11) DEFAULT NULL,
+  `rework_reason` text DEFAULT NULL,
+  `rework_count` int(11) NOT NULL DEFAULT 0,
+  `is_locked_final` tinyint(1) NOT NULL DEFAULT 0,
+  `stage_dates` longtext DEFAULT NULL,
+  `custom_fields_json` longtext DEFAULT NULL,
   PRIMARY KEY (`lead_id`),
   UNIQUE KEY `idx_id` (`ID`),
   KEY `idx_cust_id` (`cust_id`),
-  KEY `idx_assigned_to` (`assigned_to`),
   KEY `idx_assigned_by` (`assigned_by`),
   KEY `idx_lead_status` (`lead_status`),
   KEY `idx_lead_stage` (`lead_stage`),
@@ -370,7 +382,63 @@ CREATE TABLE IF NOT EXISTS `leads_table` (
   KEY `idx_loan_type` (`loan_type`),
   KEY `idx_team_id` (`team_id`),
   KEY `idx_parent_lead` (`parent_lead_id`),
-  FULLTEXT KEY `idx_remarks` (`remarks`)
+  FULLTEXT KEY `idx_remarks` (`remarks`),
+  KEY `idx_lead_stage_new` (`lead_stage_new`),
+  KEY `idx_login_case_status` (`login_case_status`),
+  KEY `idx_is_locked_final` (`is_locked_final`),
+  KEY `idx_leads_mobile` (`MOBILE`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `lead_custom_columns` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `column_key` varchar(64) NOT NULL,
+  `display_label` varchar(100) NOT NULL,
+  `field_type` varchar(32) NOT NULL DEFAULT 'text',
+  `options_json` text DEFAULT NULL,
+  `is_system` tinyint(1) NOT NULL DEFAULT 0,
+  `is_visible` tinyint(1) NOT NULL DEFAULT 1,
+  `show_in_sheet` tinyint(1) NOT NULL DEFAULT 1,
+  `show_in_form` tinyint(1) NOT NULL DEFAULT 1,
+  `is_required` tinyint(1) NOT NULL DEFAULT 0,
+  `editable_group` varchar(20) NOT NULL DEFAULT 'all',
+  `sort_order` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `required_stages` varchar(1000) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_column_key` (`column_key`),
+  KEY `idx_sort_order` (`sort_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `lead_dropdown_options` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `dropdown_key` varchar(50) NOT NULL,
+  `option_value` varchar(100) NOT NULL,
+  `display_label` varchar(100) NOT NULL,
+  `sort_order` int(11) NOT NULL DEFAULT 0,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `is_system` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_dropdown_val` (`dropdown_key`,`option_value`),
+  KEY `idx_dropdown_sort` (`dropdown_key`,`sort_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `lead_pipeline_stages` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `board` varchar(20) NOT NULL,
+  `stage_key` varchar(50) NOT NULL,
+  `display_label` varchar(100) NOT NULL,
+  `color_hex` varchar(20) NOT NULL DEFAULT '#64748B',
+  `badge_class` varchar(80) NOT NULL DEFAULT 'bg-secondary',
+  `icon` varchar(80) NOT NULL DEFAULT 'bi-circle',
+  `description` varchar(255) NOT NULL DEFAULT '',
+  `sort_order` int(11) NOT NULL DEFAULT 0,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_board_stage` (`board`,`stage_key`),
+  KEY `idx_board_sort` (`board`,`sort_order`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ============================================================
@@ -449,7 +517,8 @@ CREATE TABLE IF NOT EXISTS `activity_log` (
   KEY `idx_target_table` (`TARGET_TABLE`),
   KEY `idx_log_time` (`LOG_TIME`),
   KEY `idx_affected_ids` (`AFFECTED_IDS`(255)),
-  KEY `idx_user_time` (`USER_ID`,`LOG_TIME`)
+  KEY `idx_user_time` (`USER_ID`,`LOG_TIME`),
+  CONSTRAINT `activity_log_ibfk_1` FOREIGN KEY (`USER_ID`) REFERENCES `users` (`ID`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ============================================================
@@ -480,7 +549,6 @@ CREATE TABLE IF NOT EXISTS `call_logs` (
   `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_user_client_call` (`user_id`,`client_call_id`),
-  KEY `idx_user_id` (`user_id`),
   KEY `idx_record` (`record_id`,`source`),
   KEY `idx_call_lead` (`lead_id`),
   KEY `idx_call_contact` (`client_contact_id`),
@@ -539,8 +607,7 @@ CREATE TABLE IF NOT EXISTS `api_tokens` (
   `created_at` datetime DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `token` (`token`),
-  KEY `idx_user_id` (`user_id`),
-  KEY `idx_token` (`token`)
+  KEY `idx_user_id` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================
@@ -810,7 +877,7 @@ CREATE TABLE IF NOT EXISTS `lead_reservations` (
   `phone_number_10` varchar(15) NOT NULL,
   `priority_tier` enum('P0','P1','P2','P3') NOT NULL,
   `followup_id` int(11) DEFAULT NULL,
-  `state` enum('RESERVED','DIALING','COMPLETED','EXPIRED','RELEASED') NOT NULL DEFAULT 'RESERVED',
+  `state` enum('RESERVED','DIALING','COMPLETED','EXPIRED','RELEASED','SKIPPED') NOT NULL DEFAULT 'RESERVED',
   `reserved_at` datetime NOT NULL DEFAULT current_timestamp(),
   `dialing_started_at` datetime DEFAULT NULL,
   `last_heartbeat_at` datetime DEFAULT NULL,
@@ -834,7 +901,8 @@ CREATE TABLE IF NOT EXISTS `lead_reservations` (
   KEY `idx_res_caller_state_exp` (`telecaller_id`, `state`, `expires_at`),
   KEY `idx_res_lead_source` (`source`, `lead_id`, `state`),
   KEY `idx_res_phone` (`phone_number_10`),
-  KEY `idx_res_dialing_reconciliation` (`state`, `dialing_started_at`, `reconciliation_needed`)
+  KEY `idx_res_dialing_reconciliation` (`state`, `dialing_started_at`, `reconciliation_needed`),
+  KEY `idx_res_caller_skip` (`phone_number_10`,`telecaller_id`,`state`,`reserved_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ============================================================

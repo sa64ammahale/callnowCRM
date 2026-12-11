@@ -209,13 +209,12 @@ server {
 
 ---
 
-## 7. Automated Testing (Staging / Audit)
+## 7. Staging schema verification
 
-Before cutting over traffic, run the complete project audit suite in staging:
+Import `database/hostinger_schema.sql` into a fresh staging tenant. Sign in and verify that Notifications opens and the lead stage and dropdown settings load. Run the schema repair checks against staging:
 
 ```bash
-php tests/run_project_audit.php
+php tests/test_schema_null_heal.php
+php tests/test_login_schema_heal.php
+php tests/test_daily_schema_null_heal.php
 ```
-
-All 27 test suites must report `[PASS]` with exit code `0`.
-

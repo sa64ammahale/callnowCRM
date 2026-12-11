@@ -78,7 +78,7 @@ $dupes = [
     ['call_logs', 'idx_user_id'],
     ['leads_table', 'idx_assigned_to'],
 ];
-$dupeStmt = $link->prepare('SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?');
+$dupeStmt = $link->prepare('SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? AND NON_UNIQUE = 1');
 foreach ($dupes as [$table, $index]) {
     $dupeStmt->bind_param('ss', $table, $index);
     $dupeStmt->execute();

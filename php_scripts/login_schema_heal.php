@@ -126,7 +126,7 @@ function ensureLoginSchemaHeal(mysqli $link): bool {
         ['call_logs', 'idx_user_id'],
         ['leads_table', 'idx_assigned_to'],
     ];
-    $exists = $link->prepare('SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?');
+    $exists = $link->prepare('SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? AND NON_UNIQUE = 1');
     if (!$exists) {
         error_log('login_schema_heal index lookup: ' . $link->error);
         return false;
