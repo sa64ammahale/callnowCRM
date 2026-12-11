@@ -43,8 +43,20 @@
             link.append(node);
             return link;
         }
-        node.append(element('small',item.created_at+' IST','text-secondary'));
-        const actions = element('div','','mt-2');
+        node.className = 'notice-entry' + (item.read ? '' : ' is-unread');
+        const content = element('div', '', 'notice-content');
+        const categories = {followup:['Follow-up','calendar-event'], lead:['Lead','briefcase'], profile:['Profile','person'], announcement:['Announcement','megaphone'], performance:['Performance','bar-chart'], database:['Calling database','database']};
+        const [label, icon] = categories[item.category] || ['Notification','bell'];
+        const meta = element('div', '', 'notice-meta');
+        meta.append(element('span',label), element('span',item.created_at+' IST'));
+        if (!item.read) meta.append(element('span','Unread','notice-status'));
+        if (item.urgent) meta.append(element('span','Urgent','text-danger'));
+        content.append(meta, ...Array.from(node.childNodes));
+        const glyph = element('span','','notice-icon');
+        glyph.append(element('i','','bi bi-'+icon));
+        glyph.setAttribute('aria-hidden','true');
+        node.append(glyph, content);
+        const actions = element('div','','notice-actions');
         const destinations = {profile:'profile.php',performance:'modules/logs/Reports.php'};
         if (item.destination_lead) destinations[item.category] = 'modules/leads/'+(item.board==='login'?'lead_sheet':'sales_leads')+'.php?editor='+item.destination_lead;
         if (destinations[item.category]) actions.append(button('Open',async () => {if (await change('read',item.id)) location.assign(new URL(destinations[item.category],base));}));
@@ -87,6 +99,8 @@
                 const data=view||category||offset?await request({view,category,offset}):inbox;
                 byId('noticeList').replaceChildren(...data.items.map(i=>row(i,true)));
                 if (!data.items.length) byId('noticeList').append(element('p','No notifications in this view.','p-3 mb-0'));
+                byId('noticeRange').textContent=data.items.length ? (offset+1)+'–'+(offset+data.items.length)+' of '+data.total : '';
+                byId('noticeReadAll').disabled=!inbox.unread;
                 byId('noticePrevious').disabled=!offset;
                 byId('noticeNext').disabled=offset+25>=data.total;
             }

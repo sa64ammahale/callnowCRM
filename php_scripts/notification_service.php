@@ -89,8 +89,8 @@ function noticeProfile(mysqli $db, int $id): void {
 function noticePersonal(mysqli $db, array $user): void {
     $id = (int)$user['ID'];
     noticeProfile($db,$id);
-    noticeQuery($db,"DELETE n FROM crm_notifications n LEFT JOIN lead_followups f ON f.id=n.subject_id AND f.user_id=n.user_id AND f.status='OPEN' AND f.followup_at<=NOW() WHERE n.user_id=? AND n.category='followup' AND f.id IS NULL",'i',[$id]);
-    foreach (noticeRows($db,"SELECT id,followup_at FROM lead_followups WHERE user_id=? AND status='OPEN' AND followup_at<=NOW()",'i',[$id]) as $f) {
+    noticeQuery($db,"DELETE n FROM crm_notifications n LEFT JOIN lead_followups f ON f.id=n.subject_id AND f.user_id=n.user_id AND f.status='OPEN' AND f.followup_at>='1000-01-01' AND f.followup_at<=NOW() WHERE n.user_id=? AND n.category='followup' AND f.id IS NULL",'i',[$id]);
+    foreach (noticeRows($db,"SELECT id,followup_at FROM lead_followups WHERE user_id=? AND status='OPEN' AND followup_at>='1000-01-01' AND followup_at<=NOW()",'i',[$id]) as $f) {
         noticePut($db,$id,'followup:'.$f['id'],'followup',$f['id'],'Follow-up due','Scheduled for '.$f['followup_at'].' IST.');
     }
 }
@@ -108,7 +108,7 @@ function noticeAudience(mysqli $db, array $announcement, array $user): bool {
 
 function noticeVisible(mysqli $db, array $user, array &$n): bool {
     if ($n['category']==='followup') {
-        $f=noticeRows($db,"SELECT f.user_id,l.lead_id,l.assigned_to,l.login_case_status FROM lead_followups f LEFT JOIN leads_table l ON l.lead_id=f.lead_id WHERE f.id=? AND f.status='OPEN' AND f.followup_at<=NOW()", 'i',[$n['subject_id']])[0] ?? null;
+        $f=noticeRows($db,"SELECT f.user_id,l.lead_id,l.assigned_to,l.login_case_status FROM lead_followups f LEFT JOIN leads_table l ON l.lead_id=f.lead_id WHERE f.id=? AND f.status='OPEN' AND f.followup_at>='1000-01-01' AND f.followup_at<=NOW()", 'i',[$n['subject_id']])[0] ?? null;
         if ($f && $f['lead_id']) {
             $n['destination_lead'] = (int)$f['lead_id'];
             $n['board'] = empty($f['login_case_status']) ? 'sales' : 'login';
