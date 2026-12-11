@@ -56,8 +56,10 @@ $pivotAxisOptions = [
     'bank' => 'Bank',
     'loan_type' => 'Loan Type',
     'location' => 'Location',
-    'dsa' => 'DSA',
 ];
+if (canUseLeadsReportDsa()) {
+    $pivotAxisOptions['dsa'] = 'DSA';
+}
 $pivotAxis = strtolower(trim((string)($persistedLr['pivot_axis'] ?? 'officer')));
 if (!array_key_exists($pivotAxis, $pivotAxisOptions)) {
     $pivotAxis = 'officer';
@@ -264,7 +266,7 @@ if (isset($_GET['export'])) {
             if ($metric === 'amount') {
                 return number_format($amt, 2, '.', '');
             }
-            return $cnt . ' (' . formatLeadInrExact($amt) . ')';
+            return formatLeadInrExact($amt) . ' (' . $cnt . ($cnt === 1 ? ' case)' : ' cases)');
         };
 
         $pRows = [];
@@ -1130,17 +1132,24 @@ include __DIR__ . '/../../php_scripts/header.php';
 .lr-pivot-table tbody tr:hover > td.lr-sticky-axis {
     background-color: #eef2ff !important;
 }
-.lr-pivot-cnt {
-    font-weight: 700;
-    color: #0f172a;
+.lr-pivot-cell {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 .lr-pivot-amt {
-    font-size: 0.7rem;
-    color: #64748b;
     display: block;
+    font-weight: 700;
+    line-height: 1.4;
 }
-.lr-pivot-zero {
-    color: #94a3b8;
+.lr-pivot-cnt {
+    display: block;
+    margin-top: 0.125rem;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--bs-secondary-color);
+}
+.lr-pivot-cell:last-child {
+    border-inline-start: 2px solid var(--bs-border-color);
 }
 </style>
 
@@ -1597,10 +1606,10 @@ include __DIR__ . '/../../php_scripts/header.php';
 <div class="lr-tab-pane <?= $activeTab === 'pivot' ? '' : 'd-none' ?>" id="lrPane_pivot">
     <div class="card shadow-sm lr-dark-card">
         <div class="lr-dark-card-header">
-            <h2 class="lr-dark-card-title"><i class="bi bi-table text-primary"></i> Excel-Style Login Stage Pivot Matrix</h2>
+            <h2 class="lr-dark-card-title"><i class="bi bi-table text-primary"></i> Loan Amount and Cases by Login Stage</h2>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <div class="d-flex align-items-center gap-1">
-                    <label for="lrPivotAxisSelect" class="text-secondary mb-0" style="font-size:0.74rem;">Row Axis:</label>
+                    <label for="lrPivotAxisSelect" class="text-secondary mb-0" style="font-size:0.74rem;">Group by</label>
                     <select id="lrPivotAxisSelect" class="form-select form-select-sm" style="width:auto;font-size:0.78rem;">
                         <?php foreach ($pivotAxisOptions as $axKey => $axLbl): ?>
                             <option value="<?= htmlspecialchars($axKey, ENT_QUOTES, 'UTF-8') ?>" <?= $pivotAxis === $axKey ? 'selected' : '' ?>><?= htmlspecialchars($axLbl, ENT_QUOTES, 'UTF-8') ?></option>
@@ -1608,8 +1617,8 @@ include __DIR__ . '/../../php_scripts/header.php';
                     </select>
                 </div>
                 <div class="d-flex align-items-center gap-1">
-                    <span class="text-secondary" style="font-size:0.74rem;">Metric:</span>
-                    <div class="btn-group btn-group-sm" role="group" aria-label="Pivot Metric">
+                    <span class="text-secondary" style="font-size:0.74rem;">Export metric</span>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Export metric">
                         <?php foreach ($pivotMetricOptions as $mKey => $mLbl): ?>
                             <button type="button" class="btn lr-pivot-metric-btn <?= $pivotMetric === $mKey ? 'btn-primary active' : 'btn-outline-secondary' ?>" data-metric="<?= htmlspecialchars($mKey, ENT_QUOTES, 'UTF-8') ?>">
                                 <?= htmlspecialchars($mLbl, ENT_QUOTES, 'UTF-8') ?>
@@ -1627,11 +1636,8 @@ include __DIR__ . '/../../php_scripts/header.php';
             $renderPivotCell = static function (array $cell): string {
                 $cnt = (int)($cell['count'] ?? 0);
                 $amt = (float)($cell['amount'] ?? 0);
-                if ($cnt === 0 && $amt <= 0) {
-                    return '<span class="lr-pivot-zero">0</span>';
-                }
-                return '<span class="lr-pivot-cnt">' . number_format($cnt) . '</span>'
-                    . '<span class="lr-pivot-amt">' . htmlspecialchars(formatLeadInrExact($amt), ENT_QUOTES, 'UTF-8') . '</span>';
+                return '<strong class="lr-pivot-amt">' . htmlspecialchars(formatLeadInrExact($amt), ENT_QUOTES, 'UTF-8') . '</strong>'
+                    . '<span class="lr-pivot-cnt">' . number_format($cnt) . ($cnt === 1 ? ' case' : ' cases') . '</span>';
             };
             ?>
             <div class="lr-pivot-scroll">
@@ -1870,10 +1876,8 @@ include __DIR__ . '/../../php_scripts/header.php';
         $('#lrPivotMetricInput').val(metric);
         $('.lr-pivot-metric-btn').each(function () {
             var active = ($(this).attr('data-metric') === metric);
-            $(this).toggleClass('btn-primary active', active).toggleClass('btn-outline-secondary', !active);
+            $(this).attr('aria-pressed', active ? 'true' : 'false').toggleClass('btn-primary active', active).toggleClass('btn-outline-secondary', !active);
         });
-        $('#lrPivotTable .lr-pivot-cnt').toggleClass('d-none', metric === 'amount');
-        $('#lrPivotTable .lr-pivot-amt').toggleClass('d-none', metric === 'count');
         syncExportAndResetLinks();
     }
 

@@ -3,6 +3,11 @@
 require_once __DIR__ . '/lead_common.php';
 require_once __DIR__ . '/lead_sheet_service.php';
 
+function canUseLeadsReportDsa(): bool
+{
+    return isSuperAdmin() || isAdmin();
+}
+
 function buildLeadsReportWhere(mysqli $link, array $filters = [], string $alias = 'l'): array
 {
     $joins = "
@@ -42,7 +47,7 @@ function buildLeadsReportWhere(mysqli $link, array $filters = [], string $alias 
     }
 
     $dsas = parseLeadFilterMultiValues($filters['dsa'] ?? $filters['dsa_name'] ?? null);
-    if (!empty($dsas)) {
+    if (!empty($dsas) && canUseLeadsReportDsa()) {
         $ph = implode(', ', array_fill(0, count($dsas), '?'));
         $whereClauses[] = "{$alias}.dsa_name IN ({$ph})";
         $types .= str_repeat('s', count($dsas));
@@ -77,6 +82,7 @@ function buildLeadsReportWhere(mysqli $link, array $filters = [], string $alias 
     $q = trim((string)($filters['q'] ?? $filters['search'] ?? ''));
     if ($q !== '') {
         $like = '%' . $q . '%';
+        $dsaSearch = canUseLeadsReportDsa() ? "OR COALESCE({$alias}.dsa_name, '') LIKE ?" : '';
         $whereClauses[] = "(
             COALESCE(NULLIF(m.MAINDATABASE_NAME, ''), {$alias}.NAME, '') LIKE ?
             OR COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), {$alias}.MOBILE, '') LIKE ?
@@ -85,12 +91,13 @@ function buildLeadsReportWhere(mysqli $link, array $filters = [], string $alias 
             OR COALESCE({$alias}.bank_name, '') LIKE ?
             OR COALESCE({$alias}.loan_app_no, '') LIKE ?
             OR COALESCE({$alias}.promo_code, '') LIKE ?
-            OR COALESCE({$alias}.dsa_name, '') LIKE ?
+            {$dsaSearch}
             OR COALESCE({$alias}.bank_rm_name, '') LIKE ?
             OR COALESCE(u.NAME, '') LIKE ?
         )";
-        $types .= str_repeat('s', 10);
-        for ($i = 0; $i < 10; $i++) {
+        $searchFields = $dsaSearch === '' ? 9 : 10;
+        $types .= str_repeat('s', $searchFields);
+        for ($i = 0; $i < $searchFields; $i++) {
             $values[] = $like;
         }
     }
@@ -372,6 +379,9 @@ function fetchLeadsReportPivot(mysqli $link, string $rowAxis, array $filters = [
 {
     $stageColumns = ['LOGIN_QUEUE', 'REWORK', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED', 'REJECT'];
     $rowAxis = strtolower(trim($rowAxis));
+    if ($rowAxis === 'dsa' && !canUseLeadsReportDsa()) {
+        $rowAxis = 'officer';
+    }
 
     $axisConfig = match ($rowAxis) {
         'team' => [
