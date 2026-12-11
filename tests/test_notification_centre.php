@@ -100,6 +100,13 @@ try {
         if(!str_contains($html,$expected)) fwrite(STDERR,substr(strip_tags($html),0,250).' '.$stderr.PHP_EOL);
         checkNotification(proc_close($process)===0 && str_contains($html,$expected) && !str_contains($html,'name="database_only"'),"manager renders $page in isolated tenant");
     }
+    $dashboardCode = 'require "php_scripts/config.php"; startAppSession(); $_SESSION["loggedin"]=true; $_SESSION["id"]=1; $_SESSION["LAST_ACTIVITY"]=time(); $_SERVER["REQUEST_METHOD"]="GET"; $_SERVER["SCRIPT_NAME"]="/dashboard.php"; include "dashboard.php";';
+    $process=proc_open([PHP_BINARY,'-r',$dashboardCode],[1=>['pipe','w'],2=>['pipe','w']],$pipes,dirname(__DIR__),array_merge(getenv(),['DB_NAME'=>$fixture]));
+    $html=stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $stderr=stream_get_contents($pipes[2]);
+    fclose($pipes[2]);
+    checkNotification(proc_close($process)===0 && str_contains($html,'id="crmNoticeBell"') && str_contains($html,'<span class="link-text">Notifications</span>') && str_contains($html,'/notifications"'), 'Super Admin dashboard renders notification bell and inbox navigation');
     $testToken=bin2hex(random_bytes(24));
     noticeQuery($link,'INSERT INTO api_tokens (user_id,token) VALUES (6,?)','s',['sha256:'.hash('sha256',$testToken)]);
     foreach (['GET','POST'] as $method) {
