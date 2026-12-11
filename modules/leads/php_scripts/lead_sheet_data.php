@@ -97,7 +97,6 @@ $dataset = fetchLeadSheetDataset($link, [
 
 $canViewPhone = canViewFullPhone();
 $canBackOfficeQueue = isSuperAdmin() || isAdmin() || isManager() || can('back_office_queue');
-$canOverrideFinal = canChangeFinalLeadStatus();
 
 $data = [];
 foreach ($dataset['rows'] as $row) {
@@ -110,7 +109,8 @@ foreach ($dataset['rows'] as $row) {
     }
     $row['can_edit'] = canEditLead($row);
     $row['can_back_office_queue'] = $canBackOfficeQueue;
-    $row['can_override_final'] = $canOverrideFinal;
+    $row['can_override_final'] = canChangeFinalLeadStatus(null, $row);
+    $row['can_rework_rejected'] = isRejectedLead($row) && $row['can_override_final'];
     $row['lead_table'] = tn('TBL_LEADS');
     $data[] = $row;
 }

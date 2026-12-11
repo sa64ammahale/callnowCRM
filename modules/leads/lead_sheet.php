@@ -2232,6 +2232,12 @@ $lsUnit = static function (array $summary, string $key): string {
                     <input type="hidden" id="cbLeadId">
                     <p class="small text-muted mb-3">Creates a linked bank login row for the same customer with independent Bank, App No, Status, and RM details.</p>
                     <div class="row g-2">
+                        <?php foreach (leadCloneSupplementalFields() as $key => $label): ?>
+                            <label class="col-md-6 small fw-semibold">
+                                <?= htmlspecialchars(ucfirst($label), ENT_QUOTES, 'UTF-8') ?>
+                                <input class="form-control form-control-sm" name="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>" required>
+                            </label>
+                        <?php endforeach; ?>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Target Bank Name <span class="text-danger">*</span></label>
                             <input type="text" id="cbBankName" class="form-control form-control-sm" list="lsBankDatalist" required>
@@ -2305,7 +2311,7 @@ $lsUnit = static function (array $summary, string $key): string {
                 <p class="mb-2">You are about to mark this case as <strong id="fcTargetStatusLabel"></strong>.</p>
                 <div class="alert alert-warning small mb-0">
                     <i class="bi bi-lock-fill me-1"></i>
-                    Once marked <strong>Disbursed</strong> or <strong>Reject</strong>, this lead will be <strong>permanently locked</strong> and only an <strong>Admin or Super Admin</strong> can change it later.
+                    Rejected cases can be reopened by Supervisor-level roles and above. Disbursed cases require an Admin or Super Admin.
                 </div>
             </div>
             <div class="modal-footer">
@@ -2600,14 +2606,14 @@ $lsUnit = static function (array $summary, string $key): string {
             var canBO = Boolean(row.can_back_office_queue);
             var html = '<div class="ls-action-btns">';
             html += '<button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 ls-btn-edit" data-id="' + id + '" title="Quick Edit"><i class="bi bi-pencil"></i></button>';
-            if (canEdit && (!locked || CAN_OVERRIDE_FINAL)) {
+            if (canEdit && (!locked || row.can_override_final)) {
                 if (cs === '' || cs === 'REWORK') {
                     html += '<button type="button" class="btn btn-outline-info btn-sm py-0 px-1 ls-btn-push-queue" data-id="' + id + '" title="Push to Login Queue"><i class="bi bi-send-check"></i></button>';
                 }
                 if (canBO && cs === 'LOGIN_QUEUE') {
                     html += '<button type="button" class="btn btn-outline-success btn-sm py-0 px-1 ls-btn-push-login" data-id="' + id + '" title="Push for Login"><i class="bi bi-box-arrow-in-right"></i></button>';
                 }
-                if (canBO && ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].indexOf(cs) !== -1) {
+                if (row.can_rework_rejected || canBO && ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].indexOf(cs) !== -1) {
                     html += '<button type="button" class="btn btn-outline-warning btn-sm py-0 px-1 ls-btn-rework" data-id="' + id + '" title="Send to Rework"><i class="bi bi-arrow-counterclockwise"></i></button>';
                 }
             }
@@ -2821,7 +2827,7 @@ $lsUnit = static function (array $summary, string $key): string {
         var editId = Number(row.lead_id);
         var salesStage = String(row.lead_stage_new || 'NEW').toUpperCase();
         var cs = String(row.login_case_status || '').toUpperCase();
-        var canSendToLogin = Boolean(row.can_edit) && (!row.is_locked_final || CAN_OVERRIDE_FINAL) &&
+        var canSendToLogin = Boolean(row.can_edit) && (!row.is_locked_final || row.can_override_final) &&
             (cs === '' || cs === 'REWORK') && (salesStage === 'DOC_PICKUP' || salesStage === 'REWORK');
         var footerHtml = '<div class="ls-expand-footer">';
         if (canSendToLogin) {
@@ -2882,14 +2888,14 @@ $lsUnit = static function (array $summary, string $key): string {
         var canBO = Boolean(row.can_back_office_queue);
         var html = '<div class="ls-card-actions">';
         html += '<button type="button" class="btn btn-outline-secondary btn-sm ls-btn-view-details" data-id="' + id + '" data-tooltip="Expand details" aria-label="Expand details" aria-controls="lsLeadExpand_' + id + '" aria-expanded="false"><i class="bi bi-chevron-down"></i></button>';
-        if (canEdit && (!locked || CAN_OVERRIDE_FINAL)) {
+        if (canEdit && (!locked || row.can_override_final)) {
             if (cs === '' || cs === 'REWORK') {
                 html += '<button type="button" class="btn btn-outline-info btn-sm ls-btn-push-queue" data-id="' + id + '" data-tooltip="Push to Login Queue" aria-label="Push to Login Queue"><i class="bi bi-send-check"></i></button>';
             }
             if (canBO && cs === 'LOGIN_QUEUE') {
                 html += '<button type="button" class="btn btn-outline-success btn-sm ls-btn-push-login" data-id="' + id + '" data-tooltip="Push for Login" aria-label="Push for Login"><i class="bi bi-box-arrow-in-right"></i></button>';
             }
-            if (canBO && ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].indexOf(cs) !== -1) {
+            if (row.can_rework_rejected || canBO && ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'].indexOf(cs) !== -1) {
                 html += '<button type="button" class="btn btn-outline-warning btn-sm ls-btn-rework" data-id="' + id + '" data-tooltip="Send to Rework" aria-label="Send to Rework"><i class="bi bi-arrow-counterclockwise"></i></button>';
             }
         }
@@ -3301,7 +3307,7 @@ $lsUnit = static function (array $summary, string $key): string {
 
     function enterInlineEdit(leadId) {
         var row = rowCache[leadId];
-        if (!row || !row.can_edit || (row.is_locked_final && !CAN_OVERRIDE_FINAL)) return;
+        if (!row || !row.can_edit || (row.is_locked_final && !row.can_override_final)) return;
         if (editingLeadId !== null && editingLeadId !== leadId) {
             exitInlineEdit(editingLeadId);
         }
@@ -3460,7 +3466,7 @@ $lsUnit = static function (array $summary, string $key): string {
         var id = Number($(this).attr('data-lead-id') || 0);
         if (!id || editingLeadId === id) return;
         var row = rowCache[id];
-        if (!row || !row.can_edit || (row.is_locked_final && !CAN_OVERRIDE_FINAL)) {
+        if (!row || !row.can_edit || (row.is_locked_final && !row.can_override_final)) {
             return;
         }
         enterInlineEdit(id);
@@ -4249,6 +4255,9 @@ $lsUnit = static function (array $summary, string $key): string {
         var row = rowCache[id] || {};
         var qeModal = bootstrap.Modal.getInstance(document.getElementById('sheetQuickEditModal'));
         if (qeModal) qeModal.hide();
+        document.querySelectorAll('#sheetCloneBankForm input[name]').forEach(function (input) {
+            input.value = row[input.name] || '';
+        });
         $('#cbLeadId').val(id);
         $('#cbBankName').val('');
         $('#cbAppNo').val('');
@@ -4263,6 +4272,7 @@ $lsUnit = static function (array $summary, string $key): string {
         e.preventDefault();
         var payload = {
             csrf_token: CSRF_TOKEN,
+            ...Object.fromEntries(new FormData(this)),
             lead_id: Number($('#cbLeadId').val()),
             login_bank_name: $('#cbBankName').val().trim(),
             loan_app_no: $('#cbAppNo').val().trim(),

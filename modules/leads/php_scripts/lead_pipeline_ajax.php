@@ -22,7 +22,6 @@ if (!in_array($board, ['sales', 'login'], true)) {
 $pipelineStages = $board === 'login' ? loginCaseStatusOptions() : leadSalesStageOptions();
 $statusMeta = $board === 'login' ? loginCaseStatusMeta() : leadSalesStageMeta();
 $canMoveStage = canMoveLeadStage() || ($board === 'login' && function_exists('isBackOffice') && isBackOffice());
-$canOverrideFinal = canChangeFinalLeadStatus();
 
 function getPipelineBoardCounts(mysqli $link, string $board, array $input): array
 {
@@ -94,8 +93,8 @@ if ($action === 'move_stage') {
     if (!canEditLead($lead)) {
         api_error('This lead is not in your accessible tray', 403);
     }
-    if (isLeadLockedFinal($lead) && !$canOverrideFinal) {
-        api_error('This lead is finalized and locked. Only Admin or Super Admin can change its status.', 403);
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus(null, $lead)) {
+        api_error('This lead is finalized and locked. Your role cannot edit this stage.', 403);
     }
 
     if ($board !== 'sales' && $newStage === 'LOGIN' && ($error = leadLoginDetailsError($lead)) !== null) {
@@ -292,7 +291,7 @@ if ($action === 'load_more' || $action === 'load_column') {
 
     $html = '';
     foreach ($rows as $row) {
-        $cardCanMove = $canMoveStage && (!isLeadLockedFinal($row) || $canOverrideFinal);
+        $cardCanMove = $canMoveStage && (!isLeadLockedFinal($row) || canChangeFinalLeadStatus(null, $row));
         $html .= renderPipelineCard($row, $stage, $cardCanMove);
     }
 

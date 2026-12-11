@@ -481,8 +481,9 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     );
     $recordsFiltered = (int)($filteredRows[0]['cnt'] ?? 0);
 
+    $sheetDate = "DATE(" . leadSheetDateExpression('l') . ")";
     $orderMap = [
-        'login_date' => 'COALESCE(l.login_date, DATE(l.created_at))',
+        'login_date' => $sheetDate,
         'customer_name' => "COALESCE(NULLIF(m.MAINDATABASE_NAME, ''), NULLIF(l.NAME, ''), '')",
         'mobile' => "COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), NULLIF(l.MOBILE, ''), '')",
         'company_name' => "COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), NULLIF(l.COMPANY_NAME, ''), '')",
@@ -515,13 +516,14 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
         $queryValues[] = $length;
     }
 
+    $submittedAt = crmShowColumn($link, tn('TBL_LEADS'), 'login_submitted_at') ? 'l.login_submitted_at' : 'NULL';
     $selectSql = "
         SELECT
             l.lead_id,
             l.cust_id,
             l.assigned_to,
             COALESCE(NULLIF(l.team_id, 0), u.TEAM_ID, 0) AS team_id,
-            COALESCE(l.login_date, DATE(l.created_at)) AS sheet_date,
+            {$sheetDate} AS sheet_date,
             l.login_date,
             COALESCE(NULLIF(m.MAINDATABASE_NAME, ''), NULLIF(l.NAME, ''), CONCAT('Lead #', l.lead_id)) AS customer_name,
             COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), NULLIF(l.MOBILE, ''), '') AS mobile,
@@ -560,7 +562,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
             l.custom_fields_json,
             l.stage_dates,
             l.pushed_to_login_at,
-            l.login_submitted_at,
+            {$submittedAt} AS login_submitted_at,
             l.locked_at,
             l.parent_lead_id,
             l.created_at,

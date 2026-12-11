@@ -1937,8 +1937,8 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
     if (!$isMgmtOrBackOffice && !$isOwnLead) {
         apiError(403, 'Permission denied: You can only update stages on your own leads.');
     }
-    if (isLeadLockedFinal($leadRecord) && !canChangeFinalLeadStatus($userRole)) {
-        apiError(403, 'Lead is finalized and locked. Only Admin or Super Admin can change its status.');
+    if (isLeadLockedFinal($leadRecord) && !canChangeFinalLeadStatus($userRole, $leadRecord)) {
+        apiError(403, 'Lead is finalized and locked. Your role cannot edit this stage.');
     }
 
     $realLeadId = (int)$leadRecord['lead_id'];
@@ -2175,8 +2175,8 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             $existingLeadStmt->close();
         }
 
-        if ($existingLeadRow && isLeadLockedFinal($existingLeadRow) && !canChangeFinalLeadStatus($userRole)) {
-            apiError(403, 'Lead is finalized and locked. Only Admin or Super Admin can modify it.');
+        if ($existingLeadRow && isLeadLockedFinal($existingLeadRow) && !canChangeFinalLeadStatus($userRole, $existingLeadRow)) {
+            apiError(403, 'Lead is finalized and locked. Your role cannot edit this stage.');
         }
 
         $name = trim($input['name'] ?? ($input['customer_name'] ?? ''));

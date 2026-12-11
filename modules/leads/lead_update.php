@@ -31,7 +31,7 @@ $accessCondition = getLeadAccessCondition($link, 'l');
 $accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
 
 $leadSql = "
-    SELECT l.lead_id, l.cust_id, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status,
+    SELECT l.lead_id, l.cust_id, l.created_by, l.stage_dates, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status,
            l.loan_type, l.bank_name, l.login_bank_name, l.login_mode, l.loan_app_no, l.login_location, l.bank_rm_name, l.dsa_name, l.login_status,
            l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, l.rework_flag, l.rework_stage, l.custom_fields_json, COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE) AS MAINDATABASE_MOBILE
     FROM " . tn('TBL_LEADS') . " l
@@ -55,13 +55,7 @@ if (!$leadRow) {
 }
 
 $accessibleUserIds = getAccessibleUserIds($link);
-$leadForCheck = [
-    'assigned_to' => (int)$leadRow['assigned_to'],
-    'team_id' => (int)($leadRow['team_id'] ?? 0),
-    'login_case_status' => $leadRow['login_case_status'] ?? null,
-];
-
-if (!canEditLead($leadForCheck)) {
+if (!canEditLead($leadRow)) {
     if ($isAjaxRequest) {
         api_error('This lead is not in your tray. Pull it into your tray first.', 403);
     }
@@ -72,7 +66,7 @@ if (!canEditLead($leadForCheck)) {
 }
 
 if (!canEditLeadFields($leadRow)) {
-    $lockMsg = 'This lead is finalized and locked. Only Admin or Super Admin can edit it.';
+    $lockMsg = 'This lead is finalized and locked. Your role cannot edit this stage.';
     if ($isAjaxRequest) {
         api_error($lockMsg, 403);
     }
@@ -219,8 +213,8 @@ try {
     $prevCaseStatus = strtoupper(trim((string)($leadRow['login_case_status'] ?? '')));
     $statusChanged = ($payload['lead_stage_new'] !== $prevSalesStage) || (($loginCaseStatusVal ?? '') !== $prevCaseStatus);
 
-    if (isLeadLockedFinal($leadRow) && !canChangeFinalLeadStatus() && $statusChanged) {
-        throw new RuntimeException('This lead is finalized and locked. Only Admin or Super Admin can change its status.');
+    if (isLeadLockedFinal($leadRow) && !canChangeFinalLeadStatus(null, $leadRow) && $statusChanged) {
+        throw new RuntimeException('This lead is finalized and locked. Your role cannot edit this stage.');
     }
 
     if (!in_array($payload['lead_status_new'], $statusOptions, true)) {
@@ -342,9 +336,9 @@ try {
         'REJECT' => 'Lost',
         default => 'New',
     };
-    $prevActiveStage = resolveLeadActiveStageKey($lead['lead_stage_new'] ?? 'NEW', $lead['login_case_status'] ?? null);
+    $prevActiveStage = resolveLeadActiveStageKey($leadRow['lead_stage_new'] ?? 'NEW', $leadRow['login_case_status'] ?? null);
     $newActiveStage = resolveLeadActiveStageKey($payload['lead_stage_new'], $payload['login_case_status']);
-    $stageDatesJson = $lead['stage_dates'] ?? null;
+    $stageDatesJson = $leadRow['stage_dates'] ?? null;
     $decodedStageDates = decodeLeadStageDates($stageDatesJson);
     if ($newActiveStage !== $prevActiveStage || empty($decodedStageDates[$newActiveStage])) {
         $stageDatesJson = appendLeadStageDate($stageDatesJson, $newActiveStage, (int)USER_ID);

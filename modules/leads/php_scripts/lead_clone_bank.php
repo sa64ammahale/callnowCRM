@@ -32,6 +32,10 @@ $overrides = [
     'remarks' => $_POST['remarks'] ?? '',
 ];
 
+foreach (leadCloneSupplementalFields() as $key => $label) {
+    $overrides[$key] = trim((string)($_POST[$key] ?? ''));
+}
+
 $res = cloneLeadToBank($link, $leadId, $actorId, $actorRole, $overrides);
 if (!($res['ok'] ?? false)) {
     api_error((string)($res['message'] ?? 'Failed to clone lead for another bank'), (int)($res['code'] ?? 500));

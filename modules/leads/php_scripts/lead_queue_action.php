@@ -63,7 +63,9 @@ switch ($action) {
         break;
 
     case 'back_office_rework':
-        $requireBackOfficeQueue();
+        if (!isRejectedLead($lead) || !canChangeFinalLeadStatus($actorRole, $lead)) {
+            $requireBackOfficeQueue();
+        }
         $reason = (string)($input['rework_reason'] ?? '');
         $res = sendLeadToRework($link, $leadId, $actorId, $actorRole, $reason);
         break;

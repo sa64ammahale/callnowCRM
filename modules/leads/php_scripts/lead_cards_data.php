@@ -281,7 +281,6 @@ mysqli_stmt_close($dataStmt);
 $statusMeta = leadStatusMeta();
 $salesStageMeta = leadSalesStageMeta();
 $caseStatusMeta = loginCaseStatusMeta();
-$canChangeFinal = canChangeFinalLeadStatus();
 $cards = [];
 
 $addField = static function (array &$bucket, string $label, string $value): void {
@@ -353,7 +352,7 @@ foreach ($rows as $row) {
         'case_status_badge' => $caseMeta ? $caseMeta['badge_class'] : null,
         'case_status_icon' => $caseMeta ? $caseMeta['icon'] : null,
         'is_locked_final' => (int)($row['is_locked_final'] ?? 0),
-        'can_change_final' => $canChangeFinal,
+        'can_change_final' => canChangeFinalLeadStatus(null, $row),
         'rework_reason' => (string)($row['rework_reason'] ?? ''),
         'rework_count' => (int)($row['rework_count'] ?? 0),
         'other_info_2' => (string)($row['other_info_2'] ?? ''),

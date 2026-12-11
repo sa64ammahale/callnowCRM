@@ -174,6 +174,7 @@ if ($isCreateMode) {
     $canDeleteLead = canDeleteLeadsByRole() && canViewLead($link, $lead);
     $canPull = canPullToTray($lead);
     $isLockedFinal = isLeadLockedFinal($lead);
+    $canOverrideFinal = canChangeFinalLeadStatus(null, $lead);
     $canEditFields = $canEdit && canEditLeadFields($lead);
     $currentSalesStage = strtoupper(trim((string)($lead['lead_stage_new'] ?? 'NEW')));
     $currentCaseStatus = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
@@ -335,7 +336,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     <div class="alert alert-dark d-flex align-items-center gap-2 mb-3" role="alert">
         <i class="bi bi-lock-fill fs-5"></i>
         <div>
-            <strong>Locked (Admin+ Only):</strong> This lead is finalized and locked. Only an Admin or Super Admin can edit fields or change its status.
+            <strong>Locked:</strong> This lead is finalized and locked. Your role cannot edit this stage.
         </div>
     </div>
 <?php endif; ?>
@@ -373,7 +374,7 @@ include __DIR__ . '/../../php_scripts/header.php';
             <?php if ($canBackOfficeQueue && $currentCaseStatus === 'LOGIN_QUEUE'): ?>
                 <button type="button" class="btn btn-sm btn-success" id="lvPushForLoginBtn"><i class="bi bi-box-arrow-in-right me-1"></i> Push for Login</button>
             <?php endif; ?>
-            <?php if ($canBackOfficeQueue && in_array($currentCaseStatus, ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'], true)): ?>
+            <?php if (isRejectedLead($lead) || ($canBackOfficeQueue && in_array($currentCaseStatus, ['LOGIN_QUEUE', 'LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'], true))): ?>
                 <button type="button" class="btn btn-sm btn-warning" id="lvSendReworkBtn"><i class="bi bi-arrow-counterclockwise me-1"></i> Send to Rework</button>
             <?php endif; ?>
         <?php endif; ?>
@@ -560,7 +561,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <?php if ($caseStatusDisabled): ?>
                                 <input type="hidden" name="login_case_status" value="<?= htmlspecialchars($currentCaseStatus) ?>">
                                 <?php if ($isLockedFinal && !$canOverrideFinal): ?>
-                                    <small class="text-muted d-block mt-1" style="font-size:0.75rem;"><i class="bi bi-lock-fill me-1"></i>Finalized &amp; locked. Only Admin/Super Admin can change.</small>
+                                    <small class="text-muted d-block mt-1" style="font-size:0.75rem;"><i class="bi bi-lock-fill me-1"></i>Finalized &amp; locked. Your role cannot change this stage.</small>
                                 <?php endif; ?>
                             <?php endif; ?>
                         </div>
@@ -968,7 +969,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                 </button>
             <?php else: ?>
                 <button type="button" class="btn btn-secondary lv-save-btn" disabled>
-                    <i class="bi bi-lock-fill me-1"></i> Locked (Admin+ Only)
+                    <i class="bi bi-lock-fill me-1"></i> Locked
                 </button>
             <?php endif; ?>
         </div>
@@ -1010,6 +1011,12 @@ include __DIR__ . '/../../php_scripts/header.php';
             <form id="lvCloneBankForm">
                 <div class="modal-body">
                     <div class="row g-2">
+                        <?php foreach (leadCloneSupplementalFields() as $key => $label): ?>
+                            <label class="col-md-6 small fw-semibold">
+                                <?= htmlspecialchars(ucfirst($label), ENT_QUOTES, 'UTF-8') ?>
+                                <input class="form-control form-control-sm" name="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>" required value="<?= htmlspecialchars((string)($lead[$key] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            </label>
+                        <?php endforeach; ?>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Target Bank Name <span class="text-danger">*</span></label>
                             <input type="text" id="lvCbBankName" class="form-control form-control-sm" list="bankOptions" required>
@@ -1085,7 +1092,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <p class="mb-2">You are about to mark this lead as <strong id="lvFcStatusLabel"></strong>.</p>
                 <div class="alert alert-warning small mb-0">
                     <i class="bi bi-lock-fill me-1"></i>
-                    Once marked <strong>Disbursed</strong> or <strong>Reject</strong>, this lead will be locked and only an <strong>Admin or Super Admin</strong> can change it later.
+                    Rejected cases can be reopened by Supervisor-level roles and above. Disbursed cases require an Admin or Super Admin.
                 </div>
             </div>
             <div class="modal-footer">
@@ -1341,6 +1348,7 @@ include __DIR__ . '/../../php_scripts/header.php';
             e.preventDefault();
             lvPost(<?= json_encode(url('modules/leads/php_scripts/lead_clone_bank.php')) ?>, {
                 csrf_token: '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>',
+                ...Object.fromEntries(new FormData(cloneForm)),
                 lead_id: <?= $leadId ?>,
                 login_bank_name: (document.getElementById('lvCbBankName').value || '').trim(),
                 loan_app_no: (document.getElementById('lvCbAppNo').value || '').trim(),

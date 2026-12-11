@@ -58,8 +58,8 @@ function updateLeadSalesStage(mysqli $link, int $leadId, string $newStage, int $
         return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
     }
 
-    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole)) {
-        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Only Admin or Super Admin can modify it.'];
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole, $lead)) {
+        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Your role cannot edit this stage.'];
     }
 
     $prevStage = strtoupper(trim((string)($lead['lead_stage_new'] ?? 'NEW')));
@@ -126,13 +126,13 @@ function pushLeadToLoginQueue(mysqli $link, int $leadId, int $actorId, string $a
         return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
     }
 
-    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole)) {
-        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Only Admin or Super Admin can modify it.'];
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole, $lead)) {
+        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Your role cannot edit this stage.'];
     }
 
     $currentCase = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
     $currentSalesStage = strtoupper(trim((string)($lead['lead_stage_new'] ?? '')));
-    if ($currentCase !== '' && !in_array($currentCase, ['LOGIN_QUEUE', 'REWORK'], true) && $currentSalesStage !== 'REWORK' && !canChangeFinalLeadStatus($actorRole)) {
+    if ($currentCase !== '' && !in_array($currentCase, ['LOGIN_QUEUE', 'REWORK'], true) && $currentSalesStage !== 'REWORK' && !canChangeFinalLeadStatus($actorRole, $lead)) {
         return ['ok' => false, 'code' => 400, 'message' => 'Lead can only be pushed to Login Queue from sales stage or Rework.'];
     }
 
@@ -196,19 +196,19 @@ function sendLeadToRework(mysqli $link, int $leadId, int $actorId, string $actor
         return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
     }
 
-    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole)) {
-        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Only Admin or Super Admin can modify it.'];
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole, $lead)) {
+        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Your role cannot edit this stage.'];
     }
 
     $currentCase = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
-    if ($currentCase === '') {
+    if ($currentCase === '' && !isRejectedLead($lead)) {
         return ['ok' => false, 'code' => 400, 'message' => 'Lead must be in Login Queue or post-login stage before sending to Rework.'];
     }
 
     $salesStage = 'REWORK';
     $leadStatusNew = syncLegacyLeadStatus($salesStage, null);
     $legacyStatus = mapLegacyLeadStatusFromNew($leadStatusNew);
-    $reworkStage = in_array($currentCase, ['LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED'], true) ? 'BANK' : 'INTERNAL';
+    $reworkStage = in_array($currentCase, ['LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED', 'REJECT'], true) ? 'BANK' : 'INTERNAL';
     $stageDatesJson = appendLeadStageDate($lead['stage_dates'] ?? null, 'REWORK', $actorId);
 
     $exec = execLeadStatement(
@@ -250,12 +250,12 @@ function pushLeadToBankLogin(mysqli $link, int $leadId, int $actorId, string $ac
         return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
     }
 
-    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole)) {
-        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Only Admin or Super Admin can modify it.'];
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole, $lead)) {
+        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Your role cannot edit this stage.'];
     }
 
     $currentCase = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
-    if ($currentCase !== 'LOGIN_QUEUE' && !canChangeFinalLeadStatus($actorRole)) {
+    if ($currentCase !== 'LOGIN_QUEUE' && !canChangeFinalLeadStatus($actorRole, $lead)) {
         return ['ok' => false, 'code' => 400, 'message' => 'Lead must be in LOGIN_QUEUE before pushing to Bank Login.'];
     }
 
@@ -328,8 +328,8 @@ function updateLeadCaseStatus(mysqli $link, int $leadId, string $newCaseStatus, 
         return ['ok' => false, 'code' => 404, 'message' => 'Lead not found.'];
     }
 
-    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole)) {
-        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Only Admin or Super Admin can change its status.'];
+    if (isLeadLockedFinal($lead) && !canChangeFinalLeadStatus($actorRole, $lead)) {
+        return ['ok' => false, 'code' => 403, 'message' => 'Lead is finalized and locked. Your role cannot edit this stage.'];
     }
 
     $salesStage = $lead['lead_stage_new'] ?: 'DOC_PICKUP';
@@ -447,9 +447,12 @@ function cloneLeadToBank(mysqli $link, int $leadId, int $actorId, string $actorR
     $copyCols = array_values(array_intersect($copyCols, $allowedCols));
 
     $overrideKeys = ['login_bank_name', 'loan_app_no', 'bank_rm_name', 'dsa_name', 'login_mode', 'remarks'];
+    $overrideKeys = array_merge($overrideKeys, array_keys(leadCloneSupplementalFields()));
     $vals = [];
     foreach ($copyCols as $col) {
-        if ($col === 'bank_name' || $col === 'login_bank_name') {
+        if ($col === 'COMPANY_NAME') {
+            $vals[] = trim((string)($overrides['company_name'] ?? '')) ?: $lead['company_name'];
+        } elseif ($col === 'bank_name' || $col === 'login_bank_name') {
             $vals[] = leadBankName($overrides) ?: leadBankName($lead);
         } elseif ($col === 'lead_status') {
             $vals[] = 'In_Progress';
@@ -478,7 +481,7 @@ function cloneLeadToBank(mysqli $link, int $leadId, int $actorId, string $actorR
         }
     }
 
-    if (($error = leadLoginDetailsError(array_combine($copyCols, $vals) + ['company_name' => $lead['company_name']])) !== null) {
+    if (($error = leadLoginDetailsError(array_change_key_case(array_combine($copyCols, $vals), CASE_LOWER))) !== null) {
         return ['ok' => false, 'code' => 422, 'message' => $error];
     }
     $colList = '`' . implode('`,`', $copyCols) . '`';

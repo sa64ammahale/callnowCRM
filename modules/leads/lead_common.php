@@ -489,6 +489,11 @@ function leadLoginRequiredFields(): array
     ];
 }
 
+function leadCloneSupplementalFields(): array
+{
+    return array_diff_key(leadLoginRequiredFields(), array_flip(['login_bank_name', 'loan_app_no', 'bank_rm_name', 'dsa_name', 'login_mode']));
+}
+
 function leadLoginDetailsError(array $details): ?string
 {
     $details['login_bank_name'] = leadBankName($details);
@@ -714,8 +719,17 @@ function syncLegacyLeadStatus(string $salesStage, ?string $caseStatus = null): s
     };
 }
 
-function canChangeFinalLeadStatus(?string $role = null): bool
+function isRejectedLead(array $lead): bool
 {
+    $case = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
+    return $case === 'REJECT' || ($case === '' && strtoupper(trim((string)($lead['lead_stage_new'] ?? ''))) === 'REJECT');
+}
+
+function canChangeFinalLeadStatus(?string $role = null, array $lead = []): bool
+{
+    if (isRejectedLead($lead) && canEditBankLoginFields($role)) {
+        return true;
+    }
     if ($role !== null) {
         return in_array(strtolower(trim($role)), ['super admin', 'admin'], true);
     }
@@ -747,7 +761,7 @@ function canEditBankLoginFields(?string $role = null): bool
 function canEditLeadFields(array $lead, ?string $role = null): bool
 {
     if (isLeadLockedFinal($lead)) {
-        return canChangeFinalLeadStatus($role);
+        return canChangeFinalLeadStatus($role, $lead);
     }
     return true;
 }
@@ -1349,6 +1363,11 @@ function renderPipelineCard(array $lead, string $currentStage, bool $canMoveStag
  * Resolves standard date-wise filtering for Leads section (Pipeline, Register, Dashboard).
  * Defaults to 'this_month' using COALESCE(updated_at, created_at) per business requirements.
  */
+function leadSheetDateExpression(string $alias): string
+{
+    return "COALESCE(CASE WHEN {$alias}.login_case_status = 'LOGIN_QUEUE' THEN {$alias}.pushed_to_login_at END, CONCAT({$alias}.login_date, ' 00:00:00'), {$alias}.created_at, {$alias}.updated_at)";
+}
+
 function getLeadDateFilterConfig(?string $range = null, ?string $from = null, ?string $to = null, string $tableAlias = 'l'): array
 {
     $range = $range ?: ($_GET['range'] ?? 'this_month');
@@ -1360,7 +1379,7 @@ function getLeadDateFilterConfig(?string $range = null, ?string $from = null, ?s
         $range = 'this_month';
     }
 
-    $col = "COALESCE(CONCAT({$tableAlias}.login_date, ' 00:00:00'), {$tableAlias}.created_at, {$tableAlias}.updated_at)";
+    $col = leadSheetDateExpression($tableAlias);
     $sql = "1=1";
     $label = "This Month";
     $startDate = null;

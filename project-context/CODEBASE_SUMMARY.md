@@ -1,5 +1,8 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Login Queue visibility
+- While a lead is in Login Queue, its queue-entry timestamp determines its period and displayed sheet date. The sheet supports tenants with and without the legacy login_submitted_at column.
+
 ## Shared CRM typography and stage timeline
 - The CRM interface uses Poppins. Expanded lead cards in both sheets use a connected timeline with a status pill, stage date, and earlier visits for repeated stages.
 
@@ -1167,7 +1170,7 @@ Strictly aligned the entire project with `zoho-crm-ui-ux-skill.md` (enterprise h
   - Branch-scoped (`admin_id`) visibility and edit access restricted to leads with `login_case_status IS NOT NULL` (`getLeadAccessCondition()`, `canViewLead()`, `canEditLead()`).
 - **Finality Lock**:
   - Moving a lead to `DISBURSED` or `REJECT` sets `is_locked_final = 1`, `locked_at`, and `locked_by`.
-  - Only `Admin` and `Super Admin` (`canChangeFinalLeadStatus()`) can modify or unlock a finalized lead; `Officer`, `Supervisor`, `Back Office`, and `Manager` are blocked.
+  - Supervisors, Back Office and Managers can edit and send rejected cases in their tray to Rework. Disbursed cases require Admin or Super Admin. Both bank-copy forms allow missing bank-login details to be completed on the copy.
 - **Files & Services**:
   - `modules/leads/lead_sheet.php`: Sheet-style lead register UI with workflow tabs (`all`, `login_queue`, `rework`, `login_cases`, `disbursed`, `rejected`) and search/filters.
   - `modules/leads/php_scripts/lead_sheet_data.php` & `modules/leads/lead_sheet_service.php`: DataTables/sheet dataset endpoint and query service (`buildLeadSheetTabCondition()`, `fetchLeadSheetDataset()`).
