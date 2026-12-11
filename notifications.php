@@ -3,7 +3,7 @@ require_once __DIR__.'/php_scripts/auth.php';
 $pageTitle='Notifications';
 include __DIR__.'/php_scripts/header.php';
 ?>
-<link rel="stylesheet" href="<?= url('assets/css/notifications.css') ?>">
+<link rel="stylesheet" href="<?= url('assets/css/notifications.css') ?>?v=2">
 <section class="notice-shell" id="crmInbox">
     <div class="notice-heading"><h1 class="mb-0">Notifications</h1>
     <?php if (isManager() || isAdmin() || isSuperAdmin()): ?><a class="btn btn-outline-primary" href="<?= url('announcements.php') ?>">Manage announcements</a><?php endif; ?></div>

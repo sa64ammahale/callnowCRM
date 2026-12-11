@@ -32,6 +32,7 @@
         try { await request({action, id}, true); await refresh(); return true; }
         catch { window.crmShowToast?.('Unable to update notification. Please retry.', 'danger'); return false; }
     }
+    const expanded = new Set();
     function row(item, full) {
         const node = element('div', '', full ? 'list-group-item p-3' : 'px-2 py-2 border-bottom');
         node.append(element('strong',item.title,item.read ? 'fw-normal' : 'fw-bold'),element('div',item.body,'small text-body-secondary text-break'));
@@ -44,18 +45,26 @@
             return link;
         }
         node.className = 'notice-entry' + (item.read ? '' : ' is-unread');
-        const content = element('div', '', 'notice-content');
-        const categories = {followup:['Follow-up','calendar-event'], lead:['Lead','briefcase'], profile:['Profile','person'], announcement:['Announcement','megaphone'], performance:['Performance','bar-chart'], database:['Calling database','database']};
-        const [label, icon] = categories[item.category] || ['Notification','bell'];
-        const meta = element('div', '', 'notice-meta');
-        meta.append(element('span',label), element('span',item.created_at+' IST'));
-        if (!item.read) meta.append(element('span','Unread','notice-status'));
-        if (item.urgent) meta.append(element('span','Urgent','text-danger'));
-        content.append(meta, ...Array.from(node.childNodes));
+        const icons = {followup:'calendar-event', lead:'briefcase', profile:'person', announcement:'megaphone', performance:'bar-chart', database:'database'};
         const glyph = element('span','','notice-icon');
-        glyph.append(element('i','','bi bi-'+icon));
+        glyph.append(element('i','','bi bi-'+(icons[item.category] || 'bell')));
         glyph.setAttribute('aria-hidden','true');
-        node.append(glyph, content);
+        const details = element('details','','notice-details');
+        details.open = expanded.has(item.id);
+        const summary = element('summary','','notice-summary');
+        const title = element('strong',item.title,'notice-title');
+        summary.append(title, element('span',item.body,'notice-snippet'));
+        if (!item.read) summary.append(element('span','Unread','notice-status'));
+        if (item.urgent) summary.append(element('span','Urgent','text-danger small'));
+        details.append(summary,element('div',item.body,'notice-message'));
+        details.ontoggle = () => {
+            if (details.open) expanded.add(item.id);
+            else expanded.delete(item.id);
+        };
+        const stamp = element('small',item.created_at.replace(/:\d{2}$/, '')+' IST','notice-time');
+        stamp.title = item.created_at+' IST';
+        if (!byId(node.id)) node.classList.add('notice-enter');
+        node.replaceChildren(glyph, details, stamp);
         const actions = element('div','','notice-actions');
         const destinations = {profile:'profile.php',performance:'modules/logs/Reports.php'};
         if (item.destination_lead) destinations[item.category] = 'modules/leads/'+(item.board==='login'?'lead_sheet':'sales_leads')+'.php?editor='+item.destination_lead;
