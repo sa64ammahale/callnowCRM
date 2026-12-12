@@ -108,8 +108,7 @@ function rbacCacheVersion(): int {
 
 function clearRbacCache(): void {
     global $link;
-    $v = rbacCacheVersion() + 1;
-    mysqli_query($link, "INSERT INTO " . tn('TBL_APP_SETTINGS') . " (setting_key, setting_value) VALUES ('rbac_cache_version', $v) ON DUPLICATE KEY UPDATE setting_value = $v");
+    mysqli_query($link, "INSERT INTO " . tn('TBL_APP_SETTINGS') . " (setting_key, setting_value) VALUES ('rbac_cache_version', 1) ON DUPLICATE KEY UPDATE setting_value = CAST(setting_value AS UNSIGNED) + 1");
 }
 
 // Build the effective permission set for the current user:

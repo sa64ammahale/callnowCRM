@@ -22,165 +22,175 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $action = $_POST['pm_action'] ?? '';
 
-        if (in_array($action, ['save_user_perms', 'clear_user_perms', 'assign_role'], true)) {
-            $uid = (int)($_POST['user_id'] ?? 0);
-            $targetStmt = $link->prepare("SELECT ROLE, admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ?");
-            $targetStmt->bind_param('i', $uid);
-            $targetStmt->execute();
-            $target = $targetStmt->get_result()->fetch_assoc();
-            $targetStmt->close();
-            $assigningBackOffice = $action === 'assign_role' && getNormalizedRole((string)($_POST['role'] ?? '')) === 'Back Office';
-            if (!$target || !canUserAccessTargetUser($link, (int)USER_ID, USER_ROLE, $uid)
-                || ((getNormalizedRole($target['ROLE']) === 'Back Office' || $assigningBackOffice) && !ownsBackOfficeBranch($target))) {
-                http_response_code(403);
-                exit('Access denied for this user.');
-            }
-        }
-
-        // Role permission matrix
-        if ($action === 'save_role_perms') {
-            $role = $_POST['role'] ?? '';
-            if (getNormalizedRole($role) === 'Back Office') {
-                http_response_code(403);
-                exit('Manage Back Office permissions per user in the owning branch.');
-            }
-            if (!isSuperAdmin() && in_array($role, [ROLE_SUPER_ADMIN, ROLE_ADMIN], true)) {
-                $msg = 'Access denied: Admin-level roles can only be modified by Super Admin.';
-                $msg_type = 'danger';
-                http_response_code(403);
-                exit($msg);
-            }
-            $cs = $link->prepare("SELECT role_name FROM " . tn('TBL_ROLES') . " WHERE role_name = ?");
-            $cs->bind_param('s', $role);
-            $cs->execute();
-            if (!$cs->get_result()->fetch_assoc()) {
-                $msg = 'Role not found.';
-                $msg_type = 'danger';
-            } else {
-                $stmt = $link->prepare("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE permission_value = VALUES(permission_value)");
-                $allPermKeys = array_unique(array_merge(array_keys(getPermissionSeed()), array_column(getAllPermissions($link), 'permission_key')));
-                foreach ($allPermKeys as $pk) {
-                    $v = isset($_POST["perm_$pk"]) ? 1 : 0;
-                    $stmt->bind_param('ssi', $role, $pk, $v);
-                    $stmt->execute();
+        $previousReportMode = (new mysqli_driver())->report_mode;
+        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+        try {
+            $link->begin_transaction();
+            if (in_array($action, ['save_user_perms', 'clear_user_perms', 'assign_role'], true)) {
+                $uid = (int)($_POST['user_id'] ?? 0);
+                $targetStmt = $link->prepare("SELECT ROLE, admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ? FOR UPDATE");
+                $targetStmt->bind_param('i', $uid);
+                $targetStmt->execute();
+                $target = $targetStmt->get_result()->fetch_assoc();
+                $targetStmt->close();
+                $assigningBackOffice = $action === 'assign_role' && getNormalizedRole((string)($_POST['role'] ?? '')) === 'Back Office';
+                if (!$target || $uid === 1 || getNormalizedRole($target['ROLE']) === ROLE_SUPER_ADMIN
+                    || (!isSuperAdmin() && getNormalizedRole($target['ROLE']) === ROLE_ADMIN) || !canUserAccessTargetUser($link, (int)USER_ID, USER_ROLE, $uid)
+                    || ((getNormalizedRole($target['ROLE']) === 'Back Office' || $assigningBackOffice) && !ownsBackOfficeBranch($target))) {
+                    http_response_code(403);
+                    exit('Access denied for this user.');
                 }
-                clearRbacCache();
-                $msg = "Permissions updated successfully for role '$role'.";
-                $msg_type = 'success';
-                logActivity($link, USER_ID, 'UPDATE', "Updated role permissions for $role");
             }
-            $selectedRole = $role;
-        }
 
-        // Per-user override matrix
-        if ($action === 'save_user_perms') {
-            $uid = (int)($_POST['user_id'] ?? 0);
-            $role = $_POST['role'] ?? '';
-            $us = $link->prepare("SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ?");
-            $us->bind_param('i', $uid);
-            $us->execute();
-            if (!$us->get_result()->fetch_assoc()) {
-                $msg = 'User not found.';
-                $msg_type = 'danger';
-            } else {
-                $stmt = $link->prepare("INSERT INTO " . tn('TBL_USER_PERMISSIONS') . " (user_id, permission_key, permission_value) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE permission_value = VALUES(permission_value)");
-                $allPermKeys = array_unique(array_merge(array_keys(getPermissionSeed()), array_column(getAllPermissions($link), 'permission_key')));
-                foreach ($allPermKeys as $pk) {
-                    $v = isset($_POST["uperm_$pk"]) ? 1 : 0;
-                    $stmt->bind_param('isi', $uid, $pk, $v);
-                    $stmt->execute();
+            // Role permission matrix
+            if ($action === 'save_role_perms') {
+                $role = $_POST['role'] ?? '';
+                if (getNormalizedRole($role) === 'Back Office') {
+                    http_response_code(403);
+                    exit('Manage Back Office permissions per user in the owning branch.');
                 }
-                clearRbacCache();
-                $msg = "Access overrides updated for user #$uid.";
-                $msg_type = 'success';
-                logActivity($link, USER_ID, 'UPDATE', "Updated user permission overrides for user $uid");
-            }
-            $selectedUser = $uid;
-            $selectedRole = $role;
-        }
-
-        // Clear per-user overrides
-        if ($action === 'clear_user_perms') {
-            $uid = (int)($_POST['user_id'] ?? 0);
-            $link->query("DELETE FROM " . tn('TBL_USER_PERMISSIONS') . " WHERE user_id = $uid");
-            clearRbacCache();
-            $msg = "Overrides cleared; user #$uid now inherits base role permissions.";
-            $msg_type = 'success';
-            $selectedUser = $uid;
-        }
-
-        // Assign role to user
-        if ($action === 'assign_role') {
-            $uid = (int)($_POST['user_id'] ?? 0);
-            $role = $_POST['role'] ?? '';
-            if (!isSuperAdmin() && (in_array(getNormalizedRole($target['ROLE']), [ROLE_SUPER_ADMIN, ROLE_ADMIN], true) || in_array(getNormalizedRole($role), [ROLE_SUPER_ADMIN, ROLE_ADMIN], true))) {
-                $msg = 'Access denied: you cannot assign Admin-level roles or alter users outside your branch.';
-                $msg_type = 'danger';
-                http_response_code(403);
-                exit($msg);
-            }
-            $cs = $link->prepare("SELECT role_name, id FROM " . tn('TBL_ROLES') . " WHERE role_name = ?");
-            $cs->bind_param('s', $role);
-            $cs->execute();
-            $cr = $cs->get_result()->fetch_assoc();
-            if (!$cr) {
-                $msg = 'Role not found.';
-                $msg_type = 'danger';
-            } else {
-                $up = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET ROLE = ?, role_id = ? WHERE ID = ?");
-                $role = $cr['role_name'];
-                $up->bind_param('sii', $role, $cr['id'], $uid);
-                $up->execute();
-                if ($role === 'Back Office') {
-                    $teamClearStmt = mysqli_prepare($link, "UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL, supervisor_id = NULL WHERE ID = ?");
-                    mysqli_stmt_bind_param($teamClearStmt, 'i', $uid);
-                    mysqli_stmt_execute($teamClearStmt);
-                    mysqli_stmt_close($teamClearStmt);
+                if (getNormalizedRole($role) === ROLE_SUPER_ADMIN || (!isSuperAdmin() && getNormalizedRole($role) === ROLE_ADMIN)) {
+                    $msg = 'Access denied: Admin-level roles can only be modified by Super Admin.';
+                    $msg_type = 'danger';
+                    http_response_code(403);
+                    exit($msg);
                 }
-                clearRbacCache();
-                $msg = "User #$uid assigned to role '$role'.";
-                $msg_type = 'success';
-                logActivity($link, USER_ID, 'UPDATE', "Assigned user $uid to role $role");
-            }
-            $selectedUser = $uid;
-        }
-
-        if ($action === 'save_back_office_manager_access') {
-            $backOfficeUserId = (int)($_POST['back_office_user_id'] ?? 0);
-            $managerIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['manager_ids'] ?? [])))));
-            $selectedBackOffice = $backOfficeUserId;
-            if (!$canManageBackOfficeAssignments) {
-                $msg = 'Only Admin and Super Admin can manage Back Office manager access.';
-                $msg_type = 'danger';
-            } else {
-                $boStmt = mysqli_prepare($link, "SELECT ID, admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Back Office' LIMIT 1");
-                mysqli_stmt_bind_param($boStmt, 'i', $backOfficeUserId);
-                mysqli_stmt_execute($boStmt);
-                $boResult = mysqli_stmt_get_result($boStmt);
-                $backOfficeUser = $boResult ? mysqli_fetch_assoc($boResult) : null;
-                mysqli_stmt_close($boStmt);
-                $branchAdminId = (int)($backOfficeUser['admin_id'] ?? 0);
-                if (!$backOfficeUser || !ownsBackOfficeBranch($backOfficeUser)) {
-                    $msg = 'Back Office user not found in your company branch.';
+                $cs = $link->prepare("SELECT role_name FROM " . tn('TBL_ROLES') . " WHERE BINARY role_name = ? FOR UPDATE");
+                $cs->bind_param('s', $role);
+                $cs->execute();
+                if (!$cs->get_result()->fetch_assoc()) {
+                    $msg = 'Role not found.';
                     $msg_type = 'danger';
                 } else {
-                    $validManagerIds = [];
-                    $managerStmt = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' AND STATUS = 'Active' AND admin_id = ? LIMIT 1");
-                    foreach ($managerIds as $managerId) {
-                        mysqli_stmt_bind_param($managerStmt, 'ii', $managerId, $branchAdminId);
-                        mysqli_stmt_execute($managerStmt);
-                        $managerResult = mysqli_stmt_get_result($managerStmt);
-                        if ($managerResult && mysqli_fetch_assoc($managerResult)) {
-                            $validManagerIds[] = $managerId;
-                        }
+                    if (!isset($_POST['role_form_complete'])) throw new UnexpectedValueException('Incomplete role form.');
+                    $stmt = $link->prepare("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE permission_value = VALUES(permission_value)");
+                    $allPermKeys = array_column(getAllPermissions($link), 'permission_key');
+                    foreach ($allPermKeys as $pk) {
+                        $v = isset($_POST["perm_$pk"]) ? 1 : 0;
+                        $stmt->bind_param('ssi', $role, $pk, $v);
+                        $stmt->execute();
                     }
-                    mysqli_stmt_close($managerStmt);
-                    if (count($validManagerIds) !== count($managerIds)) {
-                        $msg = 'Every selected manager must be active and in the same company branch.';
+                    clearRbacCache();
+                    $msg = "Permissions updated successfully for role '$role'.";
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'UPDATE', "Updated role permissions for $role");
+                }
+                $selectedRole = $role;
+            }
+
+            // Per-user override matrix
+            if ($action === 'save_user_perms') {
+                $uid = (int)($_POST['user_id'] ?? 0);
+                $choices = $_POST['overrides'] ?? [];
+                if (!is_array($choices) || !isset($_POST['override_form_complete'])) {
+                    throw new UnexpectedValueException('Incomplete override form.');
+                }
+                $upsert = $link->prepare("INSERT INTO " . tn('TBL_USER_PERMISSIONS') . " (user_id, permission_key, permission_value) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE permission_value = VALUES(permission_value)");
+                $remove = $link->prepare("DELETE FROM " . tn('TBL_USER_PERMISSIONS') . " WHERE user_id = ? AND permission_key = ?");
+                foreach (getAllPermissions($link) as $permission) {
+                    $key = $permission['permission_key'];
+                    if (!array_key_exists($key, $choices)) continue;
+                    if ($choices[$key] === 'inherit') {
+                        $remove->bind_param('is', $uid, $key);
+                        $remove->execute();
+                    } elseif (in_array($choices[$key], ['1', '0'], true)) {
+                        $value = (int)$choices[$key];
+                        $upsert->bind_param('isi', $uid, $key, $value);
+                        $upsert->execute();
+                    } else {
+                        throw new UnexpectedValueException('Invalid override.');
+                    }
+                }
+                clearRbacCache();
+                logActivity($link, USER_ID, 'UPDATE', "Updated user permission overrides for user $uid");
+                $msg = "Access overrides updated for user #$uid.";
+                $msg_type = 'success';
+                $selectedUser = $uid;
+            }
+
+            // Clear per-user overrides
+            if ($action === 'clear_user_perms') {
+                $uid = (int)($_POST['user_id'] ?? 0);
+                $remove = $link->prepare("DELETE FROM " . tn('TBL_USER_PERMISSIONS') . " WHERE user_id = ?");
+                $remove->bind_param('i', $uid);
+                $remove->execute();
+                logActivity($link, USER_ID, 'DELETE', "Cleared permission overrides for user $uid");
+                clearRbacCache();
+                $msg = "Overrides cleared; user #$uid now inherits base role permissions.";
+                $msg_type = 'success';
+                $selectedUser = $uid;
+            }
+
+            // Assign role to user
+            if ($action === 'assign_role') {
+                $uid = (int)($_POST['user_id'] ?? 0);
+                $role = $_POST['role'] ?? '';
+                if (!isSuperAdmin() && (in_array(getNormalizedRole($target['ROLE']), [ROLE_SUPER_ADMIN, ROLE_ADMIN], true) || in_array(getNormalizedRole($role), [ROLE_SUPER_ADMIN, ROLE_ADMIN], true))) {
+                    $msg = 'Access denied: you cannot assign Admin-level roles or alter users outside your branch.';
+                    $msg_type = 'danger';
+                    http_response_code(403);
+                    exit($msg);
+                }
+                $cs = $link->prepare("SELECT role_name, id FROM " . tn('TBL_ROLES') . " WHERE BINARY role_name = ? FOR UPDATE");
+                $cs->bind_param('s', $role);
+                $cs->execute();
+                $cr = $cs->get_result()->fetch_assoc();
+                if (!$cr) {
+                    $msg = 'Role not found.';
+                    $msg_type = 'danger';
+                } else {
+                    $up = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET ROLE = ?, role_id = ? WHERE ID = ?");
+                    $role = $cr['role_name'];
+                    $up->bind_param('sii', $role, $cr['id'], $uid);
+                    $up->execute();
+                    if ($role === 'Back Office') {
+                        $teamClearStmt = mysqli_prepare($link, "UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL, supervisor_id = NULL WHERE ID = ?");
+                        mysqli_stmt_bind_param($teamClearStmt, 'i', $uid);
+                        mysqli_stmt_execute($teamClearStmt);
+                        mysqli_stmt_close($teamClearStmt);
+                    }
+                    clearRbacCache();
+                    $msg = "User #$uid assigned to role '$role'.";
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'UPDATE', "Assigned user $uid to role $role");
+                }
+                $selectedUser = $uid;
+            }
+
+            if ($action === 'save_back_office_manager_access') {
+                $backOfficeUserId = (int)($_POST['back_office_user_id'] ?? 0);
+                $managerIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['manager_ids'] ?? [])))));
+                $selectedBackOffice = $backOfficeUserId;
+                if (!$canManageBackOfficeAssignments) {
+                    $msg = 'Only Admin and Super Admin can manage Back Office manager access.';
+                    $msg_type = 'danger';
+                } else {
+                    $boStmt = mysqli_prepare($link, "SELECT ID, admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Back Office' LIMIT 1 FOR UPDATE");
+                    mysqli_stmt_bind_param($boStmt, 'i', $backOfficeUserId);
+                    mysqli_stmt_execute($boStmt);
+                    $boResult = mysqli_stmt_get_result($boStmt);
+                    $backOfficeUser = $boResult ? mysqli_fetch_assoc($boResult) : null;
+                    mysqli_stmt_close($boStmt);
+                    $branchAdminId = (int)($backOfficeUser['admin_id'] ?? 0);
+                    if (!$backOfficeUser || !ownsBackOfficeBranch($backOfficeUser)) {
+                        $msg = 'Back Office user not found in your company branch.';
                         $msg_type = 'danger';
                     } else {
-                        mysqli_begin_transaction($link);
-                        try {
+                        $validManagerIds = [];
+                        $managerStmt = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' AND STATUS = 'Active' AND admin_id = ? LIMIT 1");
+                        foreach ($managerIds as $managerId) {
+                            mysqli_stmt_bind_param($managerStmt, 'ii', $managerId, $branchAdminId);
+                            mysqli_stmt_execute($managerStmt);
+                            $managerResult = mysqli_stmt_get_result($managerStmt);
+                            if ($managerResult && mysqli_fetch_assoc($managerResult)) {
+                                $validManagerIds[] = $managerId;
+                            }
+                        }
+                        mysqli_stmt_close($managerStmt);
+                        if (count($validManagerIds) !== count($managerIds)) {
+                            $msg = 'Every selected manager must be active and in the same company branch.';
+                            $msg_type = 'danger';
+                        } else {
                             $deleteStmt = mysqli_prepare($link, "DELETE FROM " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " WHERE back_office_user_id = ?");
                             mysqli_stmt_bind_param($deleteStmt, 'i', $backOfficeUserId);
                             mysqli_stmt_execute($deleteStmt);
@@ -197,193 +207,207 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             mysqli_stmt_bind_param($updateStmt, 'ii', $primaryManagerId, $backOfficeUserId);
                             mysqli_stmt_execute($updateStmt);
                             mysqli_stmt_close($updateStmt);
-                            mysqli_commit($link);
                             $msg = 'Back Office manager access saved. The user remains outside all operational teams.';
                             $msg_type = 'success';
                             logActivity($link, USER_ID, 'UPDATE', "Updated Back Office manager access for user #{$backOfficeUserId}: " . (empty($validManagerIds) ? 'no manager branches' : implode(', ', $validManagerIds)));
-                        } catch (Throwable $e) {
-                            mysqli_rollback($link);
-                            $msg = 'Unable to save Back Office manager access.';
+                        }
+                    }
+                }
+            }
+
+            // Add / edit role
+            if ($action === 'save_role') {
+                $roleName = trim($_POST['role_name'] ?? '');
+                $roleDesc = trim($_POST['role_description'] ?? '');
+                $roleId = (int)($_POST['role_id'] ?? 0);
+                if (getNormalizedRole($roleName) !== 'Officer') {
+                    $msg = 'Choose a name distinct from a built-in role.';
+                    $msg_type = 'danger';
+                } elseif ($roleName === '') {
+                    $msg = 'Role name is required.';
+                    $msg_type = 'danger';
+                } else {
+                    if ($roleId > 0) {
+                        $cs = $link->prepare("SELECT role_name, is_system FROM " . tn('TBL_ROLES') . " WHERE id = ?");
+                        $cs->bind_param('i', $roleId);
+                        $cs->execute();
+                        $cr = $cs->get_result()->fetch_assoc();
+                        if (!$cr) {
+                            $msg = 'Role not found.';
+                            $msg_type = 'danger';
+                        } elseif ($cr['is_system']) {
+                            $msg = 'System roles cannot be renamed.';
+                            $msg_type = 'danger';
+                        } else {
+                            $oldName = $cr['role_name'];
+                            $s = $link->prepare("UPDATE " . tn('TBL_ROLES') . " SET role_name = ?, description = ? WHERE id = ?");
+                            $s->bind_param('ssi', $roleName, $roleDesc, $roleId);
+                            $s->execute();
+                            $up1 = $link->prepare("UPDATE " . tn('TBL_ROLE_PERMISSIONS') . " SET role = ? WHERE role = ?");
+                            $up1->bind_param('ss', $roleName, $oldName);
+                            $up1->execute();
+                            $up2 = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET ROLE = ? WHERE ROLE = ?");
+                            $up2->bind_param('ss', $roleName, $oldName);
+                            $up2->execute();
+                            clearRbacCache();
+                            $msg = "Role '$oldName' updated to '$roleName'.";
+                            $msg_type = 'success';
+                            logActivity($link, USER_ID, 'UPDATE', "Renamed role $oldName to $roleName");
+                        }
+                    } else {
+                        $s = $link->prepare("INSERT INTO " . tn('TBL_ROLES') . " (role_name, description, is_system) VALUES (?, ?, 0)");
+                        $s->bind_param('ss', $roleName, $roleDesc);
+                        if ($s->execute()) {
+                            $is2 = $link->prepare("INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES (?, ?, 0)");
+                            $allPermKeys = array_unique(array_merge(array_keys(getPermissionSeed()), array_column(getAllPermissions($link), 'permission_key')));
+                            foreach ($allPermKeys as $pk) {
+                                $is2->bind_param('ss', $roleName, $pk);
+                                $is2->execute();
+                            }
+                            clearRbacCache();
+                            $msg = "Role '$roleName' created successfully.";
+                            $msg_type = 'success';
+                            logActivity($link, USER_ID, 'INSERT', "Created role $roleName");
+                        } else {
+                            $msg = 'Role name already exists.';
                             $msg_type = 'danger';
                         }
                     }
                 }
             }
-        }
 
-        // Add / edit role
-        if ($action === 'save_role') {
-            $roleName = trim($_POST['role_name'] ?? '');
-            $roleDesc = trim($_POST['role_description'] ?? '');
-            $roleId = (int)($_POST['role_id'] ?? 0);
-            if ($roleName === '') {
-                $msg = 'Role name is required.';
-                $msg_type = 'danger';
-            } else {
-                if ($roleId > 0) {
-                    $cs = $link->prepare("SELECT role_name, is_system FROM " . tn('TBL_ROLES') . " WHERE id = ?");
-                    $cs->bind_param('i', $roleId);
-                    $cs->execute();
-                    $cr = $cs->get_result()->fetch_assoc();
-                    if ($cr && $cr['is_system']) {
-                        $msg = 'System roles cannot be renamed.';
-                        $msg_type = 'danger';
-                    } else {
-                        $oldName = $cr['role_name'];
-                        $s = $link->prepare("UPDATE " . tn('TBL_ROLES') . " SET role_name = ?, description = ? WHERE id = ?");
-                        $s->bind_param('ssi', $roleName, $roleDesc, $roleId);
-                        $s->execute();
-                        $up1 = $link->prepare("UPDATE " . tn('TBL_ROLE_PERMISSIONS') . " SET role = ? WHERE role = ?");
-                        $up1->bind_param('ss', $roleName, $oldName);
-                        $up1->execute();
-                        $up2 = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET ROLE = ? WHERE ROLE = ?");
-                        $up2->bind_param('ss', $roleName, $oldName);
-                        $up2->execute();
-                        clearRbacCache();
-                        $msg = "Role '$oldName' updated to '$roleName'.";
-                        $msg_type = 'success';
-                        logActivity($link, USER_ID, 'UPDATE', "Renamed role $oldName to $roleName");
-                    }
-                } else {
-                    $s = $link->prepare("INSERT INTO " . tn('TBL_ROLES') . " (role_name, description, is_system) VALUES (?, ?, 0)");
-                    $s->bind_param('ss', $roleName, $roleDesc);
-                    if ($s->execute()) {
-                        $is2 = $link->prepare("INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES (?, ?, 0)");
-                        $allPermKeys = array_unique(array_merge(array_keys(getPermissionSeed()), array_column(getAllPermissions($link), 'permission_key')));
-                        foreach ($allPermKeys as $pk) {
-                            $is2->bind_param('ss', $roleName, $pk);
-                            $is2->execute();
-                        }
-                        clearRbacCache();
-                        $msg = "Role '$roleName' created successfully.";
-                        $msg_type = 'success';
-                        logActivity($link, USER_ID, 'INSERT', "Created role $roleName");
-                    } else {
-                        $msg = 'Role name already exists.';
-                        $msg_type = 'danger';
-                    }
-                }
-            }
-        }
-
-        // Delete role
-        if ($action === 'delete_role') {
-            $roleId = (int)($_POST['role_id'] ?? 0);
-            $cs = $link->prepare("SELECT role_name, is_system FROM " . tn('TBL_ROLES') . " WHERE id = ?");
-            $cs->bind_param('i', $roleId);
-            $cs->execute();
-            $cr = $cs->get_result()->fetch_assoc();
-            if (!$cr) {
-                $msg = 'Role not found.';
-                $msg_type = 'danger';
-            } elseif ($cr['is_system']) {
-                $msg = 'System roles cannot be deleted.';
-                $msg_type = 'danger';
-            } else {
-                $roleName = $cr['role_name'];
-                $uc = $link->prepare("SELECT COUNT(*) as c FROM " . tn('TBL_USERS') . " WHERE ROLE = ?");
-                $uc->bind_param('s', $roleName);
-                $uc->execute();
-                $ucr = $uc->get_result()->fetch_assoc();
-                if ((int)$ucr['c'] > 0) {
-                    $msg = "Cannot delete: {$ucr['c']} user(s) still assigned to this role. Please reassign them first.";
+            // Delete role
+            if ($action === 'delete_role') {
+                $roleId = (int)($_POST['role_id'] ?? 0);
+                $cs = $link->prepare("SELECT role_name, is_system FROM " . tn('TBL_ROLES') . " WHERE id = ?");
+                $cs->bind_param('i', $roleId);
+                $cs->execute();
+                $cr = $cs->get_result()->fetch_assoc();
+                if (!$cr) {
+                    $msg = 'Role not found.';
+                    $msg_type = 'danger';
+                } elseif ($cr['is_system']) {
+                    $msg = 'System roles cannot be deleted.';
                     $msg_type = 'danger';
                 } else {
-                    $dp = $link->prepare("DELETE FROM " . tn('TBL_ROLE_PERMISSIONS') . " WHERE role = ?");
-                    $dp->bind_param('s', $roleName);
-                    $dp->execute();
-                    $dr = $link->prepare("DELETE FROM " . tn('TBL_ROLES') . " WHERE id = ?");
-                    $dr->bind_param('i', $roleId);
-                    $dr->execute();
+                    $roleName = $cr['role_name'];
+                    $uc = $link->prepare("SELECT COUNT(*) as c FROM " . tn('TBL_USERS') . " WHERE ROLE = ?");
+                    $uc->bind_param('s', $roleName);
+                    $uc->execute();
+                    $ucr = $uc->get_result()->fetch_assoc();
+                    if ((int)$ucr['c'] > 0) {
+                        $msg = "Cannot delete: {$ucr['c']} user(s) still assigned to this role. Please reassign them first.";
+                        $msg_type = 'danger';
+                    } else {
+                        $dp = $link->prepare("DELETE FROM " . tn('TBL_ROLE_PERMISSIONS') . " WHERE role = ?");
+                        $dp->bind_param('s', $roleName);
+                        $dp->execute();
+                        $dr = $link->prepare("DELETE FROM " . tn('TBL_ROLES') . " WHERE id = ?");
+                        $dr->bind_param('i', $roleId);
+                        $dr->execute();
+                        clearRbacCache();
+                        $msg = "Role '$roleName' removed.";
+                        $msg_type = 'success';
+                        logActivity($link, USER_ID, 'DELETE', "Deleted role $roleName");
+                    }
+                }
+            }
+
+            // Add feature
+            if ($action === 'add_feature') {
+                $pkey = strtolower(trim($_POST['perm_key'] ?? ''));
+                $plabel = trim($_POST['perm_label'] ?? '');
+                $pcat = trim($_POST['perm_category'] ?? 'General');
+                $pdesc = trim($_POST['perm_description'] ?? '');
+                if (!preg_match('/^[a-z][a-z0-9_]*$/', $pkey)) {
+                    $msg = 'Key must be lowercase letters, numbers, and underscores (starting with letter).';
+                    $msg_type = 'danger';
+                } elseif ($plabel === '') {
+                    $msg = 'Label is required.';
+                    $msg_type = 'danger';
+                } elseif (permissionExists($link, $pkey)) {
+                    $msg = "Permission key '$pkey' already exists.";
+                    $msg_type = 'danger';
+                } else {
+                    $stmt = $link->prepare("INSERT INTO " . tn('TBL_PERMISSIONS') . " (permission_key, label, category, description, is_system) VALUES (?, ?, ?, ?, 0)");
+                    $stmt->bind_param('ssss', $pkey, $plabel, $pcat, $pdesc);
+                    $stmt->execute();
+                    $ins = $link->prepare("INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES (?, ?, 0)");
+                    $rr = mysqli_query($link, "SELECT role_name FROM " . tn('TBL_ROLES'));
+                    while ($rr && $x = mysqli_fetch_assoc($rr)) {
+                        $ins->bind_param('ss', $x['role_name'], $pkey);
+                        $ins->execute();
+                    }
                     clearRbacCache();
-                    $msg = "Role '$roleName' removed.";
+                    $msg = "Permission feature '$pkey' registered.";
                     $msg_type = 'success';
-                    logActivity($link, USER_ID, 'DELETE', "Deleted role $roleName");
+                    logActivity($link, USER_ID, 'INSERT', "Added permission key $pkey");
                 }
             }
-        }
 
-        // Add feature
-        if ($action === 'add_feature') {
-            $pkey = strtolower(trim($_POST['perm_key'] ?? ''));
-            $plabel = trim($_POST['perm_label'] ?? '');
-            $pcat = trim($_POST['perm_category'] ?? 'General');
-            $pdesc = trim($_POST['perm_description'] ?? '');
-            if (!preg_match('/^[a-z][a-z0-9_]*$/', $pkey)) {
-                $msg = 'Key must be lowercase letters, numbers, and underscores (starting with letter).';
-                $msg_type = 'danger';
-            } elseif ($plabel === '') {
-                $msg = 'Label is required.';
-                $msg_type = 'danger';
-            } elseif (permissionExists($link, $pkey)) {
-                $msg = "Permission key '$pkey' already exists.";
-                $msg_type = 'danger';
-            } else {
-                $stmt = $link->prepare("INSERT INTO " . tn('TBL_PERMISSIONS') . " (permission_key, label, category, description, is_system) VALUES (?, ?, ?, ?, 0)");
-                $stmt->bind_param('ssss', $pkey, $plabel, $pcat, $pdesc);
-                $stmt->execute();
-                $ins = $link->prepare("INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES (?, ?, 0)");
-                $rr = mysqli_query($link, "SELECT role_name FROM " . tn('TBL_ROLES'));
-                while ($rr && $x = mysqli_fetch_assoc($rr)) {
-                    $ins->bind_param('ss', $x['role_name'], $pkey);
-                    $ins->execute();
+            // Edit feature
+            if ($action === 'edit_feature') {
+                $pkey = $_POST['perm_key'] ?? '';
+                $plabel = trim($_POST['perm_label'] ?? '');
+                $pcat = trim($_POST['perm_category'] ?? 'General');
+                $pdesc = trim($_POST['perm_description'] ?? '');
+                $cs = $link->prepare("SELECT permission_key, is_system FROM " . tn('TBL_PERMISSIONS') . " WHERE id = ?");
+                $id = (int)($_POST['perm_id'] ?? 0);
+                $cs->bind_param('i', $id);
+                $cs->execute();
+                $cr = $cs->get_result()->fetch_assoc();
+                if (!$cr) {
+                    $msg = 'Permission not found.';
+                    $msg_type = 'danger';
+                } elseif ($plabel === '') {
+                    $msg = 'Label is required.';
+                    $msg_type = 'danger';
+                } else {
+                    $s = $link->prepare("UPDATE " . tn('TBL_PERMISSIONS') . " SET label = ?, category = ?, description = ? WHERE id = ?");
+                    $s->bind_param('sssi', $plabel, $pcat, $pdesc, $id);
+                    $s->execute();
+                    $msg = 'Permission feature updated.';
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'UPDATE', "Edited permission {$cr['permission_key']}");
                 }
-                clearRbacCache();
-                $msg = "Permission feature '$pkey' registered.";
-                $msg_type = 'success';
-                logActivity($link, USER_ID, 'INSERT', "Added permission key $pkey");
             }
-        }
 
-        // Edit feature
-        if ($action === 'edit_feature') {
-            $pkey = $_POST['perm_key'] ?? '';
-            $plabel = trim($_POST['perm_label'] ?? '');
-            $pcat = trim($_POST['perm_category'] ?? 'General');
-            $pdesc = trim($_POST['perm_description'] ?? '');
-            $cs = $link->prepare("SELECT permission_key, is_system FROM " . tn('TBL_PERMISSIONS') . " WHERE id = ?");
-            $id = (int)($_POST['perm_id'] ?? 0);
-            $cs->bind_param('i', $id);
-            $cs->execute();
-            $cr = $cs->get_result()->fetch_assoc();
-            if (!$cr) {
-                $msg = 'Permission not found.';
-                $msg_type = 'danger';
-            } elseif ($plabel === '') {
-                $msg = 'Label is required.';
-                $msg_type = 'danger';
-            } else {
-                $s = $link->prepare("UPDATE " . tn('TBL_PERMISSIONS') . " SET label = ?, category = ?, description = ? WHERE id = ?");
-                $s->bind_param('sssi', $plabel, $pcat, $pdesc, $id);
-                $s->execute();
-                $msg = 'Permission feature updated.';
-                $msg_type = 'success';
-                logActivity($link, USER_ID, 'UPDATE', "Edited permission $pkey");
+            // Delete feature
+            if ($action === 'delete_feature') {
+                $id = (int)($_POST['perm_id'] ?? 0);
+                $cs = $link->prepare("SELECT permission_key, is_system FROM " . tn('TBL_PERMISSIONS') . " WHERE id = ?");
+                $cs->bind_param('i', $id);
+                $cs->execute();
+                $cr = $cs->get_result()->fetch_assoc();
+                if (!$cr) {
+                    $msg = 'Permission not found.';
+                    $msg_type = 'danger';
+                } elseif ((int)$cr['is_system'] === 1) {
+                    $msg = 'System permission keys cannot be deleted.';
+                    $msg_type = 'danger';
+                } else {
+                    foreach (['TBL_ROLE_PERMISSIONS', 'TBL_USER_PERMISSIONS'] as $table) {
+                        $remove = $link->prepare("DELETE FROM " . tn($table) . " WHERE permission_key = ?");
+                        $remove->bind_param('s', $cr['permission_key']);
+                        $remove->execute();
+                    }
+                    $dp = $link->prepare("DELETE FROM " . tn('TBL_PERMISSIONS') . " WHERE id = ?");
+                    $dp->bind_param('i', $id);
+                    $dp->execute();
+                    clearRbacCache();
+                    $msg = "Permission '{$cr['permission_key']}' removed.";
+                    $msg_type = 'success';
+                    logActivity($link, USER_ID, 'DELETE', "Deleted permission {$cr['permission_key']}");
+                }
             }
-        }
-
-        // Delete feature
-        if ($action === 'delete_feature') {
-            $id = (int)($_POST['perm_id'] ?? 0);
-            $cs = $link->prepare("SELECT permission_key, is_system FROM " . tn('TBL_PERMISSIONS') . " WHERE id = ?");
-            $cs->bind_param('i', $id);
-            $cs->execute();
-            $cr = $cs->get_result()->fetch_assoc();
-            if (!$cr) {
-                $msg = 'Permission not found.';
-                $msg_type = 'danger';
-            } elseif ((int)$cr['is_system'] === 1) {
-                $msg = 'System permission keys cannot be deleted.';
-                $msg_type = 'danger';
-            } else {
-                $dp = $link->prepare("DELETE FROM " . tn('TBL_PERMISSIONS') . " WHERE id = ?");
-                $dp->bind_param('i', $id);
-                $dp->execute();
-                clearRbacCache();
-                $msg = "Permission '{$cr['permission_key']}' removed.";
-                $msg_type = 'success';
-                logActivity($link, USER_ID, 'DELETE', "Deleted permission {$cr['permission_key']}");
-            }
+            $link->commit();
+        } catch (Throwable $error) {
+            $link->rollback();
+            error_log('Permission hub save failed: ' . $error->getMessage());
+            $msg = 'Changes could not be saved. Reload the page and try again.';
+            $msg_type = 'danger';
+        } finally {
+            mysqli_report($previousReportMode);
         }
     }
 }
@@ -398,8 +422,8 @@ $allPermissions = getAllPermissions($link);
 $permsByCat = getPermissionsByCategory($link);
 $seedKeys = array_keys(getPermissionSeed());
 
-if ($selectedRole === null && !empty($allRoles)) {
-    $selectedRole = $allRoles[0]['role_name'];
+if (!in_array($selectedRole, array_column($allRoles, 'role_name'), true)) {
+    $selectedRole = $allRoles[0]['role_name'] ?? null;
 }
 $rolePerms = [];
 if ($selectedRole) {
@@ -411,6 +435,7 @@ $allUsers = [];
 $userScopeSql = isSuperAdmin() ? "ROLE != 'Super Admin'" : ("ROLE != 'Super Admin' AND " . getHierarchyUserFilterSQL($link, (int)USER_ID, USER_ROLE, 'u', 'ID'));
 $ur = mysqli_query($link, "SELECT ID, NAME, ROLE, admin_id FROM " . tn('TBL_USERS') . " u WHERE $userScopeSql ORDER BY NAME");
 if ($ur) while ($u = mysqli_fetch_assoc($ur)) {
+    if ((int)$u['ID'] === 1 || (!isSuperAdmin() && getNormalizedRole($u['ROLE']) === ROLE_ADMIN)) continue;
     if (getNormalizedRole($u['ROLE']) !== 'Back Office' || ownsBackOfficeBranch($u)) $allUsers[] = $u;
 }
 if ($selectedUser !== null && !in_array($selectedUser, array_map('intval', array_column($allUsers, 'ID')), true)) {
@@ -461,12 +486,10 @@ $backOfficeManagerOptions = [];
 $assignedBackOfficeManagerIds = [];
 if ($selectedBackOfficeUser) {
     $branchAdminId = (int)$selectedBackOfficeUser['admin_id'];
-    $adminMgrIds = function_exists('getAdminAssignedManagerIds') ? getAdminAssignedManagerIds($link, $branchAdminId) : [];
-    if (!empty($adminMgrIds)) {
-        $mIn = implode(',', array_map('intval', $adminMgrIds));
-        $managerOptionsResult = mysqli_query($link, "SELECT ID, NAME, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE ID IN ($mIn) AND STATUS = 'Active' ORDER BY NAME");
-        while ($managerOptionsResult && $managerOption = mysqli_fetch_assoc($managerOptionsResult)) $backOfficeManagerOptions[] = $managerOption;
-    }
+    $stmt = $link->prepare("SELECT ID, NAME, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE ROLE = 'Manager' AND STATUS = 'Active' AND admin_id = ? ORDER BY NAME");
+    $stmt->bind_param('i', $branchAdminId);
+    $stmt->execute();
+    $backOfficeManagerOptions = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $assignedBackOfficeManagerIds = getBackOfficeManagerIds($link, (int)$selectedBackOfficeUser['ID']);
 }
 ?>
@@ -561,7 +584,7 @@ if ($selectedBackOfficeUser) {
         </div>
         <div class="card-body p-0">
             <?php if ($selectedRole && getNormalizedRole($selectedRole) === 'Back Office'): ?>
-            <p class="p-3 mb-0">Manage Back Office permissions under per-user overrides for your branch.</p>
+            <p class="p-3 mb-0">Manage Back Office permissions under <a href="?tab=user_access">User Overrides</a> for your branch.</p>
             <?php elseif ($selectedRole): ?>
             <form method="POST">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
@@ -593,15 +616,9 @@ if ($selectedBackOfficeUser) {
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-center">
-                                        <?php if ($selectedRole === 'Admin'): ?>
-                                            <span class="badge bg-success-subtle text-success border">
-                                                <i class="bi bi-check-lg me-1"></i> Full Access
-                                            </span>
-                                        <?php else: ?>
                                             <div class="form-check form-switch d-inline-block">
                                                 <input class="form-check-input" type="checkbox" name="perm_<?= $p['permission_key'] ?>" value="1" <?= ($rolePerms[$p['permission_key']] ?? 0) ? 'checked' : '' ?>>
                                             </div>
-                                        <?php endif; ?>
                                     </td>
                                 </tr>
                                 <?php endforeach; ?>
@@ -610,13 +627,13 @@ if ($selectedBackOfficeUser) {
                     </table>
                 </div>
 
-                <?php if ($selectedRole !== 'Admin'): ?>
+                <input type="hidden" name="role_form_complete" value="1">
                 <div class="d-flex justify-content-end p-3 border-top bg-light">
                     <button type="submit" class="btn btn-primary btn-sm px-4">
                         <i class="bi bi-check-lg me-1"></i> Save Role Permissions
                     </button>
                 </div>
-                <?php endif; ?>
+
             </form>
             <?php endif; ?>
         </div>
@@ -672,7 +689,7 @@ if ($selectedBackOfficeUser) {
                                         <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-1" data-bs-toggle="modal" data-bs-target="#editRoleModal" data-id="<?= $role['id'] ?>" data-name="<?= htmlspecialchars($role['role_name']) ?>" data-desc="<?= htmlspecialchars($role['description']) ?>" title="Edit Role">
                                             <i class="bi bi-pencil"></i>
                                         </button>
-                                        <form method="POST" class="d-inline ms-1" onsubmit="return confirm('Delete custom role &quot;<?= htmlspecialchars($role['role_name']) ?>&quot;?');">
+                                        <form method="POST" class="d-inline ms-1" onsubmit="return confirm('Delete this custom role?');">
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
                                             <input type="hidden" name="pm_action" value="delete_role">
                                             <input type="hidden" name="role_id" value="<?= $role['id'] ?>">
@@ -1020,12 +1037,11 @@ if ($selectedBackOfficeUser) {
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-center">
-                                            <div class="form-check form-switch d-inline-block">
-                                                <input class="form-check-input" type="checkbox" name="uperm_<?= $p['permission_key'] ?>" value="1" <?= $eff ? 'checked' : '' ?>>
-                                            </div>
-                                            <?php if ($hasOverride): ?>
-                                                <div class="text-primary fw-medium" style="font-size: 0.65rem;">Override active</div>
-                                            <?php endif; ?>
+                                            <select class="form-select form-select-sm" aria-label="<?= htmlspecialchars($p['label'], ENT_QUOTES, 'UTF-8') ?>" name="overrides[<?= htmlspecialchars($p['permission_key'], ENT_QUOTES, 'UTF-8') ?>]">
+                                                <option value="inherit" <?= !$hasOverride ? 'selected' : '' ?>>Inherit role</option>
+                                                <option value="1" <?= $hasOverride && $eff ? 'selected' : '' ?>>Allow</option>
+                                                <option value="0" <?= $hasOverride && !$eff ? 'selected' : '' ?>>Deny</option>
+                                            </select>
                                         </td>
                                     </tr>
                                     <?php endforeach; ?>
@@ -1035,6 +1051,7 @@ if ($selectedBackOfficeUser) {
                     </div>
 
                     <div class="d-flex justify-content-between align-items-center p-3 border-top bg-light">
+                        <input type="hidden" name="override_form_complete" value="1">
                         <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#clearOverrideModal">
                             <i class="bi bi-arrow-counterclockwise me-1"></i> Reset to Role Defaults
                         </button>

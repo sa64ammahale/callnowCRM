@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Role and Permission Hub
+
+Super Admin can configure the ordinary Admin baseline. User overrides support inherit, allow and deny per capability. Hub changes run in a transaction. Deleting a custom feature removes its role and user grants.
+
 ## Tenant installation schema and workspace cleanup
 
 The Hostinger tenant installer includes the user profile fields and calling database, lead locking and rework metadata, Leads Customizer tables and workflow indexes. Login repair preserves unique mobile indexes used by import and transfer operations. The daily repair catalog covers the second additional-information field, custom-field JSON and the calling database enum. Fresh installation and upgrade were compared in isolated MariaDB databases across 40 tables and both notification triggers.
