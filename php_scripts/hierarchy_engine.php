@@ -118,7 +118,7 @@ function ensureBackOfficeManagerAccessSchema(mysqli $link): void {
         @$link->query("INSERT IGNORE INTO " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " (back_office_user_id, manager_user_id)
             SELECT bo.ID, bo.manager_id
             FROM " . tn('TBL_USERS') . " bo
-            INNER JOIN " . tn('TBL_USERS') . " mgr ON mgr.ID = bo.manager_id AND mgr.ROLE = 'Manager'
+            INNER JOIN " . tn('TBL_USERS') . " mgr ON mgr.ID = bo.manager_id AND mgr.ROLE = 'Manager' AND mgr.admin_id = bo.admin_id
             WHERE bo.ROLE = 'Back Office' AND bo.manager_id IS NOT NULL");
         @$link->query("UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL, supervisor_id = NULL WHERE ROLE = 'Back Office'");
     } catch (\Throwable $e) {}
@@ -135,7 +135,7 @@ function getBackOfficeManagerIds(mysqli $link, int $backOfficeUserId): array {
     $stmt = mysqli_prepare($link, "SELECT a.manager_user_id FROM " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " a
         INNER JOIN " . tn('TBL_USERS') . " bo ON bo.ID = a.back_office_user_id
         INNER JOIN " . tn('TBL_USERS') . " m ON m.ID = a.manager_user_id AND m.admin_id = bo.admin_id
-        WHERE a.back_office_user_id = ? AND m.ROLE = 'Manager' AND m.STATUS = 'Active'");
+        WHERE a.back_office_user_id = ? AND bo.ROLE IN ('Back Office', 'BackOffice', 'Back Office Executive', 'back_office', 'back-office') AND m.ROLE = 'Manager' AND m.STATUS = 'Active'");
     if ($stmt) {
         mysqli_stmt_bind_param($stmt, 'i', $backOfficeUserId);
         mysqli_stmt_execute($stmt);
@@ -156,7 +156,7 @@ function ensureLeadSplitPermissionsSchema(mysqli $link): void {
 
     try {
         @$link->query("INSERT IGNORE INTO " . tn('TBL_PERMISSIONS') . " (permission_key, label, category, description, is_system) VALUES ('view_sales_leads', 'View Sales Leads', 'Leads', 'Access the Sales Leads sheet and manage pre-login sales stages', 1), ('view_login_sheet', 'View Login Sheet', 'Leads', 'Access the Login & Case Pipeline sheet for logged-in cases', 1)");
-        @$link->query("INSERT INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Super Admin', 'view_sales_leads', 1), ('Super Admin', 'view_login_sheet', 1), ('Admin', 'view_sales_leads', 1), ('Admin', 'view_login_sheet', 1), ('Manager', 'view_sales_leads', 1), ('Manager', 'view_login_sheet', 1), ('Supervisor', 'view_sales_leads', 1), ('Supervisor', 'view_login_sheet', 1), ('Officer', 'view_sales_leads', 1), ('Officer', 'view_login_sheet', 1), ('Back Office', 'view_sales_leads', 1), ('Back Office', 'view_login_sheet', 1) ON DUPLICATE KEY UPDATE permission_value = VALUES(permission_value)");
+        @$link->query("INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Super Admin', 'view_sales_leads', 1), ('Super Admin', 'view_login_sheet', 1), ('Admin', 'view_sales_leads', 1), ('Admin', 'view_login_sheet', 1), ('Manager', 'view_sales_leads', 1), ('Manager', 'view_login_sheet', 1), ('Supervisor', 'view_sales_leads', 1), ('Supervisor', 'view_login_sheet', 1), ('Officer', 'view_sales_leads', 1), ('Officer', 'view_login_sheet', 1), ('Back Office', 'view_sales_leads', 1), ('Back Office', 'view_login_sheet', 1)");
 
         if (function_exists('crmMarkSchema')) {
             crmMarkSchema($link, 'lead_split_perms_ready_20261204_v2');

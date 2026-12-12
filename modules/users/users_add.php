@@ -35,13 +35,13 @@ $allTeams = mysqli_fetch_all($teamsResult, MYSQLI_ASSOC);
 // Fetch dynamic roles from DB based on actor hierarchy
 $allRoles = [];
 if (isSuperAdmin()) {
-    $ar = mysqli_query($link, "SELECT role_name, description FROM " . tn('TBL_ROLES') . " WHERE role_name != 'Super Admin' ORDER BY is_system DESC, id");
+    $ar = mysqli_query($link, "SELECT id, role_name, description FROM " . tn('TBL_ROLES') . " WHERE role_name != 'Super Admin' ORDER BY is_system DESC, id");
 } elseif (isAdmin()) {
-    $ar = mysqli_query($link, "SELECT role_name, description FROM " . tn('TBL_ROLES') . " WHERE role_name NOT IN ('Super Admin', 'Admin') ORDER BY is_system DESC, id");
+    $ar = mysqli_query($link, "SELECT id, role_name, description FROM " . tn('TBL_ROLES') . " WHERE role_name NOT IN ('Super Admin', 'Admin') ORDER BY is_system DESC, id");
 } elseif (isManager()) {
-    $ar = mysqli_query($link, "SELECT role_name, description FROM " . tn('TBL_ROLES') . " WHERE role_name IN ('Supervisor', 'Officer') ORDER BY is_system DESC, id");
+    $ar = mysqli_query($link, "SELECT id, role_name, description FROM " . tn('TBL_ROLES') . " WHERE role_name IN ('Supervisor', 'Officer') ORDER BY is_system DESC, id");
 } else {
-    $ar = mysqli_query($link, "SELECT role_name, description FROM " . tn('TBL_ROLES') . " WHERE role_name = 'Officer' ORDER BY is_system DESC, id");
+    $ar = mysqli_query($link, "SELECT id, role_name, description FROM " . tn('TBL_ROLES') . " WHERE role_name = 'Officer' ORDER BY is_system DESC, id");
 }
 if ($ar) while ($a = mysqli_fetch_assoc($ar)) $allRoles[] = $a;
 
@@ -122,6 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
         $daily_calling_limit = isset($_POST['daily_calling_limit']) && $_POST['daily_calling_limit'] !== '' ? max(0, (int)$_POST['daily_calling_limit']) : 250;
         $monthly_disbursement_limit = isset($_POST['monthly_disbursement_limit']) && $_POST['monthly_disbursement_limit'] !== '' ? max(0.0, (float)$_POST['monthly_disbursement_limit']) : 1500000.00;
         $company      = (!empty($editUser['COMPANY']) && $editUser['COMPANY'] !== 'CallNow') ? $editUser['COMPANY'] : ($tenantCompany ?: 'CallNow');
+        $roleIds = array_column($allRoles, 'id', 'role_name');
         $allowedRoles = array_column($allRoles, 'role_name');
         $allowedTeams = array_map('intval', array_column($allTeams, 'ID'));
 
@@ -250,24 +251,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                     $teamIdInt = null;
                     $teamInfo = null;
                     $teamSupId = null;
-                    if (!empty($backOfficeManagerIds)) {
-                        $assignedManagerId = $backOfficeManagerIds[0];
-                    }
-                    if ($assignedManagerId && !$creatorAdminId) {
-                        $managerAdminStmt = mysqli_prepare($link, "SELECT admin_id FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' LIMIT 1");
-                        if ($managerAdminStmt) {
-                            mysqli_stmt_bind_param($managerAdminStmt, 'i', $assignedManagerId);
-                            mysqli_stmt_execute($managerAdminStmt);
-                            $managerAdminResult = mysqli_stmt_get_result($managerAdminStmt);
-                            $managerAdmin = $managerAdminResult ? mysqli_fetch_assoc($managerAdminResult) : null;
-                            mysqli_stmt_close($managerAdminStmt);
-                            $creatorAdminId = (int)($managerAdmin['admin_id'] ?? 0) ?: null;
-                        }
-                    }
-                    if (!empty($backOfficeManagerIds) && !$creatorAdminId) {
-                        $Message = 'Select a valid Admin branch before assigning Back Office manager access.';
-                    } elseif (!empty($backOfficeManagerIds) && $creatorAdminId) {
-                        $managerBranchStmt = mysqli_prepare($link, "SELECT 1 FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' AND admin_id = ? LIMIT 1");
+                    $assignedManagerId = $backOfficeManagerIds[0] ?? null;
+                    if ($backOfficeManagerIds) {
+                        $managerBranchStmt = mysqli_prepare($link, "SELECT 1 FROM " . tn('TBL_USERS') . " WHERE ID = ? AND ROLE = 'Manager' AND STATUS = 'Active' AND admin_id = ? LIMIT 1");
                         if ($managerBranchStmt) {
                             $managerInBranch = true;
                             foreach ($backOfficeManagerIds as $backOfficeManagerId) {
@@ -281,8 +267,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                             }
                             mysqli_stmt_close($managerBranchStmt);
                             if (!$managerInBranch) {
-                                $Message = 'Back Office users can only be assigned to a Manager in the same company branch.';
+                                $Message = 'Select active managers in the same company branch.';
                             }
+                        } else {
+                            $Message = 'Unable to verify the selected managers.';
                         }
                     }
                 }
@@ -308,9 +296,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
 
                 if (!$Message) {
                     if ($isEdit) {
-                        $sql = "UPDATE " . tn('TBL_USERS') . " SET NAME=?, MOBILE=?, LOGIN_ID=?, EMAIL=?, COMPANY_NAME=?, ROLE=?, TEAM_ID=?, supervisor_id=COALESCE(?, supervisor_id), manager_id=?, admin_id=?, PACKAGE=?, STATUS=?, COMPANY=?, daily_calling_limit=?, monthly_disbursement_limit=?";
-                        $params = [$name, $mobile, $login_id, $email_addr, $company_name_db, $role, $teamIdInt, $teamSupId, $assignedManagerId, $creatorAdminId, $package, $status, $company, $daily_calling_limit, $monthly_disbursement_limit];
-                        $types = "ssssssiiiisssid";
+                        $sql = "UPDATE " . tn('TBL_USERS') . " SET NAME=?, MOBILE=?, LOGIN_ID=?, EMAIL=?, COMPANY_NAME=?, ROLE=?, role_id=?, TEAM_ID=?, supervisor_id=?, manager_id=?, admin_id=?, PACKAGE=?, STATUS=?, COMPANY=?, daily_calling_limit=?, monthly_disbursement_limit=?";
+                        $params = [$name, $mobile, $login_id, $email_addr, $company_name_db, $role, $roleIds[$role], $teamIdInt, $teamSupId, $assignedManagerId, $creatorAdminId, $package, $status, $company, $daily_calling_limit, $monthly_disbursement_limit];
+                        $types = "ssssssiiiiisssid";
 
                         if (!empty($password)) {
                             $sql .= ", PASSWORD=?";
@@ -322,77 +310,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                         $types .= "i";
                     } else {
                         $hashed = password_hash($password, PASSWORD_DEFAULT);
-                        $sql = "INSERT INTO " . tn('TBL_USERS') . " (NAME, MOBILE, LOGIN_ID, EMAIL, COMPANY_NAME, PASSWORD, ROLE, TEAM_ID, supervisor_id, manager_id, admin_id, PACKAGE, STATUS, COMPANY, daily_calling_limit, monthly_disbursement_limit, JOIN_DATE)
-                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())";
-                        $params = [$name, $mobile, $login_id, $email_addr, $company_name_db, $hashed, $role, $teamIdInt, $teamSupId, $assignedManagerId, $creatorAdminId, $package, $status, $company, $daily_calling_limit, $monthly_disbursement_limit];
-                        $types = "sssssssiiiisssid";
+                        $sql = "INSERT INTO " . tn('TBL_USERS') . " (NAME, MOBILE, LOGIN_ID, EMAIL, COMPANY_NAME, PASSWORD, ROLE, role_id, TEAM_ID, supervisor_id, manager_id, admin_id, PACKAGE, STATUS, COMPANY, daily_calling_limit, monthly_disbursement_limit, JOIN_DATE)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())";
+                        $params = [$name, $mobile, $login_id, $email_addr, $company_name_db, $hashed, $role, $roleIds[$role], $teamIdInt, $teamSupId, $assignedManagerId, $creatorAdminId, $package, $status, $company, $daily_calling_limit, $monthly_disbursement_limit];
+                        $types = "sssssssiiiiisssid";
                     }
 
-                    $stmt = mysqli_prepare($link, $sql);
-                    if ($stmt) {
-                        mysqli_stmt_bind_param($stmt, $types, ...$params);
-                        if (mysqli_stmt_execute($stmt)) {
-                            $savedUserId = $isEdit ? (int)$userID : (int)mysqli_insert_id($link);
-                            if ($role === 'Back Office') {
-                                $clearTeam = mysqli_prepare($link, "UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL, supervisor_id = NULL WHERE ID = ?");
-                                if ($clearTeam) {
-                                    mysqli_stmt_bind_param($clearTeam, 'i', $savedUserId);
-                                    mysqli_stmt_execute($clearTeam);
-                                    mysqli_stmt_close($clearTeam);
-                                }
-                                $removeMaps = mysqli_prepare($link, "DELETE FROM " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " WHERE back_office_user_id = ?");
-                                if ($removeMaps) {
-                                    mysqli_stmt_bind_param($removeMaps, 'i', $savedUserId);
-                                    mysqli_stmt_execute($removeMaps);
-                                    mysqli_stmt_close($removeMaps);
-                                }
-                                if (!empty($backOfficeManagerIds)) {
-                                    $map = mysqli_prepare($link, "INSERT IGNORE INTO " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " (back_office_user_id, manager_user_id, assigned_by) VALUES (?, ?, ?)");
-                                    if ($map) {
-                                        $actorId = (int)USER_ID;
-                                        foreach ($backOfficeManagerIds as $backOfficeManagerId) {
-                                            mysqli_stmt_bind_param($map, 'iii', $savedUserId, $backOfficeManagerId, $actorId);
-                                            mysqli_stmt_execute($map);
-                                        }
-                                        mysqli_stmt_close($map);
-                                    }
-                                }
-                            } elseif ($isEdit) {
-                                $removeMaps = mysqli_prepare($link, "DELETE FROM " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " WHERE back_office_user_id = ?");
-                                if ($removeMaps) {
-                                    mysqli_stmt_bind_param($removeMaps, 'i', $savedUserId);
-                                    mysqli_stmt_execute($removeMaps);
-                                    mysqli_stmt_close($removeMaps);
-                                }
-                            }
-                            $Message = $isEdit ? "User updated successfully!" : "New user created successfully!";
-                            $type = "success";
-                            if (!$isEdit) {
-                                $_POST = [];
-                                header("Location: users_view.php?created=1"); exit;
-                            } else {
-                                $refStmt = mysqli_prepare($link, "SELECT u.*, t.NAME as TEAM_NAME FROM " . tn('TBL_USERS') . " u LEFT JOIN " . tn('TBL_TEAMS') . " t ON u.TEAM_ID = t.ID WHERE u.ID = ?");
-                                mysqli_stmt_bind_param($refStmt, "i", $userID);
-                                mysqli_stmt_execute($refStmt);
-                                $refRes = mysqli_stmt_get_result($refStmt);
-                                $editUser = mysqli_fetch_assoc($refRes);
-                                mysqli_stmt_close($refStmt);
-                                $selectedTeamId = (string)($editUser['TEAM_ID'] ?? '');
-                            }
-                        } else {
-                            $errno = mysqli_errno($link);
-                            if ($errno === 1062) {
-                                $Message = "A user with this mobile, login ID, or email already exists.";
-                                $type = "warning";
-                            } else {
-                                $Message = "Database error: " . mysqli_error($link);
-                                $type = "danger";
+                    $reportMode = (new mysqli_driver())->report_mode;
+                    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+                    try {
+                        $link->begin_transaction();
+                        $stmt = $link->prepare($sql);
+                        $stmt->bind_param($types, ...$params);
+                        $stmt->execute();
+                        $savedUserId = $isEdit ? (int)$userID : $link->insert_id;
+                        $stmt->close();
+
+                        if ($isEdit) {
+                            $remove = $link->prepare("DELETE FROM " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " WHERE back_office_user_id = ?");
+                            $remove->bind_param('i', $savedUserId);
+                            $remove->execute();
+                        }
+                        if ($role === 'Back Office' && $backOfficeManagerIds) {
+                            $map = $link->prepare("INSERT INTO " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " (back_office_user_id, manager_user_id, assigned_by) VALUES (?, ?, ?)");
+                            $actorId = (int)USER_ID;
+                            foreach ($backOfficeManagerIds as $managerId) {
+                                $map->bind_param('iii', $savedUserId, $managerId, $actorId);
+                                $map->execute();
                             }
                         }
-                        mysqli_stmt_close($stmt);
-                    } else {
-                        $Message = "Database error: " . mysqli_error($link);
-                        $type = "danger";
+                        $link->commit();
+                        $type = 'success';
+                    } catch (Throwable $error) {
+                        $link->rollback();
+                        error_log('User directory save failed: ' . $error->getMessage());
+                        $duplicate = $error instanceof mysqli_sql_exception && $error->getCode() === 1062;
+                        $Message = $duplicate ? 'A duplicate account or assignment already exists.' : 'Unable to save the account.';
+                        $type = $duplicate ? 'warning' : 'danger';
+                    } finally {
+                        mysqli_report($reportMode);
+                    }
+                    if ($type === 'success') {
+                        if (!$isEdit) {
+                            header('Location: users_view.php?created=1');
+                            exit;
+                        }
+                        $Message = 'User updated successfully!';
+                        $refStmt = $link->prepare("SELECT u.*, t.NAME AS TEAM_NAME FROM " . tn('TBL_USERS') . " u LEFT JOIN " . tn('TBL_TEAMS') . " t ON u.TEAM_ID = t.ID WHERE u.ID = ?");
+                        $refStmt->bind_param('i', $userID);
+                        $refStmt->execute();
+                        $editUser = $refStmt->get_result()->fetch_assoc();
+                        $refStmt->close();
+                        $selectedTeamId = (string)($editUser['TEAM_ID'] ?? '');
+                        $selectedBackOfficeManagerIds = $role === 'Back Office' ? $backOfficeManagerIds : [];
                     }
                 }
             }

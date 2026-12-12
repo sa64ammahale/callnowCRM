@@ -143,11 +143,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $role = $cr['role_name'];
                     $up->bind_param('sii', $role, $cr['id'], $uid);
                     $up->execute();
-                    if ($role === 'Back Office') {
-                        $teamClearStmt = mysqli_prepare($link, "UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL, supervisor_id = NULL WHERE ID = ?");
-                        mysqli_stmt_bind_param($teamClearStmt, 'i', $uid);
-                        mysqli_stmt_execute($teamClearStmt);
-                        mysqli_stmt_close($teamClearStmt);
+                    $wasBackOffice = getNormalizedRole($target['ROLE']) === ROLE_BACK_OFFICE;
+                    $isBackOffice = getNormalizedRole($role) === ROLE_BACK_OFFICE;
+                    if ($wasBackOffice !== $isBackOffice) {
+                        $remove = $link->prepare("DELETE FROM " . tn('TBL_BACK_OFFICE_MANAGER_ACCESS') . " WHERE back_office_user_id = ?");
+                        $remove->bind_param('i', $uid);
+                        $remove->execute();
+                        $reset = $link->prepare("UPDATE " . tn('TBL_USERS') . " SET TEAM_ID = NULL, supervisor_id = NULL, manager_id = NULL WHERE ID = ?");
+                        $reset->bind_param('i', $uid);
+                        $reset->execute();
                     }
                     clearRbacCache();
                     $msg = "User #$uid assigned to role '$role'.";

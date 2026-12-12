@@ -2,6 +2,8 @@
 
 ## Role and Permission Hub
 
+Authenticated web requests refresh the session name, role and team from the active user record. Permission checks load role grants and individual overrides together once per request and deny access if the lookup fails.
+
 Super Admin can configure the ordinary Admin baseline. User overrides support inherit, allow and deny per capability. Hub changes run in a transaction. Deleting a custom feature removes its role and user grants.
 
 ## Tenant installation schema and workspace cleanup
@@ -27,7 +29,9 @@ The remaining workspace tests cover login and daily schema repair and nullable c
 - While a lead is in Login Queue, its queue-entry timestamp determines its period and displayed sheet date. The sheet supports tenants with and without the legacy login_submitted_at column.
 
 ## Back Office administration
+- The User Directory stores role name and ID together and commits user details and Back Office manager assignments in one transaction. Clearing all selected managers clears the primary manager.
 - Back Office accounts stay outside operational teams. Only the owning branch Admin can change their role, manager access, or individual permissions. The shared Back Office permission baseline is read-only in Access Control.
+- Role changes into or out of Back Office in the hub clear the old manager, supervisor, team and Back Office grants. Saving the same role preserves branch assignments. Sales and login sheet permission seeding preserves existing grant values.
 
 ## Shared CRM typography and stage timeline
 - The CRM interface uses Poppins. Expanded lead cards in both sheets use a connected timeline with a status pill, stage date, and earlier visits for repeated stages.

@@ -50,6 +50,10 @@ if (!$user || (string)($user['STATUS'] ?? '') !== 'Active') {
     appRedirect('index');
 }
 
+$_SESSION['name'] = $user['NAME'];
+$_SESSION['role'] = $user['ROLE'];
+$_SESSION['team_id'] = $user['TEAM_ID'];
+
 if (!defined('CURRENT_USER')) define('CURRENT_USER', $user);
 if (!defined('USER_ROLE')) define('USER_ROLE', $user['ROLE']);
 if (!defined('USER_ID'))   define('USER_ID',   (int)$user['ID']);
@@ -111,57 +115,32 @@ function clearRbacCache(): void {
     mysqli_query($link, "INSERT INTO " . tn('TBL_APP_SETTINGS') . " (setting_key, setting_value) VALUES ('rbac_cache_version', 1) ON DUPLICATE KEY UPDATE setting_value = CAST(setting_value AS UNSIGNED) + 1");
 }
 
-// Build the effective permission set for the current user:
-//   - Admin/Super Admin role OR System Admin (USER_ID===1) => everything (handled in can())
-//   - starts from TBL_ROLE_PERMISSIONS for the user's role
-//   - TBL_USER_PERMISSIONS overrides win over role level
 function loadEffectiveTBL_PERMISSIONS(): array {
     static $perms = null;
     if ($perms !== null) return $perms;
 
-    $version = rbacCacheVersion();
-    $cacheKey = 'rbac_user_perms_' . USER_ID . '_' . $version;
-    if (isset($_SESSION[$cacheKey]) && is_array($_SESSION[$cacheKey])) {
-        $perms = $_SESSION[$cacheKey];
-        return $perms;
-    }
-
     global $link;
-    $perms = [];
-
     $role = USER_ROLE;
-    $stmt = mysqli_prepare($link, "SELECT permission_key, permission_value FROM " . tn('TBL_ROLE_PERMISSIONS') . " WHERE role = ?");
-    if ($stmt) {
-        try {
-            mysqli_stmt_bind_param($stmt, 's', $role);
-            mysqli_stmt_execute($stmt);
-            $res = mysqli_stmt_get_result($stmt);
-            while ($row = mysqli_fetch_assoc($res)) {
-                $perms[$row['permission_key']] = (int)$row['permission_value'];
-            }
-            mysqli_stmt_close($stmt);
-        } catch (\Throwable $e) {
-            if ($stmt) mysqli_stmt_close($stmt);
+    $userId = USER_ID;
+    $stmt = null;
+    try {
+        $stmt = $link->prepare("SELECT permission_key, permission_value, 0 AS priority FROM " . tn('TBL_ROLE_PERMISSIONS') . " WHERE role = ?
+            UNION ALL
+            SELECT permission_key, permission_value, 1 AS priority FROM " . tn('TBL_USER_PERMISSIONS') . " WHERE user_id = ?
+            ORDER BY priority");
+        if (!$stmt || !$stmt->bind_param('si', $role, $userId) || !$stmt->execute() || !($result = $stmt->get_result())) {
+            throw new RuntimeException('Permission query failed');
         }
-    }
-
-    $curUid = USER_ID;
-    $stmt2 = mysqli_prepare($link, "SELECT permission_key, permission_value FROM " . tn('TBL_USER_PERMISSIONS') . " WHERE user_id = ?");
-    if ($stmt2) {
-        try {
-            mysqli_stmt_bind_param($stmt2, 'i', $curUid);
-            mysqli_stmt_execute($stmt2);
-            $res2 = mysqli_stmt_get_result($stmt2);
-            while ($row = mysqli_fetch_assoc($res2)) {
-                $perms[$row['permission_key']] = (int)$row['permission_value'];
-            }
-            mysqli_stmt_close($stmt2);
-        } catch (\Throwable $e) {
-            if ($stmt2) mysqli_stmt_close($stmt2);
+        $perms = [];
+        while ($row = $result->fetch_assoc()) {
+            $perms[$row['permission_key']] = (int)$row['permission_value'];
         }
+    } catch (Throwable $error) {
+        error_log('Unable to load effective CRM permissions: ' . $error->getMessage());
+        $perms = [];
+    } finally {
+        if ($stmt) $stmt->close();
     }
-
-    $_SESSION[$cacheKey] = $perms;
     return $perms;
 }
 
