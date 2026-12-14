@@ -118,6 +118,8 @@ if ($endpoint === '/login') {
 
     ensureLoginSchemaHeal($link);
     ensureDailySchemaNullHeal($link);
+    require_once __DIR__ . '/../../../php_scripts/feature_schema_heal.php';
+    ensureFeatureSchemaHeal($link);
 
     $userId = (int)$user['ID'];
     

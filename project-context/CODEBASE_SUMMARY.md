@@ -1,8 +1,12 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Feature schema heal
+- The next web or API login, and any later signed-in page, creates the data-protection tables and the connector tables and lead columns when a company does not have them yet. The heal is skipped after `feature_schema_heal_20261214` is stored.
+
 ## Connector files
 - A Connector is a login user outside the normal team tree. Admin and Super Admin see every connector. A Manager, Supervisor, Officer, or Back Office user sees a connector only from that connector's one seat for their role.
 - Connector leads stay out of the company lead sheets, reports, calling queue, and company activity. Seated people and Admin and above can add and edit those leads from Connector files. Each lead stores a payout percent, default 1, visible to the connector and editable only by Admin and above.
+- Admin and Super Admin add and edit connector logins from Connector files. Those accounts are stored in `connector_users`, have no team, and the officer seat lists every active officer. The company user form does not create connectors.
 
 ## India DPDP core controls
 - CSV upload and Add Single Number require a purpose notice and a stored consent row before customer name, mobile, and company are saved.

@@ -2,6 +2,7 @@
 date_default_timezone_set('Asia/Kolkata');
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/hierarchy_engine.php';
+require_once __DIR__ . '/feature_schema_heal.php';
 require_once __DIR__ . '/super_admin.php';
 require_once __DIR__ . '/filter_helpers.php';
 
@@ -28,6 +29,10 @@ if (isset($_SESSION['LAST_ACTIVITY']) && (time() - $_SESSION['LAST_ACTIVITY'] > 
     appRedirect('index');
 }
 $_SESSION['LAST_ACTIVITY'] = time();
+
+if (isset($link) && $link instanceof mysqli) {
+    ensureFeatureSchemaHeal($link);
+}
 
 ensureCsrfToken();
 

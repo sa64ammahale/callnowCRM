@@ -985,6 +985,24 @@ CREATE TABLE IF NOT EXISTS `connector_assignments` (
   KEY `idx_connector_back_office` (`back_office_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE IF NOT EXISTS `connector_users` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `manager_id` int(11) DEFAULT NULL,
+  `supervisor_id` int(11) DEFAULT NULL,
+  `officer_id` int(11) DEFAULT NULL,
+  `back_office_id` int(11) DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_connector_user` (`user_id`),
+  KEY `idx_cu_manager` (`manager_id`),
+  KEY `idx_cu_supervisor` (`supervisor_id`),
+  KEY `idx_cu_officer` (`officer_id`),
+  KEY `idx_cu_back_office` (`back_office_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 CREATE TABLE IF NOT EXISTS `data_consents` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `purpose_text` text NOT NULL,

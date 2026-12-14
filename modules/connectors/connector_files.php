@@ -30,7 +30,25 @@ $canEditRate = canEditConnectorPayout($viewerRole, $viewerId);
 $message = '';
 $messageType = 'success';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['connector_action'] ?? '') === 'save_account') {
+    if (!viewerCanSeeAllConnectors($viewerRole, $viewerId)) {
+        http_response_code(403);
+        exit('Only Admin and Super Admin can add or edit a connector.');
+    }
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        $message = 'Invalid session token.';
+        $messageType = 'danger';
+    } else {
+        $savedAccount = saveConnectorAccount($link, $_POST, $viewerId);
+        if (empty($savedAccount['ok'])) {
+            $message = (string)($savedAccount['message'] ?? 'The connector account could not be saved.');
+            $messageType = 'danger';
+        } else {
+            header('Location: ' . url('modules/connectors/connector_files.php') . '?account=' . (int)$savedAccount['user_id'] . '&account_saved=1');
+            exit;
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $message = 'Invalid session token.';
         $messageType = 'danger';
@@ -136,6 +154,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if (isset($_GET['saved'])) {
     $message = 'Lead saved.';
 }
+if (isset($_GET['account_saved'])) {
+    $message = 'Connector account saved.';
+}
+$canManageAccounts = viewerCanSeeAllConnectors($viewerRole, $viewerId);
+$accountId = (int)($_GET['account'] ?? 0);
+$account = ($canManageAccounts && $accountId > 0) ? connectorAccount($link, $accountId) : null;
+$accounts = $canManageAccounts ? listConnectorAccounts($link) : [];
+$seatFields = [
+    'manager_id' => ['Manager seat', connectorSeatChoices($link, 'Manager')],
+    'supervisor_id' => ['Supervisor seat', connectorSeatChoices($link, 'Supervisor')],
+    'officer_id' => ['Officer seat', connectorSeatChoices($link, 'Officer')],
+    'back_office_id' => ['Back Office seat', connectorSeatChoices($link, 'Back Office')],
+];
 
 $leads = $connectorId > 0 ? connectorLeads($link, $connectorId, $showRate) : [];
 $editing = ($leadId > 0) ? connectorLeadById($link, $leadId, $showRate) : null;
@@ -149,6 +180,76 @@ include __DIR__ . '/../../php_scripts/header.php';
 ?>
 <div class="container-fluid py-3">
     <h1 class="h4 mb-3">Connector files</h1>
+    <?php if ($canManageAccounts): ?>
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6"><?= $account ? 'Edit connector' : 'Add connector' ?></h2>
+            <p class="text-muted small">A connector signs in without a team. Choose who can see this connector. Any seat can stay empty.</p>
+            <form method="post" class="row g-2">
+                <?= csrfField() ?>
+                <input type="hidden" name="connector_action" value="save_account">
+                <input type="hidden" name="user_id" value="<?= $account ? (int)$account['user_id'] : 0 ?>">
+                <div class="col-md-4">
+                    <label class="form-label" for="connector_name">Name</label>
+                    <input class="form-control" id="connector_name" name="name" required value="<?= htmlspecialchars((string)($account['NAME'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="connector_mobile">Mobile</label>
+                    <input class="form-control" id="connector_mobile" name="mobile" required value="<?= htmlspecialchars((string)($account['MOBILE'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="connector_login">Login email</label>
+                    <input class="form-control" id="connector_login" name="login_id" type="email" required value="<?= htmlspecialchars((string)($account['LOGIN_ID'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="connector_password">Password<?= $account ? '' : ' *' ?></label>
+                    <input class="form-control" id="connector_password" name="password" type="password" <?= $account ? '' : 'required' ?> autocomplete="new-password">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="connector_status">Status</label>
+                    <select class="form-select" id="connector_status" name="status">
+                        <?php foreach (['Active', 'Inactive', 'Suspended'] as $statusOption): ?>
+                            <option value="<?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?>" <?= (($account['STATUS'] ?? 'Active') === $statusOption) ? 'selected' : '' ?>><?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <?php foreach ($seatFields as $field => [$label, $choices]): ?>
+                <div class="col-md-4">
+                    <label class="form-label" for="<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></label>
+                    <select class="form-select" id="<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>" name="<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>">
+                        <option value="">None</option>
+                        <?php foreach ($choices as $choice): ?>
+                            <option value="<?= (int)$choice['ID'] ?>" <?= ((int)($account[$field] ?? 0) === (int)$choice['ID']) ? 'selected' : '' ?>><?= htmlspecialchars((string)$choice['NAME'] . ' (' . (string)$choice['LOGIN_ID'] . ')', ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <?php endforeach; ?>
+                <div class="col-12">
+                    <button class="btn btn-primary" type="submit"><?= $account ? 'Save connector' : 'Add connector' ?></button>
+                    <?php if ($account): ?>
+                        <a class="btn btn-outline-secondary" href="<?= htmlspecialchars(url('modules/connectors/connector_files.php'), ENT_QUOTES, 'UTF-8') ?>">New connector</a>
+                    <?php endif; ?>
+                </div>
+            </form>
+            <?php if ($accounts !== []): ?>
+            <div class="table-responsive mt-3">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Name</th><th>Login</th><th>Status</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($accounts as $row): ?>
+                        <tr>
+                            <td><a href="<?= htmlspecialchars(url('modules/connectors/connector_files.php') . '?account=' . (int)$row['user_id'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string)$row['NAME'], ENT_QUOTES, 'UTF-8') ?></a></td>
+                            <td><?= htmlspecialchars((string)$row['LOGIN_ID'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td><?= htmlspecialchars((string)$row['STATUS'], ENT_QUOTES, 'UTF-8') ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php endif; ?>
     <?php if ($message !== ''): ?>
         <div class="alert alert-<?= htmlspecialchars($messageType, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></div>
     <?php endif; ?>

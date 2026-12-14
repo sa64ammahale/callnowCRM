@@ -73,6 +73,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                                 if ($ErrorMessage === '') {
                                                     ensureLoginSchemaHeal($link);
                                                     ensureDailySchemaNullHeal($link);
+                                                    require_once __DIR__ . '/php_scripts/feature_schema_heal.php';
+                                                    ensureFeatureSchemaHeal($link);
                                                     clearWebRateLimit($link, 'login', $username);
                                                     session_regenerate_id(true);
                                                     $_SESSION["loggedin"]     = true;

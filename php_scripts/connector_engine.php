@@ -28,6 +28,30 @@ function ensureConnectorSchema(mysqli $link): void
         KEY idx_connector_back_office (back_office_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
+    mysqli_query($link, "CREATE TABLE IF NOT EXISTS connector_users (
+        id int(11) NOT NULL AUTO_INCREMENT,
+        user_id int(11) NOT NULL,
+        manager_id int(11) DEFAULT NULL,
+        supervisor_id int(11) DEFAULT NULL,
+        officer_id int(11) DEFAULT NULL,
+        back_office_id int(11) DEFAULT NULL,
+        updated_by int(11) DEFAULT NULL,
+        created_at datetime NOT NULL DEFAULT current_timestamp(),
+        updated_at datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_connector_user (user_id),
+        KEY idx_cu_manager (manager_id),
+        KEY idx_cu_supervisor (supervisor_id),
+        KEY idx_cu_officer (officer_id),
+        KEY idx_cu_back_office (back_office_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+    mysqli_query($link, "INSERT IGNORE INTO connector_users (user_id, manager_id, supervisor_id, officer_id, back_office_id, updated_by)
+        SELECT connector_user_id, manager_id, supervisor_id, officer_id, back_office_id, updated_by FROM connector_assignments");
+    mysqli_query($link, "INSERT IGNORE INTO connector_users (user_id)
+        SELECT u.ID FROM " . tn('TBL_USERS') . " u
+        LEFT JOIN connector_users c ON c.user_id = u.ID
+        WHERE u.ROLE = 'Connector' AND c.user_id IS NULL");
+
     $leadTable = tn('TBL_LEADS');
     $columns = [];
     $colRes = mysqli_query($link, "SHOW COLUMNS FROM {$leadTable}");
@@ -100,7 +124,7 @@ function visibleConnectorIds(mysqli $link, int $userId, string $role): array
         return [];
     }
     $ids = [];
-    $stmt = mysqli_prepare($link, "SELECT connector_user_id FROM connector_assignments WHERE {$column} = ?");
+    $stmt = mysqli_prepare($link, "SELECT user_id FROM connector_users WHERE {$column} = ?");
     if (!$stmt) {
         return [];
     }
@@ -108,7 +132,7 @@ function visibleConnectorIds(mysqli $link, int $userId, string $role): array
     mysqli_stmt_execute($stmt);
     $res = mysqli_stmt_get_result($stmt);
     while ($res && ($row = mysqli_fetch_assoc($res))) {
-        $ids[] = (int)$row['connector_user_id'];
+        $ids[] = (int)$row['user_id'];
     }
     mysqli_stmt_close($stmt);
     return $ids;
@@ -162,7 +186,7 @@ function connectorAssignment(mysqli $link, int $connectorId): array
 {
     ensureConnectorSchema($link);
     $empty = ['manager_id' => null, 'supervisor_id' => null, 'officer_id' => null, 'back_office_id' => null];
-    $stmt = mysqli_prepare($link, 'SELECT manager_id, supervisor_id, officer_id, back_office_id FROM connector_assignments WHERE connector_user_id = ? LIMIT 1');
+    $stmt = mysqli_prepare($link, 'SELECT manager_id, supervisor_id, officer_id, back_office_id FROM connector_users WHERE user_id = ? LIMIT 1');
     if (!$stmt) {
         return $empty;
     }
@@ -181,15 +205,15 @@ function connectorAssignment(mysqli $link, int $connectorId): array
 
 function connectorSeatChoices(mysqli $link, string $role): array
 {
-    $role = function_exists('getNormalizedRole') ? getNormalizedRole($role) : $role;
-    $stmt = mysqli_prepare($link, "SELECT ID, NAME, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE ROLE = ? AND (STATUS = 'Active' OR STATUS = '1' OR STATUS = 1) ORDER BY NAME");
-    if (!$stmt) {
-        return [];
+    $want = function_exists('getNormalizedRole') ? getNormalizedRole($role) : $role;
+    $res = mysqli_query($link, "SELECT ID, NAME, LOGIN_ID, ROLE FROM " . tn('TBL_USERS') . " WHERE (STATUS = 'Active' OR STATUS = '1' OR STATUS = 1) ORDER BY NAME");
+    $rows = [];
+    while ($res && ($row = mysqli_fetch_assoc($res))) {
+        $norm = function_exists('getNormalizedRole') ? getNormalizedRole((string)$row['ROLE']) : (string)$row['ROLE'];
+        if ($norm === $want) {
+            $rows[] = $row;
+        }
     }
-    mysqli_stmt_bind_param($stmt, 's', $role);
-    mysqli_stmt_execute($stmt);
-    $rows = mysqli_stmt_get_result($stmt)->fetch_all(MYSQLI_ASSOC);
-    mysqli_stmt_close($stmt);
     return $rows;
 }
 
@@ -235,7 +259,7 @@ function saveConnectorSeats(mysqli $link, int $connectorId, array $input, int $a
     $backOfficeId = (int)($values['back_office_id'] ?? 0);
     $stmt = mysqli_prepare(
         $link,
-        'INSERT INTO connector_assignments (connector_user_id, manager_id, supervisor_id, officer_id, back_office_id, updated_by)
+        'INSERT INTO connector_users (user_id, manager_id, supervisor_id, officer_id, back_office_id, updated_by)
          VALUES (?, NULLIF(?, 0), NULLIF(?, 0), NULLIF(?, 0), NULLIF(?, 0), ?)
          ON DUPLICATE KEY UPDATE manager_id = NULLIF(?, 0), supervisor_id = NULLIF(?, 0), officer_id = NULLIF(?, 0), back_office_id = NULLIF(?, 0), updated_by = ?'
     );
@@ -265,13 +289,146 @@ function saveConnectorSeats(mysqli $link, int $connectorId, array $input, int $a
 function clearConnectorSeats(mysqli $link, int $connectorId): void
 {
     ensureConnectorSchema($link);
-    $stmt = mysqli_prepare($link, 'DELETE FROM connector_assignments WHERE connector_user_id = ?');
+    $stmt = mysqli_prepare($link, 'DELETE FROM connector_users WHERE user_id = ?');
     if (!$stmt) {
         return;
     }
     mysqli_stmt_bind_param($stmt, 'i', $connectorId);
     mysqli_stmt_execute($stmt);
     mysqli_stmt_close($stmt);
+}
+
+function listConnectorAccounts(mysqli $link): array
+{
+    ensureConnectorSchema($link);
+    $sql = "SELECT c.user_id, u.NAME, u.MOBILE, u.LOGIN_ID, u.STATUS, c.manager_id, c.supervisor_id, c.officer_id, c.back_office_id
+            FROM connector_users c
+            INNER JOIN " . tn('TBL_USERS') . " u ON u.ID = c.user_id
+            ORDER BY u.NAME";
+    $res = mysqli_query($link, $sql);
+    return $res ? mysqli_fetch_all($res, MYSQLI_ASSOC) : [];
+}
+
+function connectorAccount(mysqli $link, int $userId): ?array
+{
+    ensureConnectorSchema($link);
+    $stmt = mysqli_prepare(
+        $link,
+        "SELECT c.user_id, u.NAME, u.MOBILE, u.LOGIN_ID, u.STATUS, c.manager_id, c.supervisor_id, c.officer_id, c.back_office_id
+         FROM connector_users c
+         INNER JOIN " . tn('TBL_USERS') . " u ON u.ID = c.user_id
+         WHERE c.user_id = ? LIMIT 1"
+    );
+    if (!$stmt) {
+        return null;
+    }
+    mysqli_stmt_bind_param($stmt, 'i', $userId);
+    mysqli_stmt_execute($stmt);
+    $row = mysqli_stmt_get_result($stmt)->fetch_assoc();
+    mysqli_stmt_close($stmt);
+    return $row ?: null;
+}
+
+function saveConnectorAccount(mysqli $link, array $input, int $actorId): array
+{
+    ensureConnectorSchema($link);
+    $userId = (int)($input['user_id'] ?? 0);
+    $name = trim((string)($input['name'] ?? ''));
+    $mobile = trim((string)($input['mobile'] ?? ''));
+    $login = trim((string)($input['login_id'] ?? ''));
+    $password = (string)($input['password'] ?? '');
+    $status = (string)($input['status'] ?? 'Active');
+    if (!preg_match('/^[a-zA-Z ]+$/', $name)) {
+        return ['ok' => false, 'message' => 'Enter the connector name using letters only.'];
+    }
+    if (!preg_match('/^[6-9][0-9]{9}$/', $mobile)) {
+        return ['ok' => false, 'message' => 'Enter a valid 10-digit mobile number.'];
+    }
+    if (!filter_var($login, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'message' => 'Enter a valid login email.'];
+    }
+    if (!in_array($status, ['Active', 'Inactive', 'Suspended'], true)) {
+        return ['ok' => false, 'message' => 'Choose a valid account status.'];
+    }
+    if ($userId <= 0 && strlen($password) < 6) {
+        return ['ok' => false, 'message' => 'Password must be at least 6 characters.'];
+    }
+    if ($userId > 0 && $password !== '' && strlen($password) < 6) {
+        return ['ok' => false, 'message' => 'Password must be at least 6 characters.'];
+    }
+
+    $dup = mysqli_prepare($link, 'SELECT ID FROM ' . tn('TBL_USERS') . ' WHERE (LOGIN_ID = ? OR EMAIL = ? OR MOBILE = ?) AND ID <> ? LIMIT 1');
+    if (!$dup) {
+        return ['ok' => false, 'message' => 'The connector account could not be saved.'];
+    }
+    mysqli_stmt_bind_param($dup, 'sssi', $login, $login, $mobile, $userId);
+    mysqli_stmt_execute($dup);
+    if (mysqli_stmt_get_result($dup)->fetch_assoc()) {
+        mysqli_stmt_close($dup);
+        return ['ok' => false, 'message' => 'That mobile number or login email is already used.'];
+    }
+    mysqli_stmt_close($dup);
+
+    $roleId = 0;
+    $roleRes = mysqli_query($link, "SELECT id FROM " . tn('TBL_ROLES') . " WHERE role_name = 'Connector' LIMIT 1");
+    if ($roleRes && ($roleRow = mysqli_fetch_assoc($roleRes))) {
+        $roleId = (int)$roleRow['id'];
+    }
+
+    mysqli_begin_transaction($link);
+    if ($userId <= 0) {
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $role = 'Connector';
+        $stmt = mysqli_prepare(
+            $link,
+            'INSERT INTO ' . tn('TBL_USERS') . ' (NAME, MOBILE, LOGIN_ID, EMAIL, PASSWORD, ROLE, role_id, TEAM_ID, STATUS, JOIN_DATE) VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, 0), NULL, ?, NOW())'
+        );
+        if (!$stmt) {
+            mysqli_rollback($link);
+            return ['ok' => false, 'message' => 'The connector account could not be saved.'];
+        }
+        mysqli_stmt_bind_param($stmt, 'ssssssis', $name, $mobile, $login, $login, $hash, $role, $roleId, $status);
+        if (!mysqli_stmt_execute($stmt)) {
+            mysqli_stmt_close($stmt);
+            mysqli_rollback($link);
+            return ['ok' => false, 'message' => 'The connector account could not be saved.'];
+        }
+        $userId = (int)mysqli_insert_id($link);
+        mysqli_stmt_close($stmt);
+    } else {
+        $sql = 'UPDATE ' . tn('TBL_USERS') . ' SET NAME = ?, MOBILE = ?, LOGIN_ID = ?, EMAIL = ?, ROLE = \'Connector\', role_id = NULLIF(?, 0), TEAM_ID = NULL, STATUS = ?';
+        $types = 'ssssis';
+        $params = [$name, $mobile, $login, $login, $roleId, $status];
+        if ($password !== '') {
+            $hash = password_hash($password, PASSWORD_DEFAULT);
+            $sql .= ', PASSWORD = ?';
+            $types .= 's';
+            $params[] = $hash;
+        }
+        $sql .= ' WHERE ID = ? AND ROLE = \'Connector\'';
+        $types .= 'i';
+        $params[] = $userId;
+        $stmt = mysqli_prepare($link, $sql);
+        if (!$stmt) {
+            mysqli_rollback($link);
+            return ['ok' => false, 'message' => 'The connector account could not be saved.'];
+        }
+        mysqli_stmt_bind_param($stmt, $types, ...$params);
+        if (!mysqli_stmt_execute($stmt) || mysqli_stmt_affected_rows($stmt) < 0) {
+            mysqli_stmt_close($stmt);
+            mysqli_rollback($link);
+            return ['ok' => false, 'message' => 'The connector account could not be saved.'];
+        }
+        mysqli_stmt_close($stmt);
+    }
+
+    $seatError = saveConnectorSeats($link, $userId, $input, $actorId);
+    if ($seatError !== null) {
+        mysqli_rollback($link);
+        return ['ok' => false, 'message' => $seatError];
+    }
+    mysqli_commit($link);
+    return ['ok' => true, 'user_id' => $userId];
 }
 
 function connectorStageOptions(): array
