@@ -1166,6 +1166,9 @@ function getLeadAccessCondition(mysqli $link, string $alias = 'l'): ?string
     }
 
     $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
+    if ($normRole === 'Admin') {
+        return null;
+    }
     if ($normRole === 'Back Office' || (function_exists('isBackOffice') && isBackOffice())) {
         $accessibleUserIds = getAccessibleUserIds($link);
         return empty($accessibleUserIds)
@@ -1232,6 +1235,9 @@ function canEditLead(array $lead): bool
     global $link;
 
     $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
+    if ($normRole === 'Admin') {
+        return true;
+    }
     if ($normRole === 'Back Office' || (function_exists('isBackOffice') && isBackOffice())) {
         return $link ? canBackOfficeAccessLead($link, $lead) : false;
     }
@@ -1258,6 +1264,9 @@ function canViewLead(mysqli $link, array $lead): bool
 
     $assignedTo = (int)($lead['assigned_to'] ?? 0);
     $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
+    if ($normRole === 'Admin') {
+        return true;
+    }
     if ($normRole === 'Back Office' || (function_exists('isBackOffice') && isBackOffice())) {
         return canBackOfficeAccessLead($link, $lead);
     }

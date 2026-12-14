@@ -1409,11 +1409,23 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             $types .= 'i';
         }
 
-        // Strictly show only self-assigned leads in mobile app for every role (plus unassigned leads created by self)
-        $whereParts[] = "(l.assigned_to = ? OR ((l.assigned_to IS NULL OR l.assigned_to = 0) AND l.created_by = ?))";
-        $params[] = $userId;
-        $params[] = $userId;
-        $types .= 'ii';
+        $listRole = function_exists('getNormalizedRole') ? getNormalizedRole($userRole) : $userRole;
+        if (!apiIsSuper($userRole, $userId) && $listRole !== 'Admin') {
+            if (in_array($listRole, ['Manager', 'Supervisor', 'Back Office'], true)) {
+                $scopeIds = apiScopeUserIds($link, $userId, $userRole, $teamId);
+                if ($scopeIds === []) {
+                    $whereParts[] = '1 = 0';
+                } else {
+                    $scopeIn = implode(',', array_map('intval', $scopeIds));
+                    $whereParts[] = "(l.assigned_to IN ({$scopeIn}) OR ((l.assigned_to IS NULL OR l.assigned_to = 0) AND (l.created_by IN ({$scopeIn}) OR l.created_by IS NULL OR l.created_by = 0)))";
+                }
+            } else {
+                $whereParts[] = "(l.assigned_to = ? OR ((l.assigned_to IS NULL OR l.assigned_to = 0) AND l.created_by = ?))";
+                $params[] = $userId;
+                $params[] = $userId;
+                $types .= 'ii';
+            }
+        }
 
         if ($statusFilter !== '' && $statusFilter !== 'all') {
             if (strtolower($statusFilter) === 'not_called' || strtolower($statusFilter) === 'not called') {

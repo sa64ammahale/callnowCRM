@@ -49,14 +49,15 @@ if (!array_key_exists('tab', $_GET) && !empty($savedFilterPref['tab'])) {
     }
 }
 
-$prefillSearch = trim((string)($_GET['q'] ?? $filterValue('q')));
-$prefillBanks = parseLeadFilterMultiValues($_GET['bank'] ?? $filterValue('bank', []));
-$prefillStatuses = array_values(array_unique(array_map('strtoupper', parseLeadFilterMultiValues($_GET['status'] ?? $filterValue('status', [])))));
-$prefillOfficerIds = parseLeadFilterMultiValues($_GET['officer_id'] ?? ($_GET['assigned_to'] ?? $filterValue('officer_id', [])), true);
-$prefillTeamIds = parseLeadFilterMultiValues($_GET['team_id'] ?? $filterValue('team_id', []), true);
-$prefillLoanTypes = parseLeadFilterMultiValues($_GET['loan_type'] ?? $filterValue('loan_type', []));
+$prefillSearch = trim((string)($_GET['q'] ?? ''));
+$prefillBanks = parseLeadFilterMultiValues($_GET['bank'] ?? []);
+$prefillStatuses = array_values(array_unique(array_map('strtoupper', parseLeadFilterMultiValues($_GET['status'] ?? []))));
+$prefillOfficerIds = parseLeadFilterMultiValues($_GET['officer_id'] ?? ($_GET['assigned_to'] ?? []), true);
+$prefillTeamIds = parseLeadFilterMultiValues($_GET['team_id'] ?? [], true);
+$prefillLoanTypes = parseLeadFilterMultiValues($_GET['loan_type'] ?? []);
 
-$leadDateFilter = getLeadDateFilterConfig($_GET['range'] ?? $filterValue('range', 'this_month'), $_GET['from'] ?? $filterValue('from'), $_GET['to'] ?? $filterValue('to'));
+$requestedRange = array_key_exists('range', $_GET) ? (string)$_GET['range'] : 'all';
+$leadDateFilter = getLeadDateFilterConfig($requestedRange, array_key_exists('range', $_GET) ? ($_GET['from'] ?? '') : '', array_key_exists('range', $_GET) ? ($_GET['to'] ?? '') : '');
 $viewParams = array_filter([
     'range' => $leadDateFilter['range'] !== 'this_month' && $leadDateFilter['range'] !== 'all' ? $leadDateFilter['range'] : null,
     'from' => $leadDateFilter['from'] ?: null,
@@ -3054,7 +3055,7 @@ $lsUnit = static function (array $summary, string $key): string {
             length: pageSize,
             mode: SHEET_MODE,
             tab: activeTab,
-            range: $('#lsFilterRange').val() || 'this_month',
+            range: $('#lsFilterRange').val() || 'all',
             from: $('#lsFilterFrom').val() || '',
             to: $('#lsFilterTo').val() || '',
             bank: getMultiFilterValues('bank'),
@@ -3533,7 +3534,7 @@ $lsUnit = static function (array $summary, string $key): string {
     function getActiveFilterPayload() {
         return {
             tab: activeTab,
-            range: $('#lsFilterRange').val() || 'this_month',
+            range: $('#lsFilterRange').val() || 'all',
             from: $('#lsFilterFrom').val() || '',
             to: $('#lsFilterTo').val() || '',
             bank: getMultiFilterValues('bank'),
@@ -3716,8 +3717,8 @@ $lsUnit = static function (array $summary, string $key): string {
         reloadActiveView(true);
     });
     $('#lsResetFiltersBtn').on('click', function () {
-        $('#lsFilterRange').val('this_month');
-        syncPeriodPills('this_month');
+        $('#lsFilterRange').val('all');
+        syncPeriodPills('all');
         $('#lsCustomDateFromWrap, #lsCustomDateToWrap').addClass('d-none').removeClass('d-inline-flex');
         $('#lsFilterFrom, #lsFilterTo, #lsFilterSearch').val('');
         $('#lsSortSelect').val('updated_desc');

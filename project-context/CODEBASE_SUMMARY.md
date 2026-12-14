@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-14): Admin lead list was scoped to one assignee
+- A company Admin now sees every lead in that company on the sales sheet, login sheet, reports, and mobile lead list. The list no longer drops leads assigned to the system account or to staff outside a broken admin-id link.
+- The leads page opens on All Time. This Month remains available as a period pill. Officers still see only their own leads.
+
 ## Completed Fix (2026-12-14): Lead period filter and date formats
 - Sales and login sheets, reports, and the mobile lead list now use one period date: the later of a real login date and the created time, except Login Queue rows which stay on the queue timestamp. A lead added or copied this month stays in This Month even when the copied login date is older, and `0000-00-00` login dates no longer hide the row.
 - `normalizeLeadDate()` and `normalizeFollowupDate()` accept CRM `Y-m-d` values and Indian day-first values (`d/m/Y`, `d-m-Y`, `d.m.Y`) from the mobile app. Custom ranges no longer collapse an unparsed day-first date to 1 Jan 1970.

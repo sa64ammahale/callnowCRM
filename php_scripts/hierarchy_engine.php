@@ -703,7 +703,7 @@ function getHierarchyLeadFilterSQL(mysqli $link, int $actorId, string $actorRole
     $col = "{$alias}.assigned_to";
     $normRole = getNormalizedRole($actorRole);
 
-    if ($normRole === 'Super Admin' || $actorId === 1) {
+    if ($normRole === 'Super Admin' || $actorId === 1 || $normRole === 'Admin') {
         return "1=1";
     }
 
