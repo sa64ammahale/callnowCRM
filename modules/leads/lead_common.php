@@ -11,6 +11,14 @@ function ensureLeadModuleSchema(mysqli $link): void
     }
     healLeadNullableColumns($link);
     ensureLeadCustomizerSchema($link);
+    mysqli_query(
+        $link,
+        "UPDATE " . tn('TBL_LEADS') . "
+         SET lead_stage_new = 'REWORK',
+             login_case_status = NULL,
+             rework_flag = 1
+         WHERE login_case_status = 'REWORK'"
+    );
     if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261209_nullable_heal')) {
         $done = true;
         return;
@@ -1173,15 +1181,21 @@ function getLeadAccessCondition(mysqli $link, string $alias = 'l'): ?string
         $accessibleUserIds = getAccessibleUserIds($link);
         return empty($accessibleUserIds)
             ? '1 = 0'
-            : "{$alias}.assigned_to IN (" . implode(',', array_map('intval', $accessibleUserIds)) . ')';
+            : leadAssigneeOrCreatorCondition($alias, $accessibleUserIds);
     }
 
     $accessibleUserIds = getAccessibleUserIds($link);
     if (empty($accessibleUserIds)) {
-        return "{$alias}.assigned_to = " . (int)USER_ID;
+        return "({$alias}.assigned_to = " . (int)USER_ID . " OR {$alias}.created_by = " . (int)USER_ID . ")";
     }
 
-    return "{$alias}.assigned_to IN (" . implode(',', array_map('intval', $accessibleUserIds)) . ")";
+    return leadAssigneeOrCreatorCondition($alias, $accessibleUserIds);
+}
+
+function leadAssigneeOrCreatorCondition(string $alias, array $userIds): string
+{
+    $in = implode(',', array_map('intval', $userIds));
+    return "({$alias}.assigned_to IN ({$in}) OR {$alias}.created_by IN ({$in}))";
 }
 
 function logBackOfficeLeadAccess(mysqli $link, string $page): void

@@ -708,7 +708,8 @@ function getHierarchyLeadFilterSQL(mysqli $link, int $actorId, string $actorRole
     }
 
     if ($normRole === 'Officer') {
-        return "$col = " . (int)$actorId;
+        $id = (int)$actorId;
+        return "({$alias}.assigned_to = {$id} OR {$alias}.created_by = {$id})";
     }
 
     if ($normRole === 'Back Office') {
@@ -716,15 +717,18 @@ function getHierarchyLeadFilterSQL(mysqli $link, int $actorId, string $actorRole
         if (empty($accessible)) {
             return '1 = 0';
         }
-        return "$col IN (" . implode(',', array_map('intval', $accessible)) . ")";
+        $in = implode(',', array_map('intval', $accessible));
+        return "({$alias}.assigned_to IN ({$in}) OR {$alias}.created_by IN ({$in}))";
     }
 
     $accessible = getAuthorizedUserIds($link, $actorId, $actorRole, $userTeamId);
     if (empty($accessible)) {
-        return "$col = " . (int)$actorId;
+        $id = (int)$actorId;
+        return "({$alias}.assigned_to = {$id} OR {$alias}.created_by = {$id})";
     }
 
-    return "$col IN (" . implode(',', array_map('intval', $accessible)) . ")";
+    $in = implode(',', array_map('intval', $accessible));
+    return "({$alias}.assigned_to IN ({$in}) OR {$alias}.created_by IN ({$in}))";
 }
 
 /**

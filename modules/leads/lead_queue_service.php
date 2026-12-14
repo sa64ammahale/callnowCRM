@@ -720,19 +720,21 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
             $link,
             "INSERT INTO " . tn('TBL_LEADS') . " (
                 cust_id, parent_lead_id, assigned_to, team_id, assigned_by, lead_status, lead_stage, priority, created_by, updated_by,
+                NAME, MOBILE, COMPANY_NAME,
                 login_date, net_salary, salary_account, bank_name, loan_amount, loan_tenure, promo_code,
                 login_bank_name, lead_stage_new, login_case_status, lead_status_new, login_mode, loan_type, loan_app_no, login_location,
                 bank_rm_name, bt_details, remarks, dsa_name, other_info_2, next_followup_at, login_status,
                 is_locked_final, locked_at, locked_by, custom_fields_json, stage_dates, created_at, updated_at
             ) VALUES (
                 ?, ?, ?, ?, ?, ?, 'Cold', 'Medium', ?, ?,
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?, NOW(), NOW()
             )"
         );
         mysqli_stmt_bind_param(
             $stmtLead,
-            'iiiiisiissssssssssssssssssssssisiss',
+            'iiiiisiisssssssssssssssssssssssssisiss',
             $custId,
             $parentLeadId,
             $assignedTo,
@@ -741,6 +743,9 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
             $legacyStatus,
             $actorId,
             $actorId,
+            $customerName,
+            $cleanMobile,
+            $companyName,
             $loginDate,
             $netSalary,
             $salaryAccount,
@@ -775,6 +780,17 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
         }
         $leadId = (int)mysqli_insert_id($link);
         mysqli_stmt_close($stmtLead);
+        if ($leadId <= 0 && $custId > 0) {
+            $idLookup = mysqli_prepare($link, "SELECT lead_id FROM " . tn('TBL_LEADS') . " WHERE cust_id = ? AND created_by = ? ORDER BY lead_id DESC LIMIT 1");
+            if ($idLookup) {
+                $creatorId = (int)$actorId;
+                mysqli_stmt_bind_param($idLookup, 'ii', $custId, $creatorId);
+                mysqli_stmt_execute($idLookup);
+                $idRow = mysqli_stmt_get_result($idLookup)->fetch_assoc();
+                mysqli_stmt_close($idLookup);
+                $leadId = (int)($idRow['lead_id'] ?? 0);
+            }
+        }
 
         if ($leadId > 0 && $nextFollowupAt !== null && trim((string)$nextFollowupAt) !== '') {
             ensureOpenLeadFollowupIfDateProvided($link, $leadId, (int)($assignedTo ?: $actorId), $nextFollowupAt, (string)$remarks);
