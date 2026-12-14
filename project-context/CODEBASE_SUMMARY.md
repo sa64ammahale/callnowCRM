@@ -2,7 +2,7 @@
 
 ## India DPDP core controls
 - CSV upload and Add Single Number require a purpose notice and a stored consent row before customer name, mobile, and company are saved.
-- Settings includes a Data Protection page for Supervisor, Back Office, Manager, Admin, and Super Admin. They can complete access, correction, and erasure requests. Admin and Super Admin save the grievance contact. Erasure blanks those customer fields and registers the mobile on the Do Not Call list.
+- Settings includes a Data Protection page for Supervisor, Back Office, Manager, Admin, and Super Admin. They can complete access, correction, and erasure requests. Admin and Super Admin save the grievance contact. Erasure blanks those customer fields and registers the mobile on the Do Not Call list. The same roles can file those requests from the Android app under Settings. The API is `GET /api/v1/telecaller/data-protection` and `POST /api/v1/telecaller/data-protection/requests`.
 
 ## Completed Fix (2026-12-14): Admin lead list was scoped to one assignee
 - A company Admin now sees every lead in that company on the sales sheet, login sheet, reports, and mobile lead list. The list no longer drops leads assigned to the system account or to staff outside a broken admin-id link.

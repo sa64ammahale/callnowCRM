@@ -1,10 +1,52 @@
 <?php
 
-const DPDP_NOTICE_VERSION = '2026-12-14';
+const DPDP_NOTICE_VERSION = '2026-12-14.2';
 
 function dpdpDefaultPurposeText(): string
 {
     return 'We store the customer\'s name, mobile number, and company so this company can telephone them about its loan products. The customer may ask for access, correction, or erasure of this information through the grievance contact.';
+}
+
+function dpdpDetailedNoticeSections(): array
+{
+    return [
+        [
+            'title' => 'What this upload contains',
+            'paragraphs' => [
+                'The file may include a customer\'s name, mobile number, and company or organisation, and any package, product tag, or notes that are in the file. These are personal details. They are saved in this company\'s database so authorised staff can telephone the customer.',
+            ],
+        ],
+        [
+            'title' => 'Why the details are used',
+            'paragraphs' => [
+                'The purpose is to contact the customer by telephone about this company\'s loan products. Authorised staff may assign the number for calling, record what happened on the call, and open a lead when the customer wants to go ahead.',
+                'The details stay inside this company for that work. They are not published as a public directory, and they are not to be copied out for a purpose the customer was not told about.',
+            ],
+        ],
+        [
+            'title' => 'Consent you are confirming',
+            'paragraphs' => [
+                'By ticking the box and uploading, you confirm that each customer in this file was told this purpose and agreed to be called about it. You also confirm that you are uploading the file for this company, and that the details are as accurate as you can make them.',
+                'The upload does not start unless that box is ticked. When rows are saved, the system keeps a consent record for this file: the purpose, this notice version, the file name, how many rows were inserted, who uploaded the file, and the time. Changing a customer who is already in the database does not ask for this consent again.',
+            ],
+        ],
+        [
+            'title' => 'Do Not Call',
+            'paragraphs' => [
+                'A mobile number that is already on the Do Not Call list is not added as a number that can be dialed. Do not include a number when the customer has asked not to be called. If a customer later asks to be removed, erasure places that mobile on the Do Not Call list so it is not dialed and is not imported again as a callable number.',
+            ],
+        ],
+        [
+            'title' => 'What the customer can ask for',
+            'paragraphs' => [
+                'A customer can ask this company, through the grievance contact below, for access, correction, or erasure.',
+                'Access means the company looks up that mobile and shows the name and company held in the Main database, the Temporary database, and Leads.',
+                'Correction means a wrong name or company is replaced on those records. Only the fields you supply are changed.',
+                'Erasure means the name, company, and notes are cleared on those records. The mobile number is then registered on the Do Not Call list. The call history and the activity log are kept. The log records the request number. It does not copy the customer\'s other details into the log text.',
+                'Each request is saved with its type, status, who filed it, and when it was completed. Supervisor, Back Office, Manager, Admin, and Super Admin can record and complete that request from Data Protection in Settings. Officers cannot open that page.',
+            ],
+        ],
+    ];
 }
 
 function dpdpCanUseRightsDesk(): bool
@@ -307,6 +349,42 @@ function dpdpApplyErasure(mysqli $link, string $mobile, int $userId): void
         mysqli_stmt_execute($dnd);
         mysqli_stmt_close($dnd);
     }
+}
+
+function dpdpApiHeld(array $held): array
+{
+    $out = ['main' => [], 'temp' => [], 'leads' => []];
+    foreach (array_keys($out) as $key) {
+        foreach ($held[$key] ?? [] as $row) {
+            $out[$key][] = [
+                'name' => (string)($row['name'] ?? ''),
+                'company' => (string)($row['company'] ?? ''),
+            ];
+        }
+    }
+    return $out;
+}
+
+function dpdpApiDesk(mysqli $link): array
+{
+    $requests = [];
+    foreach (dpdpListRequests($link, 30) as $row) {
+        $requests[] = [
+            'id' => (int)$row['id'],
+            'request_type' => (string)$row['request_type'],
+            'mobile' => (string)$row['mobile'],
+            'status' => (string)$row['status'],
+            'requester_name' => (string)($row['requester_name'] ?? ''),
+            'created_at' => (string)$row['created_at'],
+        ];
+    }
+    return [
+        'purpose' => dpdpPurposeText($link),
+        'notice_version' => DPDP_NOTICE_VERSION,
+        'sections' => dpdpDetailedNoticeSections(),
+        'grievance' => dpdpGrievance($link),
+        'requests' => $requests,
+    ];
 }
 
 function dpdpListRequests(mysqli $link, int $limit = 30): array

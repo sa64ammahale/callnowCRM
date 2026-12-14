@@ -23,6 +23,7 @@ require_once __DIR__ . '/../../../modules/leads/lead_common.php';
 require_once __DIR__ . '/../../../modules/leads/lead_queue_service.php';
 require_once __DIR__ . '/../../../modules/leads/lead_sheet_service.php';
 require_once __DIR__ . '/../../../modules/leads/leads_reports_service.php';
+require_once __DIR__ . '/../../../php_scripts/data_protection.php';
 ensureApiSchema($GLOBALS['link']);
 ensureLeadModuleSchema($GLOBALS['link']);
 
@@ -2690,6 +2691,50 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         }
         apiSuccess(['message' => 'Follow-up rescheduled successfully', 'followup_id' => $fId, 'new_time' => $newTime]);
     }
+
+} elseif ($relativePath === '/data-protection' || $relativePath === '/data-protection/') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+        apiError(405, 'Method not allowed');
+    }
+    if (!dpdpCanUseRightsDesk()) {
+        apiError(403, 'You do not have permission to open the Rights desk.');
+    }
+    apiSuccess(dpdpApiDesk($link));
+
+} elseif ($relativePath === '/data-protection/requests' || $relativePath === '/data-protection/requests/') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        apiError(405, 'Method not allowed');
+    }
+    if (!dpdpCanUseRightsDesk()) {
+        apiError(403, 'You do not have permission to open the Rights desk.');
+    }
+    $input = apiReadJson();
+    $done = dpdpFulfillRequest(
+        $link,
+        (string)($input['request_type'] ?? ''),
+        (string)($input['mobile'] ?? ''),
+        $userId,
+        (string)($input['notes'] ?? ''),
+        (string)($input['correction_name'] ?? ''),
+        (string)($input['correction_company'] ?? ''),
+        (string)($input['customer_name'] ?? '')
+    );
+    if (empty($done['ok'])) {
+        apiError(400, (string)($done['message'] ?? 'The request could not be completed.'));
+    }
+    $held = null;
+    if (($done['type'] ?? '') === 'ACCESS') {
+        $held = dpdpApiHeld($done['result']['held'] ?? []);
+    } elseif (($done['type'] ?? '') === 'CORRECTION') {
+        $held = dpdpApiHeld($done['result']['corrected'] ?? []);
+    }
+    apiSuccess([
+        'id' => (int)$done['id'],
+        'type' => (string)$done['type'],
+        'mobile' => (string)$done['mobile'],
+        'message' => 'Request #' . (int)$done['id'] . ' completed.',
+        'held' => $held,
+    ]);
 
 } elseif ($relativePath === '/leads/reports' || $relativePath === '/leads/reports/') {
     if ($_SERVER['REQUEST_METHOD'] !== 'GET') {

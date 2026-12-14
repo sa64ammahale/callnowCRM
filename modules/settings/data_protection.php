@@ -68,7 +68,13 @@ include __DIR__ . '/../../php_scripts/header.php';
     <div class="card mb-3">
         <div class="card-body">
             <h2 class="h6">Purpose notice</h2>
-            <p class="mb-2"><?= htmlspecialchars($purpose, ENT_QUOTES, 'UTF-8') ?></p>
+            <p class="mb-3"><?= htmlspecialchars($purpose, ENT_QUOTES, 'UTF-8') ?></p>
+            <?php foreach (dpdpDetailedNoticeSections() as $section): ?>
+                <h3 class="h6 mb-1"><?= htmlspecialchars($section['title'], ENT_QUOTES, 'UTF-8') ?></h3>
+                <?php foreach ($section['paragraphs'] as $paragraph): ?>
+                    <p class="text-secondary mb-2"><?= htmlspecialchars($paragraph, ENT_QUOTES, 'UTF-8') ?></p>
+                <?php endforeach; ?>
+            <?php endforeach; ?>
             <div class="small text-muted">Notice version <?= htmlspecialchars(DPDP_NOTICE_VERSION, ENT_QUOTES, 'UTF-8') ?></div>
         </div>
     </div>

@@ -1814,15 +1814,14 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body fs-xs lh-base">
-                <p class="text-secondary mb-3">By uploading customer contact records to this platform, you agree to the following data compliance conditions:</p>
-                <?php $dpdpPurpose = dpdpPurposeText($link); $dpdpContact = dpdpGrievance($link); ?>
-                <p class="mb-3"><?= htmlspecialchars($dpdpPurpose, ENT_QUOTES, 'UTF-8') ?></p>
-                <ol class="ps-3 mb-3 text-secondary">
-                    <li class="mb-2"><strong>Purpose:</strong> The name, mobile number, and company are stored so this company can telephone the customer about its loan products.</li>
-                    <li class="mb-2"><strong>Customer consent:</strong> I confirm each customer has agreed to be contacted for that purpose.</li>
-                    <li class="mb-2"><strong>Customer rights:</strong> A customer may ask for access, correction, or erasure through the grievance contact.</li>
-                    <li class="mb-2"><strong>Do not call:</strong> Numbers already marked Do Not Call stay blocked.</li>
-                </ol>
+                <?php $dpdpContact = dpdpGrievance($link); ?>
+                <p class="mb-3">By uploading customer contact records, you confirm that you have read this notice and that it applies to every row in the file.</p>
+                <?php foreach (dpdpDetailedNoticeSections() as $section): ?>
+                    <h6 class="fw-semibold mb-1"><?= htmlspecialchars($section['title'], ENT_QUOTES, 'UTF-8') ?></h6>
+                    <?php foreach ($section['paragraphs'] as $paragraph): ?>
+                        <p class="text-secondary mb-2"><?= htmlspecialchars($paragraph, ENT_QUOTES, 'UTF-8') ?></p>
+                    <?php endforeach; ?>
+                <?php endforeach; ?>
                 <div class="border-top pt-2 mt-3">
                     <div class="fw-semibold">Grievance contact</div>
                     <div class="text-secondary">
