@@ -1049,8 +1049,19 @@ function getLeadAssignableTBL_USERS(mysqli $link, bool $isCreateMode = false): a
 
     $sql = "SELECT ID, NAME, LOGIN_ID, ROLE, TEAM_ID FROM " . tn('TBL_USERS') . " WHERE " . implode(' AND ', $whereParts) . " ORDER BY NAME";
     $result = mysqli_query($link, $sql);
-
-    return $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
+    $users = $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
+    if (function_exists('connectorUserOptions') && defined('USER_ID') && defined('USER_ROLE')) {
+        $known = [];
+        foreach ($users as $user) {
+            $known[(int)$user['ID']] = true;
+        }
+        foreach (connectorUserOptions($link, (int)USER_ID, (string)USER_ROLE) as $connector) {
+            if (empty($known[(int)$connector['ID']])) {
+                $users[] = $connector;
+            }
+        }
+    }
+    return $users;
 }
 
 function getLeadAssignableUsers(mysqli $link, bool $isCreateMode = false): array
@@ -1162,27 +1173,32 @@ function getLeadAuthorizedManagerOptions(mysqli $link): array
 
 function getLeadAccessCondition(mysqli $link, string $alias = 'l'): ?string
 {
+    $scope = function_exists('companyLeadScopeSql') ? companyLeadScopeSql($alias) : '1=1';
+    if (function_exists('isConnector') && isConnector()) {
+        return '1=0';
+    }
     if (isSuperAdmin()) {
-        return null;
+        return $scope;
     }
 
     $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
     if ($normRole === 'Admin') {
-        return null;
+        return $scope;
     }
     if ($normRole === 'Back Office' || (function_exists('isBackOffice') && isBackOffice())) {
         $accessibleUserIds = getAccessibleUserIds($link);
-        return empty($accessibleUserIds)
+        $mine = empty($accessibleUserIds)
             ? '1 = 0'
             : leadAssigneeOrCreatorCondition($alias, $accessibleUserIds);
+        return "({$mine}) AND {$scope}";
     }
 
     $accessibleUserIds = getAccessibleUserIds($link);
     if (empty($accessibleUserIds)) {
-        return "({$alias}.assigned_to = " . (int)USER_ID . " OR {$alias}.created_by = " . (int)USER_ID . ")";
+        return "({$alias}.assigned_to = " . (int)USER_ID . " OR {$alias}.created_by = " . (int)USER_ID . ") AND {$scope}";
     }
 
-    return leadAssigneeOrCreatorCondition($alias, $accessibleUserIds);
+    return '(' . leadAssigneeOrCreatorCondition($alias, $accessibleUserIds) . ") AND {$scope}";
 }
 
 function leadAssigneeOrCreatorCondition(string $alias, array $userIds): string

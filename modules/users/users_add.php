@@ -152,8 +152,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
             $Message = 'You do not have permission to create or assign the role: ' . htmlspecialchars($role);
         }
 
-        $isTeamRequired = !in_array($role, ['Admin', 'Manager', 'Back Office'], true);
-        if ($role === 'Back Office') {
+        $isTeamRequired = !in_array($role, ['Admin', 'Manager', 'Back Office', 'Connector'], true);
+        if ($role === 'Back Office' || $role === 'Connector') {
             $team_id = '';
         }
 
@@ -339,14 +339,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                                 $map->execute();
                             }
                         }
+                        if ($role === 'Connector' && (isAdmin() || isSuperAdmin())) {
+                            $seatError = saveConnectorSeats($link, (int)$savedUserId, [
+                                'manager_id' => (int)($_POST['seat_manager_id'] ?? 0),
+                                'supervisor_id' => (int)($_POST['seat_supervisor_id'] ?? 0),
+                                'officer_id' => (int)($_POST['seat_officer_id'] ?? 0),
+                                'back_office_id' => (int)($_POST['seat_back_office_id'] ?? 0),
+                            ], (int)USER_ID);
+                            if ($seatError !== null) {
+                                throw new RuntimeException($seatError);
+                            }
+                        } elseif ($role !== 'Connector') {
+                            clearConnectorSeats($link, (int)$savedUserId);
+                        }
                         $link->commit();
                         $type = 'success';
                     } catch (Throwable $error) {
                         $link->rollback();
                         error_log('User directory save failed: ' . $error->getMessage());
                         $duplicate = $error instanceof mysqli_sql_exception && $error->getCode() === 1062;
-                        $Message = $duplicate ? 'A duplicate account or assignment already exists.' : 'Unable to save the account.';
-                        $type = $duplicate ? 'warning' : 'danger';
+                        if ($error instanceof RuntimeException) {
+                            $Message = $error->getMessage();
+                            $type = 'danger';
+                        } else {
+                            $Message = $duplicate ? 'A duplicate account or assignment already exists.' : 'Unable to save the account.';
+                            $type = $duplicate ? 'warning' : 'danger';
+                        }
                     } finally {
                         mysqli_report($reportMode);
                     }
@@ -578,6 +596,32 @@ if ($isEdit && !empty($editUser['STATUS'])) {
                                 </div>
                             <?php endif; ?>
                         </div>
+                        <?php if (isAdmin() || isSuperAdmin()):
+                            $connectorSeats = ($isEdit && ($editUser['ROLE'] ?? '') === 'Connector') ? connectorAssignment($link, (int)$userID) : ['manager_id' => null, 'supervisor_id' => null, 'officer_id' => null, 'back_office_id' => null];
+                            $seatChoices = [
+                                'seat_manager_id' => ['Manager', 'manager_id', connectorSeatChoices($link, 'Manager')],
+                                'seat_supervisor_id' => ['Supervisor', 'supervisor_id', connectorSeatChoices($link, 'Supervisor')],
+                                'seat_officer_id' => ['Officer', 'officer_id', connectorSeatChoices($link, 'Officer')],
+                                'seat_back_office_id' => ['Back Office', 'back_office_id', connectorSeatChoices($link, 'Back Office')],
+                            ];
+                        ?>
+                        <div class="col-12 <?= (($editUser['ROLE'] ?? '') === 'Connector') ? '' : 'd-none' ?>" id="connectorSeatWrap">
+                            <div class="row g-3">
+                                <?php foreach ($seatChoices as $field => [$label, $seatKey, $choices]): ?>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="<?= htmlspecialchars($field) ?>"><?= htmlspecialchars($label) ?> seat</label>
+                                    <select class="form-select" name="<?= htmlspecialchars($field) ?>" id="<?= htmlspecialchars($field) ?>">
+                                        <option value="">None</option>
+                                        <?php foreach ($choices as $choice): ?>
+                                            <option value="<?= (int)$choice['ID'] ?>" <?= ((int)($connectorSeats[$seatKey] ?? 0) === (int)$choice['ID']) ? 'selected' : '' ?>><?= htmlspecialchars($choice['NAME']) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <div class="form-text">Any seat can stay empty. Only these people, plus Admin and above, can see this connector.</div>
+                        </div>
+                        <?php endif; ?>
                         <div class="col-md-6" id="teamAssignWrap">
                             <label class="form-label">Operational team <span class="text-danger" id="teamRequiredStar">*</span> <span class="text-muted fw-normal d-none" id="teamOptionalHint">(optional)</span></label>
                             <?php 
@@ -839,14 +883,17 @@ function togglePass() {
         if (!roleSel || !star || !hint) return;
         function syncTeamRequirement() {
             var isBackOffice = roleSel.value === 'Back Office';
-            var optional = roleSel.value === 'Admin' || roleSel.value === 'Manager' || isBackOffice;
+            var isConnectorRole = roleSel.value === 'Connector';
+            var optional = roleSel.value === 'Admin' || roleSel.value === 'Manager' || isBackOffice || isConnectorRole;
             star.classList.toggle('d-none', optional);
-            hint.textContent = isBackOffice ? '(Not used for Back Office)' : '(Optional for Admin / Manager)';
+            hint.textContent = isBackOffice ? '(Not used for Back Office)' : (isConnectorRole ? '(Not used for Connector)' : '(Optional for Admin / Manager)');
             hint.classList.toggle('d-none', !optional);
-            if (teamWrap) teamWrap.classList.toggle('d-none', isBackOffice);
-            if (teamSel) teamSel.disabled = isBackOffice;
-            if (managerWrap) managerWrap.classList.toggle('d-none', isBackOffice);
-            if (managerSel) managerSel.disabled = isBackOffice;
+            if (teamWrap) teamWrap.classList.toggle('d-none', isBackOffice || isConnectorRole);
+            if (teamSel) teamSel.disabled = isBackOffice || isConnectorRole;
+            var connectorSeatWrap = document.getElementById('connectorSeatWrap');
+            if (connectorSeatWrap) connectorSeatWrap.classList.toggle('d-none', !isConnectorRole);
+            if (managerWrap) managerWrap.classList.toggle('d-none', isBackOffice || isConnectorRole);
+            if (managerSel) managerSel.disabled = isBackOffice || isConnectorRole;
             if (backOfficeManagerWrap) backOfficeManagerWrap.classList.toggle('d-none', !isBackOffice);
             if (backOfficeManagerSel) backOfficeManagerSel.disabled = !isBackOffice;
         }

@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Connector files
+- A Connector is a login user outside the normal team tree. Admin and Super Admin see every connector. A Manager, Supervisor, Officer, or Back Office user sees a connector only from that connector's one seat for their role.
+- Connector leads stay out of the company lead sheets, reports, calling queue, and company activity. Seated people and Admin and above can add and edit those leads from Connector files. Each lead stores a payout percent, default 1, visible to the connector and editable only by Admin and above.
+
 ## India DPDP core controls
 - CSV upload and Add Single Number require a purpose notice and a stored consent row before customer name, mobile, and company are saved.
 - Settings includes a Data Protection page for Supervisor, Back Office, Manager, Admin, and Super Admin. They can complete access, correction, and erasure requests. Admin and Super Admin save the grievance contact. Erasure blanks those customer fields and registers the mobile on the Do Not Call list. The same roles can file those requests from the Android app under Settings. The API is `GET /api/v1/telecaller/data-protection` and `POST /api/v1/telecaller/data-protection/requests`.

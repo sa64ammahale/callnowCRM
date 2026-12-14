@@ -21,7 +21,7 @@ $date_to = $_GET['date_to'] ?? '';
 $userRole = defined('USER_ROLE') ? USER_ROLE : ($_SESSION['role'] ?? '');
 $userId = intval($_SESSION['id'] ?? 0);
 
-$where = [];
+$where = [companyActivityExcludeSql('u')];
 $types = '';
 $params = [];
 
@@ -55,7 +55,7 @@ if (isOfficer() || isBackOffice()) {
 $where_sql = count($where) ? 'WHERE ' . implode(' AND ', $where) : '';
 
 /* Total (unfiltered) count within authorized scope */
-$totalWhereParts = ['1=1'];
+$totalWhereParts = ['1=1', companyActivityExcludeSql('u')];
 $totalTypes = '';
 $totalParams = [];
 if (isOfficer() || isBackOffice()) {

@@ -95,7 +95,7 @@ $q = trim((string)($persistedMa['q'] ?? ''));
 $date_from = (string)($persistedMa['date_from'] ?? '');
 $date_to = (string)($persistedMa['date_to'] ?? '');
 
-$where = [];
+$where = [companyActivityExcludeSql('u')];
 $types = '';
 $params = [];
 

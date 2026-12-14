@@ -68,6 +68,7 @@ if (!defined('ROLE_MANAGER')) define('ROLE_MANAGER', 'Manager');
 if (!defined('ROLE_SUPERVISOR')) define('ROLE_SUPERVISOR', 'Supervisor');
 if (!defined('ROLE_BACK_OFFICE')) define('ROLE_BACK_OFFICE', 'Back Office');
 if (!defined('ROLE_OFFICER')) define('ROLE_OFFICER', 'Officer');
+if (!defined('ROLE_CONNECTOR')) define('ROLE_CONNECTOR', 'Connector');
 
 // Helpers
 function isAdmin() { return USER_ROLE === ROLE_ADMIN || USER_ROLE === ROLE_SUPER_ADMIN; }
@@ -76,6 +77,7 @@ function isManager() { return USER_ROLE === ROLE_MANAGER; }
 function isSupervisor() { return USER_ROLE === ROLE_SUPERVISOR; }
 function isOfficer() { return USER_ROLE === ROLE_OFFICER; }
 function isBackOffice() { return USER_ROLE === ROLE_BACK_OFFICE; }
+function isConnector() { return defined('ROLE_CONNECTOR') && USER_ROLE === ROLE_CONNECTOR; }
 function canViewFullPhone(): bool {
     if (defined('USER_ID') && (int)USER_ID === 1) return true;
     $role = defined('USER_ROLE') ? USER_ROLE : ($_SESSION['role'] ?? '');

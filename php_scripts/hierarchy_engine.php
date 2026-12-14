@@ -204,6 +204,7 @@ function getNormalizedRole(string $role): string {
         'SUPERVISOR' => 'Supervisor',
         'BACK OFFICE', 'BACKOFFICE', 'BACK OFFICE EXECUTIVE' => 'Back Office',
         'OFFICER', 'SALES OFFICER', 'CALLER', 'AGENT', 'TELECALLER' => 'Officer',
+        'CONNECTOR' => 'Connector',
         default => 'Officer',
     };
 }
@@ -219,6 +220,7 @@ function getRoleHierarchyLevel(string $role): int {
         'Supervisor'  => 2,
         'Back Office' => 2,
         'Officer'     => 1,
+        'Connector'   => 0,
         default       => 0,
     };
 }
@@ -541,7 +543,7 @@ function getAuthorizedUserIds(mysqli $link, int $userId, string $role, ?int $use
         $stmt = $link->prepare("
             SELECT DISTINCT u.ID FROM " . tn('TBL_USERS') . " u
             WHERE u.ID = ?
-               OR (u.ROLE != 'Super Admin' AND u.ROLE != 'Admin' AND (
+               OR (u.ROLE != 'Super Admin' AND u.ROLE != 'Admin' AND u.ROLE != 'Connector' AND (
                    u.admin_id = ?
                    $mgrClause
                    $teamClause
@@ -556,7 +558,7 @@ function getAuthorizedUserIds(mysqli $link, int $userId, string $role, ?int $use
             $stmt->close();
         }
         $accessible = array_diff($all, $superAdminIds);
-        return array_values(array_unique($accessible));
+        return array_values(array_unique(array_merge($accessible, connectorUserIds($link))));
     }
 
     if ($normRole === 'Manager' || $role === 'Manager') {
@@ -565,7 +567,7 @@ function getAuthorizedUserIds(mysqli $link, int $userId, string $role, ?int $use
         $tClause = !empty($mTeamIds) ? "OR u.TEAM_ID IN (" . implode(',', array_map('intval', $mTeamIds)) . ")" : "";
         $res = $link->query("
             SELECT DISTINCT u.ID FROM " . tn('TBL_USERS') . " u 
-            WHERE u.ROLE NOT IN ('Super Admin', 'Admin', 'Manager')
+            WHERE u.ROLE NOT IN ('Super Admin', 'Admin', 'Manager', 'Connector')
               AND (u.manager_id = $userId $tClause)
         ");
         if ($res) while ($r = $res->fetch_assoc()) $all[] = (int)$r['ID'];
@@ -702,14 +704,19 @@ function getHierarchyContactFilterSQL(mysqli $link, int $actorId, string $actorR
 function getHierarchyLeadFilterSQL(mysqli $link, int $actorId, string $actorRole, string $alias = 'l', ?int $userTeamId = null): string {
     $col = "{$alias}.assigned_to";
     $normRole = getNormalizedRole($actorRole);
+    $scope = companyLeadScopeSql($alias);
+
+    if ($normRole === 'Connector') {
+        return '1=0';
+    }
 
     if ($normRole === 'Super Admin' || $actorId === 1 || $normRole === 'Admin') {
-        return "1=1";
+        return $scope;
     }
 
     if ($normRole === 'Officer') {
         $id = (int)$actorId;
-        return "({$alias}.assigned_to = {$id} OR {$alias}.created_by = {$id})";
+        return "({$alias}.assigned_to = {$id} OR {$alias}.created_by = {$id}) AND {$scope}";
     }
 
     if ($normRole === 'Back Office') {
@@ -718,17 +725,17 @@ function getHierarchyLeadFilterSQL(mysqli $link, int $actorId, string $actorRole
             return '1 = 0';
         }
         $in = implode(',', array_map('intval', $accessible));
-        return "({$alias}.assigned_to IN ({$in}) OR {$alias}.created_by IN ({$in}))";
+        return "({$alias}.assigned_to IN ({$in}) OR {$alias}.created_by IN ({$in})) AND {$scope}";
     }
 
     $accessible = getAuthorizedUserIds($link, $actorId, $actorRole, $userTeamId);
     if (empty($accessible)) {
         $id = (int)$actorId;
-        return "({$alias}.assigned_to = {$id} OR {$alias}.created_by = {$id})";
+        return "({$alias}.assigned_to = {$id} OR {$alias}.created_by = {$id}) AND {$scope}";
     }
 
     $in = implode(',', array_map('intval', $accessible));
-    return "({$alias}.assigned_to IN ({$in}) OR {$alias}.created_by IN ({$in}))";
+    return "({$alias}.assigned_to IN ({$in}) OR {$alias}.created_by IN ({$in})) AND {$scope}";
 }
 
 /**
@@ -744,7 +751,7 @@ function canActorAssignRole(string $actorRole, string $targetRole): bool {
 
     if ($actorNorm === 'Super Admin') return true;
     if ($actorNorm === 'Admin') {
-        $allowed = ['Manager', 'Supervisor', 'Officer', 'Back Office'];
+        $allowed = ['Manager', 'Supervisor', 'Officer', 'Back Office', 'Connector'];
         return in_array($targetNorm, $allowed, true) || in_array($targetRole, $allowed, true);
     }
     if ($actorNorm === 'Manager') {
@@ -787,4 +794,9 @@ if (!function_exists('canViewAllTBL_TEAMS')) {
     function canViewAllTBL_TEAMS(): bool {
         return canViewAllTeams();
     }
+}
+
+require_once __DIR__ . '/connector_engine.php';
+if (isset($GLOBALS['link']) && $GLOBALS['link'] instanceof mysqli) {
+    ensureConnectorSchema($GLOBALS['link']);
 }

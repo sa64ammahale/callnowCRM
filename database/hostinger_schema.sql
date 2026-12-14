@@ -87,7 +87,8 @@ INSERT IGNORE INTO `roles` (`id`, `role_name`, `description`, `is_system`, `crea
 (3, 'Manager',    'Manages teams, users, leads, and data operations.', 1, NOW()),
 (4, 'Supervisor', 'Oversees team leads and reports.', 1, NOW()),
 (5, 'Officer',    'Basic lead management only.', 1, NOW()),
-(6, 'Back Office', 'Processes logged-in loan cases and manages post-login documentation.', 1, NOW());
+(6, 'Back Office', 'Processes logged-in loan cases and manages post-login documentation.', 1, NOW()),
+(7, 'Connector', 'Files a connector works outside the company calling tree.', 1, NOW());
 
 -- ============================================================
 -- 3. PERMISSIONS
@@ -352,6 +353,8 @@ CREATE TABLE IF NOT EXISTS `leads_table` (
   `followup_count` int(11) DEFAULT 0,
   `last_contacted_at` datetime DEFAULT NULL,
   `remarks` text DEFAULT NULL,
+  `connector_user_id` int(11) DEFAULT NULL,
+  `connector_payout_percent` decimal(5,2) DEFAULT NULL,
   `converted_at` datetime DEFAULT NULL,
   `pushed_to_login_at` datetime DEFAULT NULL,
   `pushed_to_login_by` int(11) DEFAULT NULL,
@@ -966,6 +969,21 @@ CREATE TRIGGER IF NOT EXISTS crm_notify_lead_update AFTER UPDATE ON leads_table 
 INSERT INTO crm_notification_events (lead_id, owner_id, actor_id, stage, assigned)
 SELECT NEW.lead_id, COALESCE(NEW.assigned_to,0), COALESCE(NEW.updated_by,0), COALESCE(NULLIF(NEW.login_case_status,''),NEW.lead_stage_new,''), NOT (OLD.assigned_to <=> NEW.assigned_to)
 WHERE NOT (OLD.assigned_to <=> NEW.assigned_to) OR NOT (OLD.login_case_status <=> NEW.login_case_status) OR NOT (OLD.lead_stage_new <=> NEW.lead_stage_new);
+
+CREATE TABLE IF NOT EXISTS `connector_assignments` (
+  `connector_user_id` int(11) NOT NULL,
+  `manager_id` int(11) DEFAULT NULL,
+  `supervisor_id` int(11) DEFAULT NULL,
+  `officer_id` int(11) DEFAULT NULL,
+  `back_office_id` int(11) DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`connector_user_id`),
+  KEY `idx_connector_manager` (`manager_id`),
+  KEY `idx_connector_supervisor` (`supervisor_id`),
+  KEY `idx_connector_officer` (`officer_id`),
+  KEY `idx_connector_back_office` (`back_office_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS `data_consents` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
