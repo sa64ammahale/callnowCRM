@@ -695,8 +695,28 @@ function claimLeadBatch(
                         if (!empty($savedRows)) {
                             $leadsPayload = [];
                             foreach ($savedRows as $r) {
+                                $savedPhone = (string)($r['phone_number_10'] ?? '');
+                                if ($savedPhone !== '' && phoneBelongsToCrmLead($link, $savedPhone)) {
+                                    $drop = $link->prepare("UPDATE lead_reservations SET state = 'RELEASED' WHERE reservation_token = ? AND state IN ('RESERVED', 'DIALING')");
+                                    if ($drop) {
+                                        $token = (string)($r['reservation_token'] ?? '');
+                                        $drop->bind_param('s', $token);
+                                        $drop->execute();
+                                        $drop->close();
+                                    }
+                                    continue;
+                                }
                                 $leadsPayload[] = formatLeadForClaimPayload($link, $r);
                             }
+                            if ($leadsPayload === []) {
+                                $upComp = $link->prepare("UPDATE lead_batches SET status = 'COMPLETED' WHERE id = ?");
+                                if ($upComp) {
+                                    $doneBatchId = (int)$activeBatch['id'];
+                                    $upComp->bind_param('i', $doneBatchId);
+                                    $upComp->execute();
+                                    $upComp->close();
+                                }
+                            } else {
                             releaseTenantAllocLock($link);
                             return [
                                 'success' => true,
@@ -710,6 +730,7 @@ function claimLeadBatch(
                                 'total_allocated' => count($leadsPayload),
                                 'leads' => $leadsPayload
                             ];
+                            }
                         } else {
                             $upComp = $link->prepare("UPDATE lead_batches SET status = 'COMPLETED' WHERE id = ?");
                             if ($upComp) {
@@ -925,11 +946,76 @@ function claimLeadBatch(
     }
 }
 
+function crmConvertedPhoneSql(string $phoneExpr): string
+{
+    $leads = tn('TBL_LEADS');
+    $main = tn('TBL_MAIN');
+    return "NOT EXISTS (
+        SELECT 1 FROM {$leads} ld
+        WHERE ld.MOBILE IS NOT NULL AND TRIM(ld.MOBILE) <> ''
+          AND RIGHT(REGEXP_REPLACE(ld.MOBILE, '[^0-9]', ''), 10) = {$phoneExpr}
+    ) AND NOT EXISTS (
+        SELECT 1 FROM {$leads} ld
+        INNER JOIN {$main} mx ON mx.ID = ld.cust_id
+        WHERE mx.MAINDATABASE_MOBILE IS NOT NULL AND TRIM(mx.MAINDATABASE_MOBILE) <> ''
+          AND RIGHT(REGEXP_REPLACE(mx.MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = {$phoneExpr}
+    )";
+}
+
+function phoneBelongsToCrmLead(mysqli $link, string $rawPhone): bool
+{
+    $phone = normalize_indian_phone($rawPhone, true);
+    if (!$phone) {
+        return false;
+    }
+    $sql = "SELECT 1 FROM " . tn('TBL_LEADS') . " ld
+        LEFT JOIN " . tn('TBL_MAIN') . " mx ON mx.ID = ld.cust_id
+        WHERE RIGHT(REGEXP_REPLACE(COALESCE(NULLIF(ld.MOBILE, ''), mx.MAINDATABASE_MOBILE, ''), '[^0-9]', ''), 10) = ?
+        LIMIT 1";
+    $stmt = $link->prepare($sql);
+    if (!$stmt) {
+        return false;
+    }
+    $stmt->bind_param('s', $phone);
+    $stmt->execute();
+    $found = $stmt->get_result()->fetch_row() !== null;
+    $stmt->close();
+    return $found;
+}
+
+function withdrawPhoneFromCallingQueue(mysqli $link, string $rawPhone): void
+{
+    $phone = normalize_indian_phone($rawPhone, true);
+    if (!$phone) {
+        return;
+    }
+    $status = 'Lead';
+    $main = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = ?, BATCH_ASSIGNED_AT = NULL WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ? AND (MAINDATABASE_CALL_DIALED_STATUS IS NULL OR MAINDATABASE_CALL_DIALED_STATUS NOT IN ('Do Not Call', 'DND', 'Wrong Number'))");
+    if ($main) {
+        $main->bind_param('ss', $status, $phone);
+        $main->execute();
+        $main->close();
+    }
+    $temp = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = ?, BATCH_ASSIGNED_AT = NULL WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ? AND (CALL_DIALED_STATUS IS NULL OR CALL_DIALED_STATUS NOT IN ('Do Not Call', 'DND', 'Wrong Number'))");
+    if ($temp) {
+        $temp->bind_param('ss', $status, $phone);
+        $temp->execute();
+        $temp->close();
+    }
+    $release = $link->prepare("UPDATE lead_reservations SET state = 'RELEASED' WHERE phone_number_10 = ? AND state IN ('RESERVED', 'DIALING')");
+    if ($release) {
+        $release->bind_param('s', $phone);
+        $release->execute();
+        $release->close();
+    }
+}
+
 function queryWaterfallP1(mysqli $link, int $userId, int $limit, array $excludedPhones): array {
     $candidates = [];
     $sql = "SELECT f.id AS followup_id, f.lead_id, f.client_contact_id, f.contact_source, f.followup_at, f.note
             FROM lead_followups f
             WHERE f.status = 'OPEN' AND f.followup_at <= NOW() AND (f.user_id = ? OR f.user_id IS NULL)
+              AND (f.lead_id IS NULL OR f.lead_id = 0)
             ORDER BY f.followup_at ASC, f.id ASC
             LIMIT 50";
     $stmt = $link->prepare($sql);
@@ -951,6 +1037,7 @@ function queryWaterfallP1(mysqli $link, int $userId, int $limit, array $excluded
         $phone = fetchLeadPhone($link, $source, $leadId);
         $cleanPhone = normalize_indian_phone($phone, true);
         if (!$cleanPhone) continue;
+        if (phoneBelongsToCrmLead($link, $cleanPhone)) continue;
 
         if (in_array($cleanPhone, $excludedPhones, true)) continue;
         if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
@@ -987,6 +1074,7 @@ function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excluded
               SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
               WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
           )
+          AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)") . "
         ORDER BY t.TEMP_UPLOAD_DATETIME ASC, t.ID ASC
         LIMIT ?";
     $stmtT = $link->prepare($sqlTemp);
@@ -1035,6 +1123,7 @@ function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excluded
                   SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
                   WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
               )
+              AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)") . "
             ORDER BY m.MAINDATABASE_UPLOAD_DATETIME ASC, m.ID ASC
             LIMIT ?";
         $stmtM = $link->prepare($sqlMain);
@@ -1094,6 +1183,7 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
               SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
               WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
           )
+          AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)") . "
         ORDER BY t.LAST_DIALED_DATE_TIME ASC, t.ID ASC
         LIMIT ?";
     $stmtT = $link->prepare($sqlTemp);
@@ -1148,6 +1238,7 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
                   SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
                   WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
               )
+              AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)") . "
             ORDER BY m.LAST_DIALED_DATE_TIME ASC, m.ID ASC
             LIMIT ?";
         $stmtM = $link->prepare($sqlMain);
@@ -1204,6 +1295,7 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
               SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
               WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
           )
+          AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)") . "
         ORDER BY t.LAST_DIALED_DATE_TIME ASC, t.ID ASC
         LIMIT ?";
     $stmtT = $link->prepare($sqlTemp);
@@ -1255,6 +1347,7 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
                   SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
                   WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
               )
+              AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)") . "
             ORDER BY m.LAST_DIALED_DATE_TIME ASC, m.ID ASC
             LIMIT ?";
         $stmtM = $link->prepare($sqlMain);

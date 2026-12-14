@@ -1814,6 +1814,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             if ($newLeadId <= 0) {
                 apiError(500, 'Lead was not saved.');
             }
+            withdrawPhoneFromCallingQueue($link, $mobile);
         }
 
         if ($newLeadId > 0 && $nextFollowupAt !== null) {

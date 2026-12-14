@@ -577,6 +577,12 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
             $leadId = $existingLeadId;
         }
 
+        if ($leadId > 0 && $cMobile !== '') {
+            if (!function_exists('withdrawPhoneFromCallingQueue')) {
+                require_once __DIR__ . '/lead_distribution_engine.php';
+            }
+            withdrawPhoneFromCallingQueue($link, $cMobile);
+        }
         return $leadId;
     }
 }

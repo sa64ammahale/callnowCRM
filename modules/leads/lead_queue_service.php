@@ -804,6 +804,11 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
             throw new RuntimeException('Lead was not saved.');
         }
 
+        if (!function_exists('withdrawPhoneFromCallingQueue')) {
+            require_once __DIR__ . '/../../php_scripts/lead_distribution_engine.php';
+        }
+        withdrawPhoneFromCallingQueue($link, $cleanMobile);
+
         logActivity(
             $link,
             $actorId,
