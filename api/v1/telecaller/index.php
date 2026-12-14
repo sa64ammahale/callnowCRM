@@ -1417,10 +1417,10 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                     $whereParts[] = '1 = 0';
                 } else {
                     $scopeIn = implode(',', array_map('intval', $scopeIds));
-                    $whereParts[] = "(l.assigned_to IN ({$scopeIn}) OR ((l.assigned_to IS NULL OR l.assigned_to = 0) AND (l.created_by IN ({$scopeIn}) OR l.created_by IS NULL OR l.created_by = 0)))";
+                    $whereParts[] = "(l.assigned_to IN ({$scopeIn}) OR l.created_by IN ({$scopeIn}))";
                 }
             } else {
-                $whereParts[] = "(l.assigned_to = ? OR ((l.assigned_to IS NULL OR l.assigned_to = 0) AND l.created_by = ?))";
+                $whereParts[] = "(l.assigned_to = ? OR l.created_by = ?)";
                 $params[] = $userId;
                 $params[] = $userId;
                 $types .= 'ii';
@@ -1811,6 +1811,9 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             }
             $newLeadId = (int)$lStmt->insert_id;
             $lStmt->close();
+            if ($newLeadId <= 0) {
+                apiError(500, 'Lead was not saved.');
+            }
         }
 
         if ($newLeadId > 0 && $nextFollowupAt !== null) {

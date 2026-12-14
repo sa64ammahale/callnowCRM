@@ -40,7 +40,7 @@ $countSql = "
         SUM(CASE WHEN (l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'DOC_PICKUP' THEN 1 ELSE 0 END) AS cnt_DOC_PICKUP,
         SUM(CASE WHEN (l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'REJECT' THEN 1 ELSE 0 END) AS cnt_SALES_REJECT,
         SUM(CASE WHEN l.login_case_status = 'LOGIN_QUEUE' THEN 1 ELSE 0 END) AS cnt_LOGIN_QUEUE,
-        SUM(CASE WHEN l.login_case_status = 'REWORK' THEN 1 ELSE 0 END) AS cnt_REWORK,
+        SUM(CASE WHEN l.login_case_status = 'REWORK' OR ((l.login_case_status IS NULL OR l.login_case_status = '') AND (l.lead_stage_new = 'REWORK' OR l.rework_flag = 1)) THEN 1 ELSE 0 END) AS cnt_REWORK,
         SUM(CASE WHEN l.login_case_status = 'LOGIN' THEN 1 ELSE 0 END) AS cnt_LOGIN,
         SUM(CASE WHEN l.login_case_status = 'HOLD' THEN 1 ELSE 0 END) AS cnt_HOLD,
         SUM(CASE WHEN l.login_case_status = 'PENDING' THEN 1 ELSE 0 END) AS cnt_PENDING,
@@ -93,11 +93,9 @@ $conversionRate = round(($statusCounts['DISBURSED'] / $conversionBase) * 100, 1)
 $prevStart = date('Y-m-01 00:00:00', strtotime('first day of last month'));
 $prevEnd   = date('Y-m-t 23:59:59', strtotime('last day of last month'));
 $prevWhere = "WHERE COALESCE(l.updated_at, l.created_at) >= '$prevStart' AND COALESCE(l.updated_at, l.created_at) <= '$prevEnd'";
-if (!isSuperAdmin() && !empty($accessibleUserIds)) {
-    $inIds = implode(',', array_map('intval', $accessibleUserIds));
-    $prevWhere .= " AND l.assigned_to IN ($inIds)";
-} elseif (!isSuperAdmin()) {
-    $prevWhere .= " AND l.assigned_to = " . (int)USER_ID;
+$prevAccess = getLeadAccessCondition($link, 'l');
+if ($prevAccess !== null && $prevAccess !== '') {
+    $prevWhere .= ' AND ' . $prevAccess;
 }
 
 $prevCountSql = "

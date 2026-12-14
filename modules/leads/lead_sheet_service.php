@@ -5,12 +5,12 @@ function buildLeadSheetTabCondition(string $tab, string $mode = 'all'): string
     $tab = strtolower(trim($tab));
     $mode = strtolower(trim($mode));
     return match ($tab) {
-        'sales_all' => "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')",
+        'sales_all' => leadSalesSheetCaseSql('l'),
         'sales_new' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND COALESCE(NULLIF(l.lead_stage_new,''),'NEW') = 'NEW'",
         'sales_followup' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'FOLLOWUP'",
         'sales_doc_pickup' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'DOC_PICKUP'",
         'sales_rejected' => "(l.login_case_status IS NULL OR l.login_case_status = '') AND l.lead_stage_new = 'REJECT'",
-        'login_all' => "(l.login_case_status IS NOT NULL AND l.login_case_status <> '' AND l.login_case_status <> 'REWORK')",
+        'login_all' => leadLoginSheetCaseSql('l'),
         'login_queue' => "l.login_case_status = 'LOGIN_QUEUE'",
         'rework' => $mode === 'sales'
             ? "(l.login_case_status = 'REWORK' OR ((l.login_case_status IS NULL OR l.login_case_status = '') AND (l.lead_stage_new = 'REWORK' OR l.rework_flag = 1)))"
@@ -249,9 +249,9 @@ function fetchLeadSheetKpiSummary(mysqli $link, string $range = 'all', string $f
     }
 
     if ($mode === 'sales') {
-        $baseWhere[] = "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')";
+        $baseWhere[] = leadSalesSheetCaseSql('l');
     } elseif ($mode === 'login') {
-        $baseWhere[] = "(l.login_case_status IS NOT NULL AND l.login_case_status <> '' AND l.login_case_status <> 'REWORK')";
+        $baseWhere[] = leadLoginSheetCaseSql('l');
     }
     if ($range !== '' && $range !== 'all') {
         $dateConfig = getLeadDateFilterConfig($range, $from, $to, 'l');
@@ -313,9 +313,9 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     }
 
     if ($mode === 'sales') {
-        $baseWhere[] = "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')";
+        $baseWhere[] = leadSalesSheetCaseSql('l');
     } elseif ($mode === 'login') {
-        $baseWhere[] = "(l.login_case_status IS NOT NULL AND l.login_case_status <> '' AND l.login_case_status <> 'REWORK')";
+        $baseWhere[] = leadLoginSheetCaseSql('l');
     }
 
     if ($range !== '' && $range !== 'all') {

@@ -11,14 +11,7 @@ function ensureLeadModuleSchema(mysqli $link): void
     }
     healLeadNullableColumns($link);
     ensureLeadCustomizerSchema($link);
-    mysqli_query(
-        $link,
-        "UPDATE " . tn('TBL_LEADS') . "
-         SET lead_stage_new = 'REWORK',
-             login_case_status = NULL,
-             rework_flag = 1
-         WHERE login_case_status = 'REWORK'"
-    );
+    repairHiddenLeadPlacement($link);
     if (function_exists('crmSchemaMarked') && crmSchemaMarked($link, 'lead_module_schema_ready_20261209_nullable_heal')) {
         $done = true;
         return;
@@ -1198,6 +1191,55 @@ function leadAssigneeOrCreatorCondition(string $alias, array $userIds): string
     return "({$alias}.assigned_to IN ({$in}) OR {$alias}.created_by IN ({$in}))";
 }
 
+function leadSalesSheetCaseSql(string $alias = 'l'): string
+{
+    return "({$alias}.login_case_status IS NULL OR {$alias}.login_case_status = '' OR {$alias}.login_case_status = 'REWORK')";
+}
+
+function leadLoginSheetCaseSql(string $alias = 'l'): string
+{
+    return "({$alias}.login_case_status IS NOT NULL AND {$alias}.login_case_status <> '' AND {$alias}.login_case_status <> 'REWORK')";
+}
+
+function leadSheetSide(?string $caseStatus): string
+{
+    $case = strtoupper(trim((string)$caseStatus));
+    return ($case === '' || $case === 'REWORK') ? 'sales' : 'login';
+}
+
+function repairHiddenLeadPlacement(mysqli $link): void
+{
+    $table = tn('TBL_LEADS');
+    mysqli_query(
+        $link,
+        "UPDATE {$table}
+         SET lead_stage_new = 'REWORK',
+             login_case_status = NULL,
+             rework_flag = 1
+         WHERE login_case_status = 'REWORK'"
+    );
+    mysqli_query(
+        $link,
+        "UPDATE {$table}
+         SET lead_stage_new = 'DOC_PICKUP'
+         WHERE lead_status_new = 'INTERNAL_UNDERWRITING'
+           AND (login_case_status IS NULL OR login_case_status = '')
+           AND (lead_stage_new IS NULL OR lead_stage_new = '' OR lead_stage_new NOT IN ('NEW','FOLLOWUP','DOC_PICKUP','REWORK','REJECT'))"
+    );
+    mysqli_query(
+        $link,
+        "UPDATE {$table}
+         SET login_case_status = 'LOGIN_QUEUE',
+             lead_stage_new = CASE
+                 WHEN lead_stage_new IS NULL OR lead_stage_new = '' OR lead_stage_new NOT IN ('NEW','FOLLOWUP','DOC_PICKUP','REWORK','REJECT') THEN 'DOC_PICKUP'
+                 ELSE lead_stage_new
+             END
+         WHERE login_case_status IS NOT NULL
+           AND login_case_status <> ''
+           AND login_case_status NOT IN ('LOGIN_QUEUE','LOGIN','HOLD','PENDING','BANK_UNDERWRITING','SANCTIONED','DISBURSED','REJECT','REWORK')"
+    );
+}
+
 function logBackOfficeLeadAccess(mysqli $link, string $page): void
 {
     static $logged = [];
@@ -1774,9 +1816,9 @@ function buildLeadPipelineFilterQuery(mysqli $link, string $board, array $input,
     }
 
     if ($board === 'login') {
-        $whereClauses[] = "(l.login_case_status IS NOT NULL AND l.login_case_status <> '')";
+        $whereClauses[] = leadLoginSheetCaseSql('l');
     } else {
-        $whereClauses[] = "(l.login_case_status IS NULL OR l.login_case_status = '' OR l.login_case_status = 'REWORK')";
+        $whereClauses[] = leadSalesSheetCaseSql('l');
     }
 
     if ($stage !== null && $stage !== '') {

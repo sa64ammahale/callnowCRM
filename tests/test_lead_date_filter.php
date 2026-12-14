@@ -101,4 +101,29 @@ if (($sheetDateRow['sheet_date'] ?? '') !== '2026-12-14') {
     lead_date_fail('copied lead sheet date expected 2026-12-14 got ' . json_encode($sheetDateRow));
 }
 
+$placement = [
+    '' => 'sales',
+    'REWORK' => 'sales',
+    'LOGIN_QUEUE' => 'login',
+    'LOGIN' => 'login',
+    'HOLD' => 'login',
+    'PENDING' => 'login',
+    'BANK_UNDERWRITING' => 'login',
+    'SANCTIONED' => 'login',
+    'DISBURSED' => 'login',
+    'REJECT' => 'login',
+    'INTERNAL_UNDERWRITING' => 'login',
+];
+if (leadSheetSide(null) !== 'sales') {
+    lead_date_fail('blank case status must stay on the sales sheet');
+}
+foreach ($placement as $status => $side) {
+    if (leadSheetSide($status) !== $side) {
+        lead_date_fail("status {$status} landed on " . leadSheetSide($status) . " expected {$side}");
+    }
+}
+if (!str_contains(leadSalesSheetCaseSql('l'), "'REWORK'") || !str_contains(leadLoginSheetCaseSql('l'), "<> 'REWORK'")) {
+    lead_date_fail('sheet SQL no longer keeps rework on sales and every other case on login');
+}
+
 echo "OK\n";

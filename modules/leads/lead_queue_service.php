@@ -800,6 +800,10 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
             addLeadAuditNote($link, $leadId, $actorId, 'Initial remarks: ' . trim((string)$remarks));
         }
 
+        if ($leadId <= 0) {
+            throw new RuntimeException('Lead was not saved.');
+        }
+
         logActivity(
             $link,
             $actorId,
