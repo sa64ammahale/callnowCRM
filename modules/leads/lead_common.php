@@ -919,27 +919,90 @@ function loginStatusLabel(string $status): string
     return loginStatusMeta()[$status]['label'] ?? '—';
 }
 
-function normalizeLeadDate(?string $value): ?string
+function parseLeadDateTime(?string $value): ?array
 {
     $value = trim((string)$value);
-    if ($value === '') {
+    if ($value === '' || str_starts_with($value, '0000-00-00')) {
         return null;
     }
+    $value = str_replace('T', ' ', $value);
+    $value = preg_replace('/(\d{2}:\d{2}:\d{2})\.\d+/', '$1', $value) ?? $value;
+    if (preg_match('/\d{1,2}:\d{2}/', $value)) {
+        $value = preg_replace('/(?:Z|[+-]\d{2}:?\d{2})$/', '', $value) ?? $value;
+    } elseif (str_ends_with($value, 'Z')) {
+        $value = substr($value, 0, -1);
+    }
+    $value = trim($value);
 
-    $timestamp = strtotime($value);
-    if ($timestamp === false) {
-        return null;
+    $year = 0;
+    $month = 0;
+    $day = 0;
+    $time = '00:00:00';
+
+    if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?$/', $value, $match)) {
+        $year = (int)$match[1];
+        $month = (int)$match[2];
+        $day = (int)$match[3];
+        if (isset($match[4]) && $match[4] !== '') {
+            $time = sprintf('%02d:%02d:%02d', (int)$match[4], (int)$match[5], (int)($match[6] ?? 0));
+        }
+    } elseif (preg_match('/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([AaPp][Mm]))?)?$/', $value, $match)) {
+        $day = (int)$match[1];
+        $month = (int)$match[2];
+        $year = (int)$match[3];
+        if (isset($match[4]) && $match[4] !== '') {
+            $hour = (int)$match[4];
+            $minute = (int)$match[5];
+            $second = (int)($match[6] ?? 0);
+            $meridiem = strtoupper((string)($match[7] ?? ''));
+            if ($meridiem === 'PM' && $hour < 12) {
+                $hour += 12;
+            }
+            if ($meridiem === 'AM' && $hour === 12) {
+                $hour = 0;
+            }
+            if ($hour > 23 || $minute > 59 || $second > 59) {
+                return null;
+            }
+            $time = sprintf('%02d:%02d:%02d', $hour, $minute, $second);
+        }
+    } else {
+        $timestamp = strtotime($value);
+        if ($timestamp === false || $timestamp <= 0) {
+            return null;
+        }
+        $date = date('Y-m-d', $timestamp);
+        if ($date === '1970-01-01') {
+            return null;
+        }
+        return [
+            'date' => $date,
+            'time' => date('H:i:s', $timestamp),
+            'datetime' => date('Y-m-d H:i:s', $timestamp),
+        ];
     }
 
-    return date('Y-m-d', $timestamp);
+    if ($year < 1970 || !checkdate($month, $day, $year)) {
+        return null;
+    }
+    $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
+    return [
+        'date' => $date,
+        'time' => $time,
+        'datetime' => $date . ' ' . $time,
+    ];
+}
+
+function normalizeLeadDate(?string $value): ?string
+{
+    $parsed = parseLeadDateTime($value);
+    return $parsed['date'] ?? null;
 }
 
 function normalizeFollowupDate(?string $value): ?string
 {
-    $value = trim((string)$value);
-    if ($value === '') return null;
-    $timestamp = strtotime($value);
-    return $timestamp === false ? null : date('Y-m-d H:i:s', $timestamp);
+    $parsed = parseLeadDateTime($value);
+    return $parsed['datetime'] ?? null;
 }
 
 function getAllActiveNonSuperAdminUsers(mysqli $link): array
@@ -1434,13 +1497,16 @@ function renderPipelineCard(array $lead, string $currentStage, bool $canMoveStag
     </article>';
 }
 
-/**
- * Resolves standard date-wise filtering for Leads section (Pipeline, Register, Dashboard).
- * Defaults to 'this_month' using COALESCE(updated_at, created_at) per business requirements.
- */
 function leadSheetDateExpression(string $alias): string
 {
-    return "COALESCE(CASE WHEN {$alias}.login_case_status = 'LOGIN_QUEUE' THEN {$alias}.pushed_to_login_at END, CONCAT({$alias}.login_date, ' 00:00:00'), {$alias}.created_at, {$alias}.updated_at)";
+    if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $alias)) {
+        $alias = 'l';
+    }
+    $queueAt = "CASE WHEN {$alias}.login_case_status = 'LOGIN_QUEUE' AND {$alias}.pushed_to_login_at > '1970-01-01' THEN {$alias}.pushed_to_login_at END";
+    $loginAt = "IF({$alias}.login_date > '1970-01-01', CONCAT({$alias}.login_date, ' 00:00:00'), '1000-01-01 00:00:00')";
+    $createdAt = "IF({$alias}.created_at > '1970-01-01', {$alias}.created_at, '1000-01-01 00:00:00')";
+    $later = "NULLIF(GREATEST({$loginAt}, {$createdAt}), '1000-01-01 00:00:00')";
+    return "COALESCE({$queueAt}, {$later}, {$alias}.created_at, {$alias}.updated_at)";
 }
 
 function getLeadDateFilterConfig(?string $range = null, ?string $from = null, ?string $to = null, string $tableAlias = 'l'): array
@@ -1502,19 +1568,21 @@ function getLeadDateFilterConfig(?string $range = null, ?string $from = null, ?s
             break;
 
         case 'custom':
+            $from = normalizeLeadDate($from) ?? '';
+            $to = normalizeLeadDate($to) ?? '';
             if ($from && $to) {
-                $startDate = date('Y-m-d 00:00:00', strtotime($from));
-                $endDate = date('Y-m-d 23:59:59', strtotime($to));
+                $startDate = $from . ' 00:00:00';
+                $endDate = $to . ' 23:59:59';
                 $sql = "{$col} >= '{$startDate}' AND {$col} <= '{$endDate}'";
-                $label = date('d M Y', strtotime($from)) . ' - ' . date('d M Y', strtotime($to));
+                $label = date('d M Y', strtotime($startDate)) . ' - ' . date('d M Y', strtotime($endDate));
             } elseif ($from) {
-                $startDate = date('Y-m-d 00:00:00', strtotime($from));
+                $startDate = $from . ' 00:00:00';
                 $sql = "{$col} >= '{$startDate}'";
-                $label = 'From ' . date('d M Y', strtotime($from));
+                $label = 'From ' . date('d M Y', strtotime($startDate));
             } elseif ($to) {
-                $endDate = date('Y-m-d 23:59:59', strtotime($to));
+                $endDate = $to . ' 23:59:59';
                 $sql = "{$col} <= '{$endDate}'";
-                $label = 'Until ' . date('d M Y', strtotime($to));
+                $label = 'Until ' . date('d M Y', strtotime($endDate));
             } else {
                 $range = 'this_month';
                 $startDate = date('Y-m-01 00:00:00');
@@ -1791,11 +1859,10 @@ function ensureOpenLeadFollowupIfDateProvided(mysqli $link, int $leadId, int $us
     if ($leadId <= 0 || $clean === '') {
         return;
     }
-    $ts = strtotime($clean);
-    if ($ts === false) {
+    $normalized = normalizeFollowupDate($clean);
+    if ($normalized === null) {
         return;
     }
-    $normalized = date('Y-m-d H:i:s', $ts);
 
     $chk = mysqli_prepare($link, "SELECT id FROM " . tn('TBL_LEAD_FOLLOWUPS') . " WHERE lead_id = ? AND status = 'OPEN' AND followup_at = ? LIMIT 1");
     if ($chk) {

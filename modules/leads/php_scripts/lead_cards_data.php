@@ -66,7 +66,7 @@ if (!empty($dateCfg['sql']) && $dateCfg['sql'] !== '1=1') {
     $conditions[] = $dateCfg['sql'];
 }
 
-$effectiveLoginMonthExpr = "COALESCE(DATE_FORMAT(l.login_date, '%Y-%m'), DATE_FORMAT(l.next_followup_at, '%Y-%m'), DATE_FORMAT(l.created_at, '%Y-%m'))";
+$effectiveLoginMonthExpr = "DATE_FORMAT(" . leadSheetDateExpression('l') . ", '%Y-%m')";
 $followupMonthExpr = "DATE_FORMAT(l.next_followup_at, '%Y-%m')";
 
 $queryParams = [];

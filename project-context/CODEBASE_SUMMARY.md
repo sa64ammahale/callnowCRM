@@ -1,5 +1,11 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Completed Fix (2026-12-14): Lead period filter and date formats
+- Sales and login sheets, reports, and the mobile lead list now use one period date: the later of a real login date and the created time, except Login Queue rows which stay on the queue timestamp. A lead added or copied this month stays in This Month even when the copied login date is older, and `0000-00-00` login dates no longer hide the row.
+- `normalizeLeadDate()` and `normalizeFollowupDate()` accept CRM `Y-m-d` values and Indian day-first values (`d/m/Y`, `d-m-Y`, `d.m.Y`) from the mobile app. Custom ranges no longer collapse an unparsed day-first date to 1 Jan 1970.
+- The Android add-lead login date is a calendar picker. The field shows `DD/MM/YYYY` and the request sends `yyyy-MM-dd`.
+- The daily schema repair clears impossible lead login dates and queue timestamps for every company on the next login.
+
 ## Role and Permission Hub
 
 Authenticated web requests refresh the session name, role and team from the active user record. Permission checks load role grants and individual overrides together once per request and deny access if the lookup fails.

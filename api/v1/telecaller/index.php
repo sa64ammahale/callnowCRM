@@ -352,12 +352,11 @@ function buildDateCondition(string $period, ?string $dateFrom, ?string $dateTo, 
         case 'this_year':
             return "YEAR($col) = YEAR(CURDATE())";
         case 'custom':
-            if ($dateFrom && $dateTo) {
-                $f = preg_replace('/[^0-9\-]/', '', $dateFrom);
-                $t = preg_replace('/[^0-9\-]/', '', $dateTo);
+            $f = normalizeLeadDate($dateFrom);
+            $t = normalizeLeadDate($dateTo);
+            if ($f && $t) {
                 return "($col >= '$f 00:00:00' AND $col <= '$t 23:59:59')";
-            } elseif ($dateFrom) {
-                $f = preg_replace('/[^0-9\-]/', '', $dateFrom);
+            } elseif ($f) {
                 return "($col >= '$f 00:00:00')";
             }
             return "($col >= CURDATE() AND $col < CURDATE() + INTERVAL 1 DAY)";
@@ -690,7 +689,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $status = trim((string)($callItem['call_status'] ?? ($callItem['status'] ?? 'Connected')));
         $dur = (int)($callItem['call_duration'] ?? ($callItem['duration'] ?? 0));
         $notes = trim((string)($callItem['notes'] ?? ''));
-        $callTime = !empty($callItem['call_time']) ? date('Y-m-d H:i:s', strtotime($callItem['call_time'])) : date('Y-m-d H:i:s');
+        $callTime = normalizeFollowupDate((string)($callItem['call_time'] ?? '')) ?? date('Y-m-d H:i:s');
         $resToken = trim((string)($callItem['reservation_token'] ?? ''));
 
         if ($clientCallId !== '') {
@@ -1401,7 +1400,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $hasCustomDates = (!empty($dateFrom) || !empty($dateTo));
         if (($period !== null && strtolower(trim($period)) !== 'all') || $hasCustomDates) {
             $effectivePeriod = $hasCustomDates ? 'custom' : $period;
-            $whereParts[] = buildDateCondition($effectivePeriod, $dateFrom, $dateTo, 'COALESCE(l.created_at, l.updated_at)');
+            $whereParts[] = buildDateCondition($effectivePeriod, $dateFrom, $dateTo, leadSheetDateExpression('l'));
         }
 
         if (isset($_GET['lead_id'])) {
@@ -1743,16 +1742,14 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $loanTenure = trim((string)($input['loan_tenure'] ?? ''));
         $promoCode = trim((string)($input['promo_code'] ?? ''));
         $btDetails = trim((string)($input['bt_details'] ?? ''));
-        $rawLoginDate = trim((string)($input['login_date'] ?? ''));
-        $loginDate = ($rawLoginDate !== '' && strtotime($rawLoginDate) !== false) ? date('Y-m-d', strtotime($rawLoginDate)) : null;
+        $loginDate = normalizeLeadDate((string)($input['login_date'] ?? ''));
 
         $leadStageNew = strtoupper(trim((string)($input['lead_stage_new'] ?? 'NEW')));
         if (!in_array($leadStageNew, leadSalesStageOptions(), true)) {
             $leadStageNew = 'NEW';
         }
         $leadStatusNew = syncLegacyLeadStatus($leadStageNew, null);
-        $rawNextFollowup = trim((string)($input['next_followup_at'] ?? ''));
-        $nextFollowupAt = ($rawNextFollowup !== '' && strtotime($rawNextFollowup) !== false) ? date('Y-m-d H:i:s', strtotime($rawNextFollowup)) : null;
+        $nextFollowupAt = normalizeFollowupDate((string)($input['next_followup_at'] ?? ''));
 
         $rawCustomFields = is_array($input['custom_fields'] ?? null) ? $input['custom_fields'] : [];
         $cfRes = extractSanitizedCustomFields($link, $rawCustomFields, [], $userRole);
@@ -1969,7 +1966,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         }
     }
 
-    $nextFollowup = !empty($input['next_followup']) ? date('Y-m-d H:i:s', strtotime($input['next_followup'])) : null;
+    $nextFollowup = normalizeFollowupDate((string)($input['next_followup'] ?? ''));
     if ($nextFollowup) {
         ensureOpenLeadFollowupIfDateProvided($link, $realLeadId, $userId, $nextFollowup, $remarks ?: "Follow-up for {$newStageOut} stage");
     }
@@ -2556,7 +2553,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $contactId = !empty($input['client_contact_id']) ? (int)$input['client_contact_id'] : (!empty($input['record_id']) ? (int)$input['record_id'] : null);
         $contactSource = !empty($input['contact_source']) ? strtoupper(trim($input['contact_source'])) : 'MAIN';
         if (!in_array($contactSource, ['MAIN', 'TEMP'], true)) $contactSource = 'MAIN';
-        $followupAt = !empty($input['followup_at']) ? date('Y-m-d H:i:s', strtotime($input['followup_at'])) : null;
+        $followupAt = normalizeFollowupDate((string)($input['followup_at'] ?? ''));
         $note = trim($input['note'] ?? ($input['remarks'] ?? ''));
 
         if (!$followupAt) apiError(400, 'followup_at date/time is required');
@@ -2664,7 +2661,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         }
         apiSuccess(['message' => 'Follow-up marked as completed', 'followup_id' => $fId]);
     } elseif ($action === 'reschedule') {
-        $newTime = !empty($input['followup_at']) ? date('Y-m-d H:i:s', strtotime($input['followup_at'])) : null;
+        $newTime = normalizeFollowupDate((string)($input['followup_at'] ?? ''));
         if (!$newTime) apiError(400, 'New followup_at date/time is required');
         $appendNote = trim($input['note'] ?? '');
 

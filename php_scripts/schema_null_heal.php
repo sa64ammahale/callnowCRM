@@ -500,7 +500,30 @@ function crmRunSchemaNullHeal(mysqli $link): bool
             }
         }
     }
+    crmClearInvalidLeadDates($link);
     return $ok;
+}
+
+function crmClearInvalidLeadDates(mysqli $link): void
+{
+    $table = function_exists('tn') ? tn('TBL_LEADS') : 'leads_table';
+    if (!crmTableExists($link, $table)) {
+        return;
+    }
+    $tableSql = crmSchemaIdent($table);
+    if ($tableSql === null) {
+        return;
+    }
+    if (crmShowColumn($link, $table, 'login_date')) {
+        if (!mysqli_query($link, "UPDATE {$tableSql} SET `login_date` = NULL WHERE `login_date` IS NOT NULL AND (`login_date` = '0000-00-00' OR `login_date` < '1970-01-02')")) {
+            error_log('schema_null_heal clear login_date: ' . mysqli_error($link));
+        }
+    }
+    if (crmShowColumn($link, $table, 'pushed_to_login_at')) {
+        if (!mysqli_query($link, "UPDATE {$tableSql} SET `pushed_to_login_at` = NULL WHERE `pushed_to_login_at` IS NOT NULL AND `pushed_to_login_at` < '1970-01-02'")) {
+            error_log('schema_null_heal clear pushed_to_login_at: ' . mysqli_error($link));
+        }
+    }
 }
 
 function ensureDailySchemaNullHeal(mysqli $link): bool
