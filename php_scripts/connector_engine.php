@@ -301,9 +301,19 @@ function clearConnectorSeats(mysqli $link, int $connectorId): void
 function listConnectorAccounts(mysqli $link): array
 {
     ensureConnectorSchema($link);
-    $sql = "SELECT c.user_id, u.NAME, u.MOBILE, u.LOGIN_ID, u.STATUS, c.manager_id, c.supervisor_id, c.officer_id, c.back_office_id
+    $users = tn('TBL_USERS');
+    $leads = tn('TBL_LEADS');
+    $sql = "SELECT c.user_id, u.NAME, u.MOBILE, u.LOGIN_ID, u.STATUS,
+            c.manager_id, c.supervisor_id, c.officer_id, c.back_office_id,
+            mgr.NAME AS manager_name, sup.NAME AS supervisor_name,
+            offi.NAME AS officer_name, bo.NAME AS back_office_name,
+            (SELECT COUNT(*) FROM {$leads} l WHERE l.connector_user_id = c.user_id) AS lead_count
             FROM connector_users c
-            INNER JOIN " . tn('TBL_USERS') . " u ON u.ID = c.user_id
+            INNER JOIN {$users} u ON u.ID = c.user_id
+            LEFT JOIN {$users} mgr ON mgr.ID = c.manager_id
+            LEFT JOIN {$users} sup ON sup.ID = c.supervisor_id
+            LEFT JOIN {$users} offi ON offi.ID = c.officer_id
+            LEFT JOIN {$users} bo ON bo.ID = c.back_office_id
             ORDER BY u.NAME";
     $res = mysqli_query($link, $sql);
     return $res ? mysqli_fetch_all($res, MYSQLI_ASSOC) : [];
@@ -523,7 +533,7 @@ function connectorLeadById(mysqli $link, int $leadId, bool $includeRate): ?array
     return $row ?: null;
 }
 
-function connectorFileHistory(mysqli $link, int $connectorId): array
+function connectorFileHistory(mysqli $link, int $connectorId, int $limit = 30): array
 {
     $leadIds = [];
     $stmt = mysqli_prepare($link, 'SELECT lead_id FROM ' . tn('TBL_LEADS') . ' WHERE connector_user_id = ?');
@@ -542,11 +552,12 @@ function connectorFileHistory(mysqli $link, int $connectorId): array
         $parts[] = "a.AFFECTED_IDS IN ({$in})";
     }
     $where = implode(' OR ', $parts);
+    $limit = max(1, min(200, $limit));
     $sql = "SELECT a.LOG_ID, a.ACTION_TYPE, a.ACTION_DETAILS, a.LOG_TIME, u.NAME AS actor_name
             FROM " . tn('TBL_ACTIVITY_LOG') . " a
             LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = a.USER_ID
             WHERE {$where}
-            ORDER BY a.LOG_ID DESC LIMIT 30";
+            ORDER BY a.LOG_ID DESC LIMIT {$limit}";
     $res = mysqli_query($link, $sql);
     return $res ? mysqli_fetch_all($res, MYSQLI_ASSOC) : [];
 }

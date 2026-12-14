@@ -19,7 +19,7 @@ $isDataActive      = navActive(['data_management_main.php', 'data_management_tem
 $isReportsActive   = navActive(['call_history.php', 'Reports.php', 'manage_activity.php']);
 $isUsersActive     = navActive(['users_view.php', 'users_add.php', 'teams_dashboard.php', 'team_members.php']);
 $isSettingsActive   = navActive(['settings.php', 'leads_customizer.php', 'api_settings.php', 'data_protection.php']);
-$isConnectorsActive = navActive(['connector_files.php']);
+$isConnectorsActive = navActive(['connector_files.php', 'connector_accounts.php', 'connector_account.php', 'connector_lead.php', 'connector_history.php']);
 $canOpenConnectors = (function_exists('isConnector') && isConnector())
     || (function_exists('isAdmin') && isAdmin())
     || (isset($link) && function_exists('userHasConnectorSeat') && userHasConnectorSeat($link, (int)USER_ID, (string)USER_ROLE));
@@ -73,6 +73,16 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         </div>
 
         <?php if ($canOpenConnectors): ?>
+        <?php
+            $canManageConnectorAccounts = function_exists('viewerCanSeeAllConnectors')
+                && viewerCanSeeAllConnectors((string)(defined('USER_ROLE') ? USER_ROLE : ''), (int)(defined('USER_ID') ? USER_ID : 0));
+            $connectorNavId = isset($connectorNavId) ? (int)$connectorNavId : (int)($_GET['connector_id'] ?? 0);
+            if (function_exists('isConnector') && isConnector()) {
+                $connectorNavId = (int)USER_ID;
+            }
+            $connectorQs = $connectorNavId > 0 ? ('?connector_id=' . $connectorNavId) : '';
+            $connectorMark = isset($connectorNavCurrent) ? (string)$connectorNavCurrent : $current;
+        ?>
         <div class="app-sidebar-section <?= $isConnectorsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="connectors">
             <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Connectors" aria-expanded="<?= $isConnectorsActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
@@ -83,9 +93,23 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             </button>
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
-                    <a class="app-sidebar-link <?= $isConnectorsActive ? 'active' : '' ?>" href="<?= url('modules/connectors/connector_files.php') ?>" title="Connector files">
-                        <i class="bi bi-person-badge co-amber"></i>
-                        <span class="link-text">Connector files</span>
+                    <?php if ($canManageConnectorAccounts): ?>
+                    <a class="app-sidebar-link <?= in_array($connectorMark, ['connector_accounts.php', 'connector_account.php'], true) ? 'active' : '' ?>" href="<?= url('modules/connectors/connector_accounts.php') ?>" title="Connector accounts">
+                        <i class="bi bi-people co-amber"></i>
+                        <span class="link-text">Accounts</span>
+                    </a>
+                    <?php endif; ?>
+                    <a class="app-sidebar-link <?= $connectorMark === 'connector_files.php' ? 'active' : '' ?>" href="<?= url('modules/connectors/connector_files.php') . $connectorQs ?>" title="Connector files">
+                        <i class="bi bi-folder2-open co-blue"></i>
+                        <span class="link-text">Files</span>
+                    </a>
+                    <a class="app-sidebar-link <?= $connectorMark === 'connector_lead.php' ? 'active' : '' ?>" href="<?= url('modules/connectors/connector_lead.php') . $connectorQs ?>" title="Add a connector lead">
+                        <i class="bi bi-file-earmark-plus co-purple"></i>
+                        <span class="link-text">Add lead</span>
+                    </a>
+                    <a class="app-sidebar-link <?= $connectorMark === 'connector_history.php' ? 'active' : '' ?>" href="<?= url('modules/connectors/connector_history.php') . $connectorQs ?>" title="File history">
+                        <i class="bi bi-clock-history co-teal"></i>
+                        <span class="link-text">File history</span>
                     </a>
                 </div>
             </div>

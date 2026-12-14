@@ -71,7 +71,7 @@ if ($isEdit) {
     $result = mysqli_stmt_get_result($stmt);
     $editUser = mysqli_fetch_assoc($result);
     if ($editUser && getNormalizedRole($editUser['ROLE']) === 'Connector') {
-        header('Location: ' . url('modules/connectors/connector_files.php') . '?account=' . (int)$userID);
+        header('Location: ' . url('modules/connectors/connector_account.php') . '?account=' . (int)$userID);
         exit;
     }
     if ($editUser && getNormalizedRole($editUser['ROLE']) === 'Back Office' && !ownsBackOfficeBranch($editUser)) {
