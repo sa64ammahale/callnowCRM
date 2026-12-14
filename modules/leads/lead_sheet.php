@@ -2057,7 +2057,7 @@ $lsUnit = static function (array $summary, string $key): string {
             ?>
             <div class="ls-inline-search-wrap">
                 <i class="bi bi-search"></i>
-                <input type="text" id="lsFilterSearch" class="form-control" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search application no., name, mobile or ID" aria-label="Search by application number, customer name, mobile number or lead ID">
+                <input type="search" id="lsFilterSearch" class="form-control" name="lead_sheet_query" value="<?= htmlspecialchars($prefillSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search application no., name, mobile or ID" aria-label="Search by application number, customer name, mobile number or lead ID" autocomplete="off" autocorrect="off" spellcheck="false" <?= $prefillSearch === '' ? 'readonly' : '' ?>>
             </div>
             <div class="ls-filter-actions">
                 <button type="button" id="lsSearchBtn" class="btn ls-search-btn">
@@ -2641,6 +2641,8 @@ $lsUnit = static function (array $summary, string $key): string {
     var currentPage = 1;
     var pageSize = 50;
     var totalFilteredRecords = 0;
+    var totalBookRecords = 0;
+    var searchArmed = ($('#lsFilterSearch').val() || '').trim() !== '';
     var cardsDrawSeq = 0;
 
     function getSortParams() {
@@ -3010,6 +3012,9 @@ $lsUnit = static function (array $summary, string $key): string {
         var startNum = ((currentPage - 1) * pageSize) + 1;
         var endNum = Math.min(totalFilteredRecords, currentPage * pageSize);
         var summary = 'Showing ' + startNum.toLocaleString() + '–' + endNum.toLocaleString() + ' of ' + totalFilteredRecords.toLocaleString() + ' leads';
+        if (($('#lsFilterSearch').val() || '').trim() !== '' && totalBookRecords > totalFilteredRecords) {
+            summary += ' (' + totalBookRecords.toLocaleString() + ' in this sheet before search)';
+        }
         $('#lsCardsSummaryText').text(summary);
         $info.text('Page ' + currentPage + ' of ' + totalPages + ' (' + summary + ')');
 
@@ -3041,6 +3046,9 @@ $lsUnit = static function (array $summary, string $key): string {
     }
 
     function loadLeadCards(resetPaging) {
+        if (!searchArmed) {
+            $('#lsFilterSearch').val('');
+        }
         if (resetPaging) currentPage = 1;
         pageSize = Math.min(50, Math.max(10, Number($('#lsPerPageSelect').val() || 50)));
         var start = (currentPage - 1) * pageSize;
@@ -3084,6 +3092,7 @@ $lsUnit = static function (array $summary, string $key): string {
             if (json && json.tabCounts) updateTabBadges(json.tabCounts);
             if (json && json.kpiSummary) updateKpiBar(json.kpiSummary);
             totalFilteredRecords = Number((json && json.recordsFiltered !== undefined) ? json.recordsFiltered : 0);
+            totalBookRecords = Number((json && json.recordsTotal !== undefined) ? json.recordsTotal : totalFilteredRecords);
             var rows = (json && Array.isArray(json.data)) ? json.data : [];
             if (!rows.length) {
                 $('#leadCardsList').html('');
@@ -3548,6 +3557,7 @@ $lsUnit = static function (array $summary, string $key): string {
 
     function saveActiveFilterPreferences() {
         var f = getActiveFilterPayload();
+        f.q = '';
         fetch(FILTER_STATE_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -3701,7 +3711,15 @@ $lsUnit = static function (array $summary, string $key): string {
         reloadActiveView(true);
     });
     var searchTimer = null;
+    $('#lsFilterSearch').on('focus', function () {
+        searchArmed = true;
+        this.removeAttribute('readonly');
+    });
     $('#lsFilterSearch').on('input', function () {
+        if (!searchArmed) {
+            $(this).val('');
+            return;
+        }
         clearTimeout(searchTimer);
         searchTimer = setTimeout(function () { reloadActiveView(true); }, 300);
     });

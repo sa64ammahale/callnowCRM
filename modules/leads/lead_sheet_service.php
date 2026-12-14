@@ -331,6 +331,10 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
 
     appendLeadMultiFilterClauses($facetWhere, $facetTypes, $facetValues, $params, $mode);
 
+    $countWhere = $facetWhere;
+    $countTypes = $facetTypes;
+    $countValues = $facetValues;
+
     if ($search !== '') {
         $like = '%' . $search . '%';
         $facetWhere[] = "(
@@ -356,6 +360,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     }
 
     $baseSqlWhere = 'WHERE ' . implode(' AND ', $baseWhere);
+    $countSqlWhere = 'WHERE ' . implode(' AND ', $countWhere);
     $facetSqlWhere = 'WHERE ' . implode(' AND ', $facetWhere);
 
     $totalRows = executePreparedLeadSheetQuery(
@@ -384,9 +389,9 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
                 SUM(CASE WHEN {$condSalesRework} THEN 1 ELSE 0 END) AS cnt_rework,
                 SUM(CASE WHEN {$condSalesRej} THEN 1 ELSE 0 END) AS cnt_sales_rejected
              {$joins}
-             {$facetSqlWhere}",
-            $facetTypes,
-            $facetValues
+             {$countSqlWhere}",
+            $countTypes,
+            $countValues
         );
         $tc = $tabCountRows[0] ?? [];
         $tabCounts = [
@@ -419,9 +424,9 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
                 SUM(CASE WHEN {$tabCondSanctioned} THEN 1 ELSE 0 END) AS cnt_sanctioned,
                 SUM(CASE WHEN {$tabCondHoldAbnd} THEN 1 ELSE 0 END) AS cnt_hold_abnd
              {$joins}
-             {$facetSqlWhere}",
-            $facetTypes,
-            $facetValues
+             {$countSqlWhere}",
+            $countTypes,
+            $countValues
         );
         $tc = $tabCountRows[0] ?? [];
         $tabCounts = [
@@ -451,9 +456,9 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
                 SUM(CASE WHEN {$tabCondDisb} THEN 1 ELSE 0 END) AS cnt_disbursed,
                 SUM(CASE WHEN {$tabCondRej} THEN 1 ELSE 0 END) AS cnt_rejected
              {$joins}
-             {$facetSqlWhere}",
-            $facetTypes,
-            $facetValues
+             {$countSqlWhere}",
+            $countTypes,
+            $countValues
         );
         $tc = $tabCountRows[0] ?? [];
         $tabCounts = [
@@ -614,7 +619,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
         $rows[] = $r;
     }
 
-    $kpiSummary = fetchLeadSheetKpiSummaryFromWhere($link, $joins, $facetSqlWhere, $facetTypes, $facetValues, $mode);
+    $kpiSummary = fetchLeadSheetKpiSummaryFromWhere($link, $joins, $countSqlWhere, $countTypes, $countValues, $mode);
 
     return [
         'recordsTotal' => $recordsTotal,
