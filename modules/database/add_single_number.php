@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/../../php_scripts/super_admin.php';
+require_once __DIR__ . '/../../php_scripts/data_protection.php';
 
 requirePermission('manage_database');
 
@@ -58,6 +59,7 @@ if (isset($_POST['submit'])) {
         $package    = trim($_POST['package'] ?? '');
         $other_info = trim($_POST['other_info'] ?? '');
         $upload_to  = $_POST['upload_to'] ?? 'main';
+        $consentAgreed = !empty($_POST['terms_agreed']);
 
         $cleanMob = normalize_indian_phone($mobile);
 
@@ -76,7 +78,10 @@ if (isset($_POST['submit'])) {
                 mysqli_stmt_close($dndQ);
             }
 
-            if ($isDndContact) {
+            if (!$isEdit && !$consentAgreed) {
+                $Message = "Customer consent is required before this personal data can be saved.";
+                $type = "danger";
+            } elseif ($isDndContact) {
                 $Message = "Cannot add or update contact: Mobile number $mobile is permanently registered in Do-Not-Disturb (DND).";
                 $type = "danger";
             } else {
@@ -215,6 +220,7 @@ if (isset($_POST['submit'])) {
                 }
 
                 if (!$error) {
+                    dpdpRecordConsent($link, true, 'MANUAL_ADD', (string)($insertedMainId ?: $insertedTempId ?: ''), $userId, 1, $mobile);
                     if ($insertedMainId) {
                         logActivity($link, $userId, "INSERT", "Inserted into TBL_MAIN", (string)$insertedMainId, tn('TBL_MAIN'));
                     }
@@ -325,6 +331,14 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <?php endif; ?>
                             </div>
 
+                            <?php if (!$isEdit): ?>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input type="checkbox" name="terms_agreed" value="1" class="form-check-input" id="dpdpConsent" required>
+                                    <label class="form-check-label" for="dpdpConsent"><?= htmlspecialchars(dpdpPurposeText($link), ENT_QUOTES, 'UTF-8') ?></label>
+                                </div>
+                            </div>
+                            <?php endif; ?>
                             <div class="col-12">
                                 <label class="form-label" for="other_info">Additional Notes & Remarks</label>
                                 <textarea name="other_info" id="other_info" class="form-control" rows="3" placeholder="Lead background, customer timing preference, or call notes..."><?php echo htmlspecialchars($rowData['MAINDATABASE_OTHER_INFO'] ?? ''); ?></textarea>

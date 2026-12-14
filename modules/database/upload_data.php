@@ -6,6 +6,7 @@ if ($isAjaxUploadRequest) {
 require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/../../php_scripts/team_auth.php';
 require_once __DIR__ . '/../../php_scripts/super_admin.php';
+require_once __DIR__ . '/../../php_scripts/data_protection.php';
 
 if ($isAjaxUploadRequest && function_exists('api_init')) {
     api_init();
@@ -261,6 +262,7 @@ if (isset($_POST['import']) || isset($_POST['ajax_upload'])) {
         'target' => $target,
         'dryrun' => $dryrun ? 1 : 0,
         'has_header' => $has_header ? 1 : 0,
+        'original_name' => substr(basename((string)$file['name']), 0, 255),
         'header_index_map' => $header_index_map,
         'stats' => [
             'inserted' => 0,
@@ -489,6 +491,12 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
         $meta['status'] = 'complete';
         $meta['percent'] = 100;
         $meta['message'] = "Import finished. Inserted: {$stats['inserted']} | Duplicates skipped: {$stats['duplicates']} | Invalid: {$stats['invalid']}";
+        if (empty($meta['dryrun']) && empty($meta['consent_recorded']) && (int)($stats['inserted'] ?? 0) > 0) {
+            $consent = dpdpRecordConsent($link, true, 'CSV_UPLOAD', (string)($meta['original_name'] ?? 'csv'), (int)($meta['user_id'] ?? 0), (int)$stats['inserted'], null);
+            if (!empty($consent['ok'])) {
+                $meta['consent_recorded'] = 1;
+            }
+        }
     } else {
         $meta['message'] = "Processed {$meta['processed']} of {$meta['total']} rows...";
     }
@@ -1807,14 +1815,23 @@ include __DIR__ . '/../../php_scripts/header.php';
             </div>
             <div class="modal-body fs-xs lh-base">
                 <p class="text-secondary mb-3">By uploading customer contact records to this platform, you agree to the following data compliance conditions:</p>
+                <?php $dpdpPurpose = dpdpPurposeText($link); $dpdpContact = dpdpGrievance($link); ?>
+                <p class="mb-3"><?= htmlspecialchars($dpdpPurpose, ENT_QUOTES, 'UTF-8') ?></p>
                 <ol class="ps-3 mb-3 text-secondary">
-                    <li class="mb-2"><strong>Responsibility of Data Upload:</strong> I acknowledge that data uploaded to this platform is done entirely under organization compliance and consent guidelines.</li>
-                    <li class="mb-2"><strong>Customer Consent:</strong> I confirm that data has been collected legally with valid permissions for telecalling and contact activities.</li>
-                    <li class="mb-2"><strong>Prohibition of Misuse:</strong> I guarantee uploaded data will not be exported, transferred, or disclosed outside authorized business workflows.</li>
-                    <li class="mb-2"><strong>Data Protection &amp; Privacy:</strong> I confirm compliance with applicable telecom and data privacy regulations.</li>
-                    <li class="mb-2"><strong>Accuracy &amp; Verification:</strong> All contact data is subject to scrubbing, DND suppression, and internal duplicate checks upon upload.</li>
+                    <li class="mb-2"><strong>Purpose:</strong> The name, mobile number, and company are stored so this company can telephone the customer about its loan products.</li>
+                    <li class="mb-2"><strong>Customer consent:</strong> I confirm each customer has agreed to be contacted for that purpose.</li>
+                    <li class="mb-2"><strong>Customer rights:</strong> A customer may ask for access, correction, or erasure through the grievance contact.</li>
+                    <li class="mb-2"><strong>Do not call:</strong> Numbers already marked Do Not Call stay blocked.</li>
                 </ol>
-                <div class="text-muted border-top pt-2 mt-3">Effective Date: 01 January, 2025</div>
+                <div class="border-top pt-2 mt-3">
+                    <div class="fw-semibold">Grievance contact</div>
+                    <div class="text-secondary">
+                        <?= htmlspecialchars($dpdpContact['name'] !== '' ? $dpdpContact['name'] : 'Not set', ENT_QUOTES, 'UTF-8') ?>
+                        <?php if ($dpdpContact['email'] !== ''): ?> · <?= htmlspecialchars($dpdpContact['email'], ENT_QUOTES, 'UTF-8') ?><?php endif; ?>
+                        <?php if ($dpdpContact['phone'] !== ''): ?> · <?= htmlspecialchars($dpdpContact['phone'], ENT_QUOTES, 'UTF-8') ?><?php endif; ?>
+                    </div>
+                    <div class="text-muted mt-1">Notice version <?= htmlspecialchars(DPDP_NOTICE_VERSION, ENT_QUOTES, 'UTF-8') ?></div>
+                </div>
             </div>
             <div class="modal-footer bg-light py-2">
                 <button type="button" class="btn btn-primary btn-sm px-3" data-bs-dismiss="modal">I Understand &amp; Agree</button>

@@ -18,7 +18,9 @@ $isLeadsActive     = navActive(['sales_leads.php', 'lead_sheet.php', 'lead_pipel
 $isDataActive      = navActive(['data_management_main.php', 'data_management_temporary.php', 'upload_data.php', 'add_single_number.php', 'add_update_status.php', 'ViewDND.php', 'download_bach.php']);
 $isReportsActive   = navActive(['call_history.php', 'Reports.php', 'manage_activity.php']);
 $isUsersActive     = navActive(['users_view.php', 'users_add.php', 'teams_dashboard.php', 'team_members.php']);
-$isSettingsActive   = navActive(['settings.php', 'leads_customizer.php', 'api_settings.php']);
+$isSettingsActive   = navActive(['settings.php', 'leads_customizer.php', 'api_settings.php', 'data_protection.php']);
+$dpdpRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)(defined('USER_ROLE') ? USER_ROLE : '')) : '';
+$canDpdpDesk = in_array($dpdpRole, ['Super Admin', 'Admin', 'Manager', 'Supervisor', 'Back Office'], true);
 $isAdminControlActive = navActive(['permissions_manager.php', 'super_admin_panel.php']);
 
 if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActive && !$isUsersActive && !$isSettingsActive && !$isAdminControlActive) {
@@ -232,7 +234,7 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
         <?php endif; ?>
 
         <!-- 6a. Settings Section -->
-        <?php if (can('manage_api') || can('manage_settings') || isAdmin() || isManager()): ?>
+        <?php if (can('manage_api') || can('manage_settings') || isAdmin() || isManager() || $canDpdpDesk): ?>
         <div class="app-sidebar-section <?= $isSettingsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="settings">
             <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Settings" aria-expanded="<?= $isSettingsActive ? 'true' : 'false' ?>">
                 <div class="app-sidebar-section-header-left">
@@ -259,6 +261,12 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                     <a class="app-sidebar-link <?= navActive(['leads_customizer.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/leads_customizer.php') ?>" title="Leads Customizer">
                         <i class="bi bi-sliders co-purple"></i>
                         <span class="link-text">Leads Customizer</span>
+                    </a>
+                    <?php endif; ?>
+                    <?php if ($canDpdpDesk): ?>
+                    <a class="app-sidebar-link <?= navActive(['data_protection.php']) ? 'active' : '' ?>" href="<?= url('modules/settings/data_protection.php') ?>" title="Data Protection">
+                        <i class="bi bi-shield-check co-green"></i>
+                        <span class="link-text">Data Protection</span>
                     </a>
                     <?php endif; ?>
                 </div>

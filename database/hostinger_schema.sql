@@ -966,3 +966,37 @@ CREATE TRIGGER IF NOT EXISTS crm_notify_lead_update AFTER UPDATE ON leads_table 
 INSERT INTO crm_notification_events (lead_id, owner_id, actor_id, stage, assigned)
 SELECT NEW.lead_id, COALESCE(NEW.assigned_to,0), COALESCE(NEW.updated_by,0), COALESCE(NULLIF(NEW.login_case_status,''),NEW.lead_stage_new,''), NOT (OLD.assigned_to <=> NEW.assigned_to)
 WHERE NOT (OLD.assigned_to <=> NEW.assigned_to) OR NOT (OLD.login_case_status <=> NEW.login_case_status) OR NOT (OLD.lead_stage_new <=> NEW.lead_stage_new);
+
+CREATE TABLE IF NOT EXISTS `data_consents` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `purpose_text` text NOT NULL,
+  `notice_version` varchar(20) NOT NULL,
+  `source` enum('CSV_UPLOAD','MANUAL_ADD') NOT NULL,
+  `source_ref` varchar(255) DEFAULT NULL,
+  `mobile` varchar(15) DEFAULT NULL,
+  `row_count` int(11) NOT NULL DEFAULT 1,
+  `recorded_by` int(11) NOT NULL,
+  `recorded_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_consent_source` (`source`, `recorded_at`),
+  KEY `idx_consent_mobile` (`mobile`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `data_principal_requests` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `request_type` enum('ACCESS','CORRECTION','ERASURE') NOT NULL,
+  `mobile` varchar(15) NOT NULL,
+  `customer_name` varchar(150) DEFAULT NULL,
+  `correction_name` varchar(150) DEFAULT NULL,
+  `correction_company` varchar(200) DEFAULT NULL,
+  `status` enum('OPEN','COMPLETED','REJECTED') NOT NULL DEFAULT 'OPEN',
+  `notes` text DEFAULT NULL,
+  `result_json` longtext DEFAULT NULL,
+  `requested_by` int(11) NOT NULL,
+  `completed_by` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `completed_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_dpr_mobile` (`mobile`),
+  KEY `idx_dpr_status` (`status`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
