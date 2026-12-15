@@ -1127,8 +1127,7 @@ function getUserAdminBranchId(mysqli $link, int $userId): int
 
 function canBackOfficeAccessLead(mysqli $link, array $lead): bool
 {
-    $assignedTo = (int)($lead['assigned_to'] ?? 0);
-    return $assignedTo > 0 && in_array($assignedTo, getAccessibleUserIds($link), true);
+    return leadOwnedByActor($link, $lead);
 }
 
 function getLeadAuthorizedTeamOptions(mysqli $link): array
@@ -1187,7 +1186,11 @@ function getLeadAccessCondition(mysqli $link, string $alias = 'l'): ?string
     }
     if ($normRole === 'Back Office' || (function_exists('isBackOffice') && isBackOffice())) {
         $accessibleUserIds = getAccessibleUserIds($link);
-        $mine = empty($accessibleUserIds)
+        $accessibleUserIds[] = defined('USER_ID') ? (int)USER_ID : 0;
+        $accessibleUserIds = array_values(array_unique(array_filter(array_map('intval', $accessibleUserIds), static function (int $id): bool {
+            return $id > 0;
+        })));
+        $mine = $accessibleUserIds === []
             ? '1 = 0'
             : leadAssigneeOrCreatorCondition($alias, $accessibleUserIds);
         return "({$mine}) AND {$scope}";
@@ -1213,7 +1216,7 @@ function getOperationalLeadAccessCondition(mysqli $link, string $alias = 'l', ?i
         return '1=1';
     }
     if ($norm === 'Connector') {
-        return '(' . $alias . '.connector_user_id = ' . $userId . ')';
+        return '(' . $alias . '.connector_user_id = ' . $userId . ' OR ' . $alias . '.assigned_to = ' . $userId . ' OR ' . $alias . '.created_by = ' . $userId . ')';
     }
     $usingSession = $actorId === null && $actorRole === null && defined('USER_ID');
     if ($usingSession) {
@@ -1228,16 +1231,40 @@ function getOperationalLeadAccessCondition(mysqli $link, string $alias = 'l', ?i
     $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static function (int $id): bool {
         return $id > 0;
     })));
-    if ($ids === []) {
-        return '(' . $company . ')';
+    $own = "({$alias}.assigned_to = {$userId} OR {$alias}.created_by = {$userId})";
+    $parts = ['(' . $company . ')', $own];
+    if ($ids !== []) {
+        $parts[] = $alias . '.connector_user_id IN (' . implode(',', $ids) . ')';
     }
-    return '((' . $company . ') OR ' . $alias . '.connector_user_id IN (' . implode(',', $ids) . '))';
+    return '(' . implode(' OR ', $parts) . ')';
 }
 
 function leadAssigneeOrCreatorCondition(string $alias, array $userIds): string
 {
     $in = implode(',', array_map('intval', $userIds));
     return "({$alias}.assigned_to IN ({$in}) OR {$alias}.created_by IN ({$in}))";
+}
+
+function leadOwnedByActor(mysqli $link, array $lead): bool
+{
+    $userId = defined('USER_ID') ? (int)USER_ID : 0;
+    $assignedTo = (int)($lead['assigned_to'] ?? 0);
+    $createdBy = (int)($lead['created_by'] ?? 0);
+    $connectorId = (int)($lead['connector_user_id'] ?? 0);
+    if ($userId > 0 && ($assignedTo === $userId || $createdBy === $userId || $connectorId === $userId)) {
+        return true;
+    }
+    $accessibleUserIds = getAccessibleUserIds($link);
+    if ($assignedTo > 0 && in_array($assignedTo, $accessibleUserIds, true)) {
+        return true;
+    }
+    if ($createdBy > 0 && in_array($createdBy, $accessibleUserIds, true)) {
+        return true;
+    }
+    return $link
+        && function_exists('canModifyConnectorLead')
+        && $connectorId > 0
+        && canModifyConnectorLead($link, $lead, $userId, defined('USER_ROLE') ? (string)USER_ROLE : '');
 }
 
 function leadSalesSheetCaseSql(string $alias = 'l'): string
@@ -1335,34 +1362,12 @@ function canEditLead(array $lead): bool
     if (isSuperAdmin()) {
         return true;
     }
-
-    $assignedTo = (int)($lead['assigned_to'] ?? 0);
-    global $link;
-
     $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
     if ($normRole === 'Admin') {
         return true;
     }
-    if ($normRole === 'Back Office' || (function_exists('isBackOffice') && isBackOffice())) {
-        return $link ? canBackOfficeAccessLead($link, $lead) : false;
-    }
-
-    if ($assignedTo === (int)USER_ID || ($assignedTo <= 0 && (int)($lead['created_by'] ?? 0) === (int)USER_ID)) {
-        return true;
-    }
-
-    if ($link && $assignedTo > 0) {
-        $accessibleUserIds = getAccessibleUserIds($link);
-        if (!empty($accessibleUserIds) && in_array($assignedTo, $accessibleUserIds, true)) {
-            return true;
-        }
-    }
-
-    if ($link && function_exists('canModifyConnectorLead') && (int)($lead['connector_user_id'] ?? 0) > 0 && canModifyConnectorLead($link, $lead, (int)USER_ID, (string)USER_ROLE)) {
-        return true;
-    }
-
-    return false;
+    global $link;
+    return $link ? leadOwnedByActor($link, $lead) : false;
 }
 
 function canViewLead(mysqli $link, array $lead): bool
@@ -1370,32 +1375,11 @@ function canViewLead(mysqli $link, array $lead): bool
     if (isSuperAdmin()) {
         return true;
     }
-
-    $assignedTo = (int)($lead['assigned_to'] ?? 0);
     $normRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)USER_ROLE) : (string)USER_ROLE;
     if ($normRole === 'Admin') {
         return true;
     }
-    if ($normRole === 'Back Office' || (function_exists('isBackOffice') && isBackOffice())) {
-        return canBackOfficeAccessLead($link, $lead);
-    }
-
-    if ($assignedTo === (int)USER_ID || ($assignedTo <= 0 && (int)($lead['created_by'] ?? 0) === (int)USER_ID)) {
-        return true;
-    }
-
-    if ($assignedTo > 0) {
-        $accessibleUserIds = getAccessibleUserIds($link);
-        if (!empty($accessibleUserIds) && in_array($assignedTo, $accessibleUserIds, true)) {
-            return true;
-        }
-    }
-
-    if (function_exists('canModifyConnectorLead') && (int)($lead['connector_user_id'] ?? 0) > 0 && canModifyConnectorLead($link, $lead, (int)USER_ID, (string)USER_ROLE)) {
-        return true;
-    }
-
-    return false;
+    return leadOwnedByActor($link, $lead);
 }
 
 function canPullToTray(array $lead): bool

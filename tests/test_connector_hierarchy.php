@@ -139,6 +139,36 @@ if (!$connectorSee || !$connectorSee->fetch_assoc()) {
     connector_fail('connector cannot see their own lead on the sheet');
 }
 
+$outsideName = 'Outside Connector';
+$outsideMobile = '83333' . substr($suffix, 0, 5);
+$outsideLogin = 'outside' . $suffix . '@example.test';
+$outsidePass = 'x';
+$outsideRole = 'Connector';
+$insertOutside = $link->prepare('INSERT INTO ' . tn('TBL_USERS') . ' (NAME, MOBILE, LOGIN_ID, EMAIL, PASSWORD, ROLE, STATUS) VALUES (?, ?, ?, ?, ?, ?, \'Active\')');
+$insertOutside->bind_param('ssssss', $outsideName, $outsideMobile, $outsideLogin, $outsideLogin, $outsidePass, $outsideRole);
+if (!$insertOutside->execute()) {
+    connector_fail('outside connector insert: ' . $insertOutside->error);
+}
+$outsideId = (int)$link->insert_id;
+$insertOutside->close();
+$owned = $link->prepare('INSERT INTO ' . tn('TBL_LEADS') . ' (NAME, MOBILE, connector_user_id, connector_payout_percent, assigned_to, created_by) VALUES (?, ?, ?, 1.00, ?, ?)');
+$ownedName = 'Officer Connector File';
+$ownedMobile = '82222' . substr($suffix, 0, 5);
+$owned->bind_param('ssiii', $ownedName, $ownedMobile, $outsideId, $users['other'], $users['other']);
+if (!$owned->execute()) {
+    connector_fail('owned lead insert: ' . $owned->error);
+}
+$ownedId = (int)$link->insert_id;
+$owned->close();
+$ownedSee = $link->query('SELECT lead_id FROM ' . tn('TBL_LEADS') . " l WHERE l.lead_id = {$ownedId} AND ({$otherSql})");
+if (!$ownedSee || !$ownedSee->fetch_assoc()) {
+    connector_fail('officer cannot open a connector lead assigned to them');
+}
+$ownedOther = $link->query('SELECT lead_id FROM ' . tn('TBL_LEADS') . " l WHERE l.lead_id = {$ownedId} AND ({$officerSql})");
+if ($ownedOther && $ownedOther->fetch_assoc()) {
+    connector_fail('unrelated officer can open a connector lead assigned to someone else');
+}
+
 syncConnectorLeadOwner($link, $leadId, $users['other']);
 $cleared = connectorLeadById($link, $leadId, true);
 if ((int)($cleared['connector_user_id'] ?? 0) !== 0) {

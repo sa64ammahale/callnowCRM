@@ -721,10 +721,14 @@ function getHierarchyLeadFilterSQL(mysqli $link, int $actorId, string $actorRole
 
     if ($normRole === 'Back Office') {
         $accessible = getAuthorizedUserIds($link, $actorId, $actorRole, $userTeamId);
+        $accessible[] = (int)$actorId;
+        $accessible = array_values(array_unique(array_filter(array_map('intval', $accessible), static function (int $id): bool {
+            return $id > 0;
+        })));
         if (empty($accessible)) {
             return '1 = 0';
         }
-        $in = implode(',', array_map('intval', $accessible));
+        $in = implode(',', $accessible);
         return "({$alias}.assigned_to IN ({$in}) OR {$alias}.created_by IN ({$in})) AND {$scope}";
     }
 
