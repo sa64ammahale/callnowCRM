@@ -33,7 +33,11 @@ $activeTab = strtolower(trim((string)($persistedLr['tab'] ?? 'overview')));
 if (!in_array($activeTab, $validTabs, true)) {
     $activeTab = 'overview';
 }
-$canSeeConnectorReport = function_exists('viewerCanSeeAllConnectors') && viewerCanSeeAllConnectors((string)USER_ROLE, (int)USER_ID);
+$canManageConnectorAccounts = function_exists('viewerCanSeeAllConnectors') && viewerCanSeeAllConnectors((string)USER_ROLE, (int)USER_ID);
+$assignedConnectorIds = (!$canManageConnectorAccounts && function_exists('userManagesAssignedConnector') && userManagesAssignedConnector($link, (int)USER_ID, (string)USER_ROLE))
+    ? visibleConnectorIds($link, (int)USER_ID, (string)USER_ROLE)
+    : [];
+$canSeeConnectorReport = $canManageConnectorAccounts || $assignedConnectorIds !== [];
 if ($activeTab === 'connectors' && !$canSeeConnectorReport) {
     $activeTab = 'overview';
 }
@@ -93,7 +97,7 @@ $filters = [
 $canExport = can('export_data');
 $connectorReport = ['connectors' => [], 'leads' => []];
 if ($canSeeConnectorReport) {
-    $connectorReport = fetchConnectorLeadReport($link, $filters);
+    $connectorReport = fetchConnectorLeadReport($link, $filters, $canManageConnectorAccounts ? null : $assignedConnectorIds);
 }
 $caseStatusMeta = loginCaseStatusMeta();
 
@@ -317,17 +321,24 @@ if (isset($_GET['export'])) {
         ];
         $leadRows = [];
         foreach ($connectorReport['leads'] as $leadRow) {
-            $leadRows[] = [
+            $line = [
                 $leadRow['connector_name'],
                 $leadRow['name'],
                 $leadRow['mobile'],
                 $leadRow['stage'],
-                $leadRow['payout'],
             ];
+            if ($canManageConnectorAccounts) {
+                $line[] = $leadRow['payout'];
+            }
+            $leadRows[] = $line;
+        }
+        $leadHeaders = ['Connector', 'Customer', 'Mobile', 'Stage'];
+        if ($canManageConnectorAccounts) {
+            $leadHeaders[] = 'Payout %';
         }
         $exportTables[] = [
             'title' => 'Connector Leads',
-            'headers' => ['Connector', 'Customer', 'Mobile', 'Stage', 'Payout %'],
+            'headers' => $leadHeaders,
             'rows' => $leadRows,
         ];
     }
@@ -1687,7 +1698,9 @@ include __DIR__ . '/../../php_scripts/header.php';
     <div class="card shadow-sm">
         <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
             <span class="fw-semibold">Connector leads</span>
+            <?php if ($canManageConnectorAccounts): ?>
             <span class="text-muted small">Payout percent is stored on each lead. No payable amount is calculated.</span>
+            <?php endif; ?>
         </div>
         <div class="card-body p-0">
             <?php if ($connectorReport['leads'] === []): ?>
@@ -1701,7 +1714,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <th>Customer</th>
                                 <th>Mobile</th>
                                 <th>Stage</th>
-                                <th class="text-end">Payout %</th>
+                                <?php if ($canManageConnectorAccounts): ?><th class="text-end">Payout %</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody>
@@ -1713,7 +1726,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 </td>
                                 <td><?= htmlspecialchars((string)$leadRow['mobile'], ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string)$leadRow['stage'], ENT_QUOTES, 'UTF-8') ?></td>
-                                <td class="text-end"><?= htmlspecialchars((string)$leadRow['payout'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <?php if ($canManageConnectorAccounts): ?><td class="text-end"><?= htmlspecialchars((string)$leadRow['payout'], ENT_QUOTES, 'UTF-8') ?></td><?php endif; ?>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>

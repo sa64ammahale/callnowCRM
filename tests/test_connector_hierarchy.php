@@ -109,6 +109,16 @@ if ((float)$rated['connector_payout_percent'] !== 2.5) {
     connector_fail('rate was not changed to 2.5');
 }
 
+if (!userManagesAssignedConnector($link, $users['officer'], 'Officer')) {
+    connector_fail('seated officer was not treated as managing the connector');
+}
+if (userManagesAssignedConnector($link, $users['other'], 'Officer')) {
+    connector_fail('unseated officer was treated as managing a connector');
+}
+if (userManagesAssignedConnector($link, $users['connector'], 'Connector')) {
+    connector_fail('the connector login was treated as a seat manager');
+}
+
 if (getHierarchyLeadFilterSQL($link, $users['connector'], 'Connector') !== '1=0') {
     connector_fail('connector company filter was not empty');
 }

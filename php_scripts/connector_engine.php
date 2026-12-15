@@ -205,6 +205,15 @@ function userHasConnectorSeat(mysqli $link, int $userId, string $role): bool
     return visibleConnectorIds($link, $userId, $role) !== [];
 }
 
+function userManagesAssignedConnector(mysqli $link, int $userId, string $role): bool
+{
+    $norm = function_exists('getNormalizedRole') ? getNormalizedRole($role) : $role;
+    if (!in_array($norm, ['Manager', 'Supervisor', 'Officer', 'Back Office'], true)) {
+        return false;
+    }
+    return visibleConnectorIds($link, $userId, $role) !== [];
+}
+
 function canViewConnector(mysqli $link, int $connectorId, int $userId, string $role): bool
 {
     return $connectorId > 0 && in_array($connectorId, visibleConnectorIds($link, $userId, $role), true);

@@ -21,8 +21,12 @@ $isUsersActive     = navActive(['users_view.php', 'users_add.php', 'teams_dashbo
 $isSettingsActive   = navActive(['settings.php', 'leads_customizer.php', 'api_settings.php', 'data_protection.php']);
 $isConnectorsActive = navActive(['connector_accounts.php', 'connector_account.php'])
     || ($current === 'leads_reports.php' && strtolower((string)($_GET['tab'] ?? '')) === 'connectors');
-$canOpenConnectors = function_exists('viewerCanSeeAllConnectors')
-    && viewerCanSeeAllConnectors((string)(defined('USER_ROLE') ? USER_ROLE : ''), (int)(defined('USER_ID') ? USER_ID : 0));
+$connectorMenuRole = (string)(defined('USER_ROLE') ? USER_ROLE : '');
+$connectorMenuUserId = (int)(defined('USER_ID') ? USER_ID : 0);
+$canManageConnectorAccounts = function_exists('viewerCanSeeAllConnectors')
+    && viewerCanSeeAllConnectors($connectorMenuRole, $connectorMenuUserId);
+$canOpenConnectors = $canManageConnectorAccounts
+    || (isset($link) && function_exists('userManagesAssignedConnector') && userManagesAssignedConnector($link, $connectorMenuUserId, $connectorMenuRole));
 $dpdpRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)(defined('USER_ROLE') ? USER_ROLE : '')) : '';
 $canDpdpDesk = in_array($dpdpRole, ['Super Admin', 'Admin', 'Manager', 'Supervisor', 'Back Office'], true);
 $isAdminControlActive = navActive(['permissions_manager.php', 'super_admin_panel.php']);
@@ -124,10 +128,12 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             </button>
             <div class="app-sidebar-section-collapse">
                 <div class="app-sidebar-section-links">
+                    <?php if ($canManageConnectorAccounts): ?>
                     <a class="app-sidebar-link <?= navActive(['connector_accounts.php', 'connector_account.php']) ? 'active' : '' ?>" href="<?= url('modules/connectors/connector_accounts.php') ?>" title="Connector accounts">
                         <i class="bi bi-people co-amber"></i>
                         <span class="link-text">Accounts</span>
                     </a>
+                    <?php endif; ?>
                     <a class="app-sidebar-link <?= ($current === 'leads_reports.php' && strtolower((string)($_GET['tab'] ?? '')) === 'connectors') ? 'active' : '' ?>" href="<?= url('modules/leads/leads_reports.php') ?>?tab=connectors" title="Connector reports">
                         <i class="bi bi-bar-chart co-blue"></i>
                         <span class="link-text">Reports</span>

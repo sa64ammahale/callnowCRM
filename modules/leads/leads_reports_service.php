@@ -495,15 +495,27 @@ function fetchLeadsReportPivot(mysqli $link, string $rowAxis, array $filters = [
     ];
 }
 
-function fetchConnectorLeadReport(mysqli $link, array $filters): array
+function fetchConnectorLeadReport(mysqli $link, array $filters, ?array $onlyConnectorIds = null): array
 {
     if (function_exists('ensureConnectorSchema')) {
         ensureConnectorSchema($link);
+    }
+    $allowed = null;
+    if ($onlyConnectorIds !== null) {
+        $allowed = array_values(array_unique(array_filter(array_map('intval', $onlyConnectorIds), static function (int $id): bool {
+            return $id > 0;
+        })));
+        if ($allowed === []) {
+            return ['connectors' => [], 'leads' => []];
+        }
     }
     $byId = [];
     $accounts = function_exists('listConnectorAccounts') ? listConnectorAccounts($link) : [];
     foreach ($accounts as $account) {
         $id = (int)$account['user_id'];
+        if ($allowed !== null && !in_array($id, $allowed, true)) {
+            continue;
+        }
         $byId[$id] = [
             'user_id' => $id,
             'name' => (string)$account['NAME'],
@@ -516,6 +528,9 @@ function fetchConnectorLeadReport(mysqli $link, array $filters): array
     }
     $dateCfg = getLeadDateFilterConfig((string)($filters['range'] ?? 'this_month'), (string)($filters['from'] ?? ''), (string)($filters['to'] ?? ''), 'l');
     $where = ['l.connector_user_id IS NOT NULL', 'l.connector_user_id <> 0'];
+    if ($allowed !== null) {
+        $where[] = 'l.connector_user_id IN (' . implode(',', $allowed) . ')';
+    }
     if (!empty($dateCfg['sql']) && $dateCfg['sql'] !== '1=1') {
         $where[] = $dateCfg['sql'];
     }
