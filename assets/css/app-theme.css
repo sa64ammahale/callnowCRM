@@ -1813,13 +1813,19 @@ body[data-sidebar="collapsed"] .app-sidebar {
 }
 
 .app-sidebar-footer .app-sidebar-link {
+    width: 100%;
+    min-width: 0;
     padding-left: 0.55rem;
-    flex: 1 1 auto;
+    padding-right: 0.45rem;
+    overflow: hidden;
+}
+.app-sidebar-footer .app-sidebar-link .link-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
     min-width: 0;
 }
 .app-sidebar-footer .app-sidebar-link.text-danger {
     color: #B91C1C;
-    flex: 0 0 auto;
 }
 .app-sidebar-footer .app-sidebar-link.text-danger i {
     color: #DC2626;
@@ -1830,13 +1836,13 @@ body[data-sidebar="collapsed"] .app-sidebar {
     background-size: 100% 1px;
     background-repeat: no-repeat;
     background-position: 0 0;
-    padding: 0.65rem 0.7rem 0.55rem;
+    padding: 0.4rem 0.45rem 0.35rem;
     flex-shrink: 0;
     background: #FFFFFF;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.1rem;
 }
 
 body[data-sidebar="collapsed"] .app-sidebar-brand .brand-title-wrap,
