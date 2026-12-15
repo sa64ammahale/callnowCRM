@@ -72,30 +72,6 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             </div>
         </div>
 
-        <?php if ($canOpenConnectors): ?>
-        <div class="app-sidebar-section <?= $isConnectorsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="connectors">
-            <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Connectors" aria-expanded="<?= $isConnectorsActive ? 'true' : 'false' ?>">
-                <div class="app-sidebar-section-header-left">
-                    <i class="bi bi-person-badge section-icon"></i>
-                    <span class="app-sidebar-section-label">Connectors</span>
-                </div>
-                <i class="bi bi-chevron-down section-caret"></i>
-            </button>
-            <div class="app-sidebar-section-collapse">
-                <div class="app-sidebar-section-links">
-                    <a class="app-sidebar-link <?= navActive(['connector_accounts.php', 'connector_account.php']) ? 'active' : '' ?>" href="<?= url('modules/connectors/connector_accounts.php') ?>" title="Connector accounts">
-                        <i class="bi bi-people co-amber"></i>
-                        <span class="link-text">Accounts</span>
-                    </a>
-                    <a class="app-sidebar-link <?= ($current === 'leads_reports.php' && strtolower((string)($_GET['tab'] ?? '')) === 'connectors') ? 'active' : '' ?>" href="<?= url('modules/leads/leads_reports.php') ?>?tab=connectors" title="Connector reports">
-                        <i class="bi bi-bar-chart co-blue"></i>
-                        <span class="link-text">Reports</span>
-                    </a>
-                </div>
-            </div>
-        </div>
-        <?php endif; ?>
-
         <!-- 2. Leads & Pipeline Section -->
         <?php if (can('view_sales_leads') || can('view_login_sheet') || can('view_leads_reports') || can('view_reports')): ?>
         <div class="app-sidebar-section <?= $isLeadsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="leads">
@@ -132,6 +108,30 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
                         <span class="link-text">+ Add New Lead</span>
                     </a>
                     <?php endif; ?>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <?php if ($canOpenConnectors): ?>
+        <div class="app-sidebar-section <?= $isConnectorsActive ? 'is-open is-active' : 'is-collapsed' ?>" data-section="connectors">
+            <button type="button" class="app-sidebar-section-header" onclick="toggleSidebarSection(this, event)" title="Connectors" aria-expanded="<?= $isConnectorsActive ? 'true' : 'false' ?>">
+                <div class="app-sidebar-section-header-left">
+                    <i class="bi bi-person-badge section-icon"></i>
+                    <span class="app-sidebar-section-label">Connectors</span>
+                </div>
+                <i class="bi bi-chevron-down section-caret"></i>
+            </button>
+            <div class="app-sidebar-section-collapse">
+                <div class="app-sidebar-section-links">
+                    <a class="app-sidebar-link <?= navActive(['connector_accounts.php', 'connector_account.php']) ? 'active' : '' ?>" href="<?= url('modules/connectors/connector_accounts.php') ?>" title="Connector accounts">
+                        <i class="bi bi-people co-amber"></i>
+                        <span class="link-text">Accounts</span>
+                    </a>
+                    <a class="app-sidebar-link <?= ($current === 'leads_reports.php' && strtolower((string)($_GET['tab'] ?? '')) === 'connectors') ? 'active' : '' ?>" href="<?= url('modules/leads/leads_reports.php') ?>?tab=connectors" title="Connector reports">
+                        <i class="bi bi-bar-chart co-blue"></i>
+                        <span class="link-text">Reports</span>
+                    </a>
                 </div>
             </div>
         </div>
