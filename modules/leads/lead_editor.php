@@ -178,6 +178,27 @@ if ($isCreateMode) {
         exit;
     }
 
+    $currentAssigneeId = (int)($lead['assigned_to'] ?? 0);
+    $assigneeKnown = false;
+    foreach ($TBL_USERS as $assignableUser) {
+        if ((int)$assignableUser['ID'] === $currentAssigneeId) {
+            $assigneeKnown = true;
+            break;
+        }
+    }
+    if ($currentAssigneeId > 0 && !$assigneeKnown) {
+        $assigneeStmt = mysqli_prepare($link, 'SELECT ID, NAME, LOGIN_ID, ROLE, TEAM_ID FROM ' . tn('TBL_USERS') . ' WHERE ID = ? LIMIT 1');
+        if ($assigneeStmt) {
+            mysqli_stmt_bind_param($assigneeStmt, 'i', $currentAssigneeId);
+            mysqli_stmt_execute($assigneeStmt);
+            $assigneeRow = mysqli_stmt_get_result($assigneeStmt)->fetch_assoc();
+            mysqli_stmt_close($assigneeStmt);
+            if ($assigneeRow) {
+                $TBL_USERS[] = $assigneeRow;
+            }
+        }
+    }
+
     $canEdit = canEditLead($lead);
     $canDeleteLead = canDeleteLeadsByRole() && canViewLead($link, $lead);
     $canPull = canPullToTray($lead);

@@ -1086,7 +1086,7 @@ function canAssignLeadToUserId(mysqli $link, int $targetUserId, bool $isCreateMo
 
 function canEditLeadAssignment(bool $isCreateMode = false): bool
 {
-    if ($isCreateMode && function_exists('isBackOffice') && isBackOffice()) {
+    if (function_exists('isBackOffice') && isBackOffice()) {
         return true;
     }
     return isAdmin() || isManager() || isSupervisor() || isSuperAdmin();

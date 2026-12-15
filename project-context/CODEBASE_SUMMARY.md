@@ -56,6 +56,7 @@ The remaining workspace tests cover login and daily schema repair and nullable c
 ## Back Office administration
 - The User Directory stores role name and ID together and commits user details and Back Office manager assignments in one transaction. Clearing all selected managers clears the primary manager.
 - Back Office accounts stay outside operational teams. Only the owning branch Admin can change their role, manager access, or individual permissions. The shared Back Office permission baseline is read-only in Access Control.
+- A Back Office user can change the lead owner while editing, but only to a person in that Back Office hierarchy. The transfer is stored in the activity log with the previous owner and the new owner.
 - Role changes into or out of Back Office in the hub clear the old manager, supervisor, team and Back Office grants. Saving the same role preserves branch assignments. Sales and login sheet permission seeding preserves existing grant values.
 
 ## Shared CRM typography and stage timeline

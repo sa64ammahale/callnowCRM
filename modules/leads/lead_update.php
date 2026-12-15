@@ -465,6 +465,22 @@ try {
             mysqli_stmt_execute($asgStmt);
             mysqli_stmt_close($asgStmt);
         }
+        $ownerNames = [];
+        $ownerIds = array_values(array_filter([$prevAssignedTo, $assignedTo], static function (int $id): bool {
+            return $id > 0;
+        }));
+        if ($ownerIds !== []) {
+            $ownerIn = implode(',', array_map('intval', $ownerIds));
+            $ownerRes = mysqli_query($link, 'SELECT ID, NAME FROM ' . tn('TBL_USERS') . " WHERE ID IN ({$ownerIn})");
+            while ($ownerRes && ($ownerRow = mysqli_fetch_assoc($ownerRes))) {
+                $ownerNames[(int)$ownerRow['ID']] = (string)$ownerRow['NAME'];
+            }
+        }
+        $fromLabel = $ownerNames[$prevAssignedTo] ?? 'Unassigned';
+        $toLabel = $ownerNames[$assignedTo] ?? 'Unassigned';
+        if (function_exists('logActivity')) {
+            logActivity($link, (int)USER_ID, 'ASSIGN', 'Transferred lead #' . $leadId . ' from ' . $fromLabel . ' to ' . $toLabel, (string)$leadId, tn('TBL_LEADS'));
+        }
     }
 
     logActivity(
