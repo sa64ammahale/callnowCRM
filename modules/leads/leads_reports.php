@@ -640,15 +640,15 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 .lr-filter-open .lr-filter-row {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.3rem;
     width: 100%;
     overflow: visible;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     border-radius: 10px;
-    padding: 0.55rem 0.65rem;
+    padding: 0.32rem 0.4rem;
 }
 [data-bs-theme="dark"] .lr-filter-open .lr-filter-row {
     background: #0f172a;
@@ -678,21 +678,32 @@ include __DIR__ . '/../../php_scripts/header.php';
     white-space: nowrap;
 }
 .lr-filter-card .crm-filter-date-col .form-select,
-.lr-filter-card .crm-filter-date-col .form-control {
-    width: 168px !important;
-    min-width: 148px;
-    max-width: 190px;
+.lr-filter-card .crm-filter-date-col .form-control,
+.lr-filter-open .crm-filter-date-col .form-select,
+.lr-filter-open .crm-filter-date-col .form-control {
+    width: 112px !important;
+    min-width: 0;
+    max-width: 124px;
+    height: 28px;
+    min-height: 28px;
+    font-size: 0.72rem;
+    padding-top: 0.05rem;
+    padding-bottom: 0.05rem;
+}
+.lr-filter-open .crm-filter-date-col .crm-filter-section-hdr {
+    font-size: 0.68rem;
+    gap: 0.2rem;
 }
 .lr-filter-fields {
-    flex: 1 1 340px;
+    flex: 1 1 auto;
     min-width: 0;
     overflow: visible;
 }
 .lr-filter-fields .crm-filter-2x2 {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.28rem;
     width: 100%;
     overflow: visible;
 }
@@ -700,9 +711,15 @@ include __DIR__ . '/../../php_scripts/header.php';
 .lr-filter-card .crm-filter-2x2 .ls-ms-btn,
 .lr-filter-open .crm-filter-2x2 .ls-ms-filter,
 .lr-filter-open .crm-filter-2x2 .ls-ms-btn {
-    flex: 0 0 auto;
-    min-width: 130px;
-    max-width: 188px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 132px;
+    height: 28px;
+    min-height: 28px;
+    font-size: 0.72rem;
+    padding: 0 0.4rem;
+    gap: 0.25rem;
+    border-radius: 8px;
 }
 .lr-filter-open .ls-ms-filter {
     position: static;
@@ -718,21 +735,32 @@ include __DIR__ . '/../../php_scripts/header.php';
     flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.35rem;
+    gap: 0.25rem;
     margin-left: auto;
     padding-left: 0;
     background: transparent;
 }
-.lr-filter-card .lr-export-group {
+.lr-filter-card .lr-export-group,
+.lr-filter-open .lr-export-group {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.25rem;
     flex-wrap: nowrap;
 }
-.lr-filter-actions .btn,
-.lr-filter-card .lr-export-group .btn {
-    height: 34px;
-    min-height: 34px;
+.lr-filter-open .lr-filter-actions .btn,
+.lr-filter-card .lr-export-group .btn,
+.lr-filter-open .lr-export-group .btn {
+    height: 28px;
+    min-height: 28px;
+    font-size: 0.72rem;
+    padding: 0 0.45rem;
+    border-radius: 8px;
+}
+@media (max-width: 1199.98px) {
+    .lr-filter-open .lr-filter-row,
+    .lr-filter-fields .crm-filter-2x2 {
+        flex-wrap: wrap;
+    }
 }
 @media (max-width: 991.98px) {
     .lr-filter-open .lr-filter-actions,
