@@ -3,7 +3,7 @@ require_once __DIR__ . '/_context.php';
 
 if (!$canManageAccounts) {
     http_response_code(403);
-    exit('Only Admin and Super Admin can add or edit a connector.');
+    exit('You do not have permission to add or edit a connector.');
 }
 
 $accountId = (int)($_GET['account'] ?? $_POST['user_id'] ?? 0);
@@ -16,6 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = 'Invalid session token.';
         $messageType = 'danger';
     } else {
+        $beforeAccount = $account;
         $savedAccount = saveConnectorAccount($link, $_POST, $viewerId);
         if (empty($savedAccount['ok'])) {
             $message = (string)($savedAccount['message'] ?? 'The connector account could not be saved.');
@@ -23,8 +24,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $accountId = (int)($_POST['user_id'] ?? 0);
             $account = $accountId > 0 ? connectorAccount($link, $accountId) : null;
         } else {
+            $savedId = (int)$savedAccount['user_id'];
+            $afterAccount = connectorAccount($link, $savedId);
+            $savedName = (string)($afterAccount['NAME'] ?? '');
+            $savedMobile = (string)($afterAccount['MOBILE'] ?? '');
+            if (!$beforeAccount) {
+                $logDetails = 'Added connector ' . $savedName . ' (#' . $savedId . '), mobile ' . $savedMobile . '.';
+                $logType = 'INSERT';
+            } else {
+                $oldMobile = (string)($beforeAccount['MOBILE'] ?? '');
+                $mobileNote = $oldMobile === $savedMobile
+                    ? 'Mobile ' . $savedMobile . '.'
+                    : 'Mobile ' . $oldMobile . ' changed to ' . $savedMobile . '.';
+                $logDetails = 'Updated connector ' . $savedName . ' (#' . $savedId . '). ' . $mobileNote;
+                $logType = 'UPDATE';
+            }
+            if (function_exists('logActivity')) {
+                logActivity($link, $viewerId, $logType, $logDetails, (string)$savedId, tn('TBL_USERS'));
+            }
             header('Location: ' . connectorPageUrl('connector_account.php', [
-                'account' => (int)$savedAccount['user_id'],
+                'account' => $savedId,
                 'saved' => 1,
             ]));
             exit;
@@ -42,7 +61,7 @@ if ($accountId > 0 && !$account && $message === '') {
 
 $draft = [
     'NAME' => (string)($account['NAME'] ?? ''),
-    'MOBILE' => (string)($account['MOBILE'] ?? ''),
+    'MOBILE' => '',
     'LOGIN_ID' => (string)($account['LOGIN_ID'] ?? ''),
     'STATUS' => (string)($account['STATUS'] ?? 'Active'),
     'manager_id' => (int)($account['manager_id'] ?? 0),
@@ -133,8 +152,13 @@ $showForm = $accountId === 0 || $account;
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="connector_mobile">Mobile</label>
-                            <input class="form-control" id="connector_mobile" name="mobile" required inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" value="<?= connectorEsc($draft['MOBILE']) ?>">
-                            <div class="form-text">10-digit Indian mobile, starting with 6, 7, 8, or 9.</div>
+                            <div class="input-group">
+                                <input class="form-control" id="connector_mobile" name="mobile" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" value="<?= connectorEsc($draft['MOBILE']) ?>" placeholder="<?= $account ? 'Hidden' : '' ?>" <?= $account ? '' : 'required' ?>>
+                                <?php if ($account): ?>
+                                <button class="btn btn-outline-secondary js-view-connector-mobile" type="button" data-user="<?= (int)$account['user_id'] ?>">View</button>
+                                <?php endif; ?>
+                            </div>
+                            <div class="form-text"><?= $account ? 'Hidden until View. Leave blank to keep the current number.' : '10-digit Indian mobile, starting with 6, 7, 8, or 9.' ?></div>
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="connector_login">Login email</label>
@@ -184,4 +208,26 @@ $showForm = $accountId === 0 || $account;
     </form>
     <?php endif; ?>
 </div>
+<input type="hidden" id="connectorCsrf" value="<?= connectorEsc($_SESSION['csrf_token'] ?? '') ?>">
+<script>
+document.querySelectorAll('.js-view-connector-mobile').forEach(function (button) {
+    button.addEventListener('click', function () {
+        var body = new URLSearchParams();
+        body.set('csrf_token', document.getElementById('connectorCsrf').value);
+        body.set('user_id', button.getAttribute('data-user') || '');
+        fetch(<?= json_encode(url('modules/connectors/connector_mobile.php')) ?>, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+        }).then(function (response) { return response.json(); }).then(function (data) {
+            if (!data || !data.ok) {
+                return;
+            }
+            var field = document.getElementById('connector_mobile');
+            if (field) field.value = data.mobile;
+            button.remove();
+        });
+    });
+});
+</script>
 <?php include __DIR__ . '/../../php_scripts/footer.php'; ?>

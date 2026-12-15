@@ -23,8 +23,8 @@ $isConnectorsActive = navActive(['connector_accounts.php', 'connector_account.ph
     || ($current === 'leads_reports.php' && strtolower((string)($_GET['tab'] ?? '')) === 'connectors');
 $connectorMenuRole = (string)(defined('USER_ROLE') ? USER_ROLE : '');
 $connectorMenuUserId = (int)(defined('USER_ID') ? USER_ID : 0);
-$canManageConnectorAccounts = function_exists('viewerCanSeeAllConnectors')
-    && viewerCanSeeAllConnectors($connectorMenuRole, $connectorMenuUserId);
+$canManageConnectorAccounts = function_exists('userCanManageConnectorAccounts')
+    && userCanManageConnectorAccounts($connectorMenuRole, $connectorMenuUserId);
 $canOpenConnectors = $canManageConnectorAccounts
     || (isset($link) && function_exists('userManagesAssignedConnector') && userManagesAssignedConnector($link, $connectorMenuUserId, $connectorMenuRole));
 $dpdpRole = function_exists('getNormalizedRole') ? getNormalizedRole((string)(defined('USER_ROLE') ? USER_ROLE : '')) : '';

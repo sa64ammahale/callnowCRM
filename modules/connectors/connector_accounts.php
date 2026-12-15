@@ -3,7 +3,7 @@ require_once __DIR__ . '/_context.php';
 
 if (!$canManageAccounts) {
     http_response_code(403);
-    exit('Only Admin and Super Admin can open connector accounts.');
+    exit('You do not have permission to open connector accounts.');
 }
 
 $search = trim((string)($_GET['q'] ?? ''));
@@ -147,7 +147,10 @@ $actions = '<a class="btn btn-primary btn-sm" href="' . connectorEsc($addUrl) . 
                                         <div class="fw-medium"><?= connectorEsc($row['NAME']) ?></div>
                                     </div>
                                 </td>
-                                <td><?= connectorEsc($row['MOBILE']) ?></td>
+                                <td class="text-nowrap">
+                                    <span class="text-muted js-connector-mobile">Hidden</span>
+                                    <button class="btn btn-sm btn-outline-secondary ms-1 js-view-connector-mobile" type="button" data-user="<?= $uid ?>">View</button>
+                                </td>
                                 <td><?= connectorEsc($row['LOGIN_ID']) ?></td>
                                 <td><span class="badge bg-<?= connectorStatusClass($statusName) ?>-subtle text-<?= connectorStatusClass($statusName) ?> border"><?= connectorEsc($statusName) ?></span></td>
                                 <td><?= $seatCell($row['manager_name'] ?? '') ?></td>
@@ -168,4 +171,32 @@ $actions = '<a class="btn btn-primary btn-sm" href="' . connectorEsc($addUrl) . 
         </div>
     </div>
 </div>
+<input type="hidden" id="connectorCsrf" value="<?= connectorEsc($_SESSION['csrf_token'] ?? '') ?>">
+<script>
+document.querySelectorAll('.js-view-connector-mobile').forEach(function (button) {
+    button.addEventListener('click', function () {
+        var body = new URLSearchParams();
+        body.set('csrf_token', document.getElementById('connectorCsrf').value);
+        body.set('user_id', button.getAttribute('data-user') || '');
+        fetch(<?= json_encode(url('modules/connectors/connector_mobile.php')) ?>, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+        }).then(function (response) { return response.json(); }).then(function (data) {
+            var slot = button.parentElement.querySelector('.js-connector-mobile');
+            if (!data || !data.ok) {
+                if (slot) slot.textContent = (data && data.message) ? data.message : 'The mobile number could not be shown.';
+                return;
+            }
+            if (slot) {
+                slot.textContent = data.mobile;
+                slot.classList.remove('text-muted');
+            }
+            var field = document.getElementById('connector_mobile');
+            if (field && button.parentElement.contains(field)) field.value = data.mobile;
+            button.remove();
+        });
+    });
+});
+</script>
 <?php include __DIR__ . '/../../php_scripts/footer.php'; ?>

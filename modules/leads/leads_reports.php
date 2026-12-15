@@ -33,11 +33,12 @@ $activeTab = strtolower(trim((string)($persistedLr['tab'] ?? 'overview')));
 if (!in_array($activeTab, $validTabs, true)) {
     $activeTab = 'overview';
 }
-$canManageConnectorAccounts = function_exists('viewerCanSeeAllConnectors') && viewerCanSeeAllConnectors((string)USER_ROLE, (int)USER_ID);
-$assignedConnectorIds = (!$canManageConnectorAccounts && function_exists('userManagesAssignedConnector') && userManagesAssignedConnector($link, (int)USER_ID, (string)USER_ROLE))
+$canSeeConnectorPayout = function_exists('viewerCanSeeAllConnectors') && viewerCanSeeAllConnectors((string)USER_ROLE, (int)USER_ID);
+$canManageConnectorSection = function_exists('userCanManageConnectorAccounts') && userCanManageConnectorAccounts((string)USER_ROLE, (int)USER_ID);
+$assignedConnectorIds = (!$canManageConnectorSection && function_exists('userManagesAssignedConnector') && userManagesAssignedConnector($link, (int)USER_ID, (string)USER_ROLE))
     ? visibleConnectorIds($link, (int)USER_ID, (string)USER_ROLE)
     : [];
-$canSeeConnectorReport = $canManageConnectorAccounts || $assignedConnectorIds !== [];
+$canSeeConnectorReport = $canManageConnectorSection || $assignedConnectorIds !== [];
 if ($activeTab === 'connectors' && !$canSeeConnectorReport) {
     $activeTab = 'overview';
 }
@@ -97,7 +98,7 @@ $filters = [
 $canExport = can('export_data');
 $connectorReport = ['connectors' => [], 'leads' => []];
 if ($canSeeConnectorReport) {
-    $connectorReport = fetchConnectorLeadReport($link, $filters, $canManageConnectorAccounts ? null : $assignedConnectorIds);
+    $connectorReport = fetchConnectorLeadReport($link, $filters, $canManageConnectorSection ? null : $assignedConnectorIds);
 }
 $caseStatusMeta = loginCaseStatusMeta();
 
@@ -327,13 +328,13 @@ if (isset($_GET['export'])) {
                 $leadRow['mobile'],
                 $leadRow['stage'],
             ];
-            if ($canManageConnectorAccounts) {
+            if ($canSeeConnectorPayout) {
                 $line[] = $leadRow['payout'];
             }
             $leadRows[] = $line;
         }
         $leadHeaders = ['Connector', 'Customer', 'Mobile', 'Stage'];
-        if ($canManageConnectorAccounts) {
+        if ($canSeeConnectorPayout) {
             $leadHeaders[] = 'Payout %';
         }
         $exportTables[] = [
@@ -1698,7 +1699,7 @@ include __DIR__ . '/../../php_scripts/header.php';
     <div class="card shadow-sm">
         <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
             <span class="fw-semibold">Connector leads</span>
-            <?php if ($canManageConnectorAccounts): ?>
+            <?php if ($canSeeConnectorPayout): ?>
             <span class="text-muted small">Payout percent is stored on each lead. No payable amount is calculated.</span>
             <?php endif; ?>
         </div>
@@ -1714,7 +1715,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <th>Customer</th>
                                 <th>Mobile</th>
                                 <th>Stage</th>
-                                <?php if ($canManageConnectorAccounts): ?><th class="text-end">Payout %</th><?php endif; ?>
+                                <?php if ($canSeeConnectorPayout): ?><th class="text-end">Payout %</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody>
@@ -1726,7 +1727,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 </td>
                                 <td><?= htmlspecialchars((string)$leadRow['mobile'], ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string)$leadRow['stage'], ENT_QUOTES, 'UTF-8') ?></td>
-                                <?php if ($canManageConnectorAccounts): ?><td class="text-end"><?= htmlspecialchars((string)$leadRow['payout'], ENT_QUOTES, 'UTF-8') ?></td><?php endif; ?>
+                                <?php if ($canSeeConnectorPayout): ?><td class="text-end"><?= htmlspecialchars((string)$leadRow['payout'], ENT_QUOTES, 'UTF-8') ?></td><?php endif; ?>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
@@ -1751,16 +1752,6 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <option value="<?= htmlspecialchars($axKey, ENT_QUOTES, 'UTF-8') ?>" <?= $pivotAxis === $axKey ? 'selected' : '' ?>><?= htmlspecialchars($axLbl, ENT_QUOTES, 'UTF-8') ?></option>
                         <?php endforeach; ?>
                     </select>
-                </div>
-                <div class="d-flex align-items-center gap-1">
-                    <span class="text-secondary" style="font-size:0.74rem;">Export metric</span>
-                    <div class="btn-group btn-group-sm" role="group" aria-label="Export metric">
-                        <?php foreach ($pivotMetricOptions as $mKey => $mLbl): ?>
-                            <button type="button" class="btn lr-pivot-metric-btn <?= $pivotMetric === $mKey ? 'btn-primary active' : 'btn-outline-secondary' ?>" data-metric="<?= htmlspecialchars($mKey, ENT_QUOTES, 'UTF-8') ?>">
-                                <?= htmlspecialchars($mLbl, ENT_QUOTES, 'UTF-8') ?>
-                            </button>
-                        <?php endforeach; ?>
-                    </div>
                 </div>
             </div>
         </div>
@@ -2007,21 +1998,6 @@ include __DIR__ . '/../../php_scripts/header.php';
         $('#lrActiveTabInput').val('pivot');
         $('#lrFilterForm').trigger('submit');
     });
-
-    function applyPivotMetric(metric) {
-        $('#lrPivotMetricInput').val(metric);
-        $('.lr-pivot-metric-btn').each(function () {
-            var active = ($(this).attr('data-metric') === metric);
-            $(this).attr('aria-pressed', active ? 'true' : 'false').toggleClass('btn-primary active', active).toggleClass('btn-outline-secondary', !active);
-        });
-        syncExportAndResetLinks();
-    }
-
-    $('.lr-pivot-metric-btn').on('click', function () {
-        var m = $(this).attr('data-metric') || 'both';
-        applyPivotMetric(m);
-    });
-    applyPivotMetric(<?= json_encode($pivotMetric) ?>);
 
     if ($.fn.DataTable) {
         var dtOpts = {

@@ -171,6 +171,15 @@ function viewerCanSeeAllConnectors(string $role, int $userId = 0): bool
     return $userId === 1 || $norm === 'Super Admin' || $norm === 'Admin';
 }
 
+function userCanManageConnectorAccounts(string $role, int $userId = 0): bool
+{
+    if (viewerCanSeeAllConnectors($role, $userId)) {
+        return true;
+    }
+    $norm = function_exists('getNormalizedRole') ? getNormalizedRole($role) : $role;
+    return $norm === 'Back Office';
+}
+
 function visibleConnectorIds(mysqli $link, int $userId, string $role): array
 {
     ensureConnectorSchema($link);
@@ -416,13 +425,14 @@ function saveConnectorAccount(mysqli $link, array $input, int $actorId): array
     $userId = (int)($input['user_id'] ?? 0);
     $name = trim((string)($input['name'] ?? ''));
     $mobile = trim((string)($input['mobile'] ?? ''));
+    $keepExistingMobile = $userId > 0 && $mobile === '';
     $login = trim((string)($input['login_id'] ?? ''));
     $password = (string)($input['password'] ?? '');
     $status = (string)($input['status'] ?? 'Active');
     if (!preg_match('/^[a-zA-Z ]+$/', $name)) {
         return ['ok' => false, 'message' => 'Enter the connector name using letters only.'];
     }
-    if (!preg_match('/^[6-9][0-9]{9}$/', $mobile)) {
+    if (!$keepExistingMobile && !preg_match('/^[6-9][0-9]{9}$/', $mobile)) {
         return ['ok' => false, 'message' => 'Enter a valid 10-digit mobile number.'];
     }
     if (!filter_var($login, FILTER_VALIDATE_EMAIL)) {
@@ -438,11 +448,16 @@ function saveConnectorAccount(mysqli $link, array $input, int $actorId): array
         return ['ok' => false, 'message' => 'Password must be at least 6 characters.'];
     }
 
-    $dup = mysqli_prepare($link, 'SELECT ID FROM ' . tn('TBL_USERS') . ' WHERE (LOGIN_ID = ? OR EMAIL = ? OR MOBILE = ?) AND ID <> ? LIMIT 1');
+    $dupSql = 'SELECT ID FROM ' . tn('TBL_USERS') . ' WHERE (LOGIN_ID = ? OR EMAIL = ?' . ($keepExistingMobile ? '' : ' OR MOBILE = ?') . ') AND ID <> ? LIMIT 1';
+    $dup = mysqli_prepare($link, $dupSql);
     if (!$dup) {
         return ['ok' => false, 'message' => 'The connector account could not be saved.'];
     }
-    mysqli_stmt_bind_param($dup, 'sssi', $login, $login, $mobile, $userId);
+    if ($keepExistingMobile) {
+        mysqli_stmt_bind_param($dup, 'ssi', $login, $login, $userId);
+    } else {
+        mysqli_stmt_bind_param($dup, 'sssi', $login, $login, $mobile, $userId);
+    }
     mysqli_stmt_execute($dup);
     if (mysqli_stmt_get_result($dup)->fetch_assoc()) {
         mysqli_stmt_close($dup);
@@ -477,9 +492,15 @@ function saveConnectorAccount(mysqli $link, array $input, int $actorId): array
         $userId = (int)mysqli_insert_id($link);
         mysqli_stmt_close($stmt);
     } else {
-        $sql = 'UPDATE ' . tn('TBL_USERS') . ' SET NAME = ?, MOBILE = ?, LOGIN_ID = ?, EMAIL = ?, ROLE = \'Connector\', role_id = NULLIF(?, 0), TEAM_ID = NULL, STATUS = ?';
-        $types = 'ssssis';
-        $params = [$name, $mobile, $login, $login, $roleId, $status];
+        if ($keepExistingMobile) {
+            $sql = 'UPDATE ' . tn('TBL_USERS') . ' SET NAME = ?, LOGIN_ID = ?, EMAIL = ?, ROLE = \'Connector\', role_id = NULLIF(?, 0), TEAM_ID = NULL, STATUS = ?';
+            $types = 'sssis';
+            $params = [$name, $login, $login, $roleId, $status];
+        } else {
+            $sql = 'UPDATE ' . tn('TBL_USERS') . ' SET NAME = ?, MOBILE = ?, LOGIN_ID = ?, EMAIL = ?, ROLE = \'Connector\', role_id = NULLIF(?, 0), TEAM_ID = NULL, STATUS = ?';
+            $types = 'ssssis';
+            $params = [$name, $mobile, $login, $login, $roleId, $status];
+        }
         if ($password !== '') {
             $hash = password_hash($password, PASSWORD_DEFAULT);
             $sql .= ', PASSWORD = ?';

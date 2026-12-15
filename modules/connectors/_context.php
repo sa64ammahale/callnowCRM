@@ -9,7 +9,7 @@ require_once __DIR__ . '/../../php_scripts/auth.php';
 
 $viewerId = (int)USER_ID;
 $viewerRole = (string)USER_ROLE;
-$canManageAccounts = viewerCanSeeAllConnectors($viewerRole, $viewerId);
+$canManageAccounts = userCanManageConnectorAccounts($viewerRole, $viewerId);
 $visible = connectorUserOptions($link, $viewerId, $viewerRole);
 
 if ($visible === [] && !$canManageAccounts && !(function_exists('isConnector') && isConnector())) {

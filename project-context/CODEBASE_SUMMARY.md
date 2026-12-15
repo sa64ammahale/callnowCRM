@@ -8,7 +8,8 @@
 - Choosing a connector in the existing lead modal makes that lead the connector's file and stores a payout percent, default 1. The connector and Admin and above can see the rate. Only Admin and Super Admin can change it. No payable amount is stored.
 - Sales Leads and the Login Entry Sheet show those leads to Admin and Super Admin, to the connector, and to people who hold that connector's seat. Company reports, the leads dashboard, calling, and company activity stay limited to company leads. The Connector role can open both sheets.
 - Admin and Super Admin add and edit connector logins from Connector accounts. Those accounts are stored in `connector_users`, have no team, and the officer seat lists every active officer. The company user form does not create connectors.
-- The Connectors menu is for Admin and Super Admin, and for a Manager, Supervisor, Officer, or Back Office user who holds that connector's seat. Accounts stay with Admin and Super Admin. The Connector report shows every connector to Admin and Super Admin, and only the seated person's connectors to everyone else. The payout percent stays hidden from seated people. Old Files, Add lead, and File history links open Sales Leads.
+- Admin and Super Admin keep full connector access. Back Office can manage the same Connectors section: accounts, add, edit, and every connector report. A Manager, Supervisor, or Officer still sees only the connector report for a seat they hold. The payout percent stays hidden from everyone except Admin and Super Admin.
+- Connector mobile numbers stay hidden on the accounts directory and the edit form until View is clicked. Viewing a number is stored as PHONE_VIEW and includes that mobile number. Adding and editing a connector are also stored, including the mobile number.
 
 ## India DPDP core controls
 - CSV upload and Add Single Number require a purpose notice and a stored consent row before customer name, mobile, and company are saved.
