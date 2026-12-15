@@ -243,7 +243,7 @@ function fetchLeadSheetKpiSummary(mysqli $link, string $range = 'all', string $f
         LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = l.assigned_to
     ";
     $baseWhere = ['1=1'];
-    $accessCondition = getLeadAccessCondition($link, 'l');
+    $accessCondition = getOperationalLeadAccessCondition($link, 'l');
     if ($accessCondition !== null && $accessCondition !== '') {
         $baseWhere[] = $accessCondition;
     }
@@ -307,7 +307,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     $baseTypes = '';
     $baseValues = [];
 
-    $accessCondition = getLeadAccessCondition($link, 'l');
+    $accessCondition = getOperationalLeadAccessCondition($link, 'l');
     if ($accessCondition !== null && $accessCondition !== '') {
         $baseWhere[] = $accessCondition;
     }

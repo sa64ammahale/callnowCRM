@@ -154,10 +154,10 @@ $actions = '<a class="btn btn-primary btn-sm" href="' . connectorEsc($addUrl) . 
                                 <td><?= $seatCell($row['supervisor_name'] ?? '') ?></td>
                                 <td><?= $seatCell($row['officer_name'] ?? '') ?></td>
                                 <td><?= $seatCell($row['back_office_name'] ?? '') ?></td>
-                                <td><a href="<?= connectorEsc(connectorPageUrl('connector_files.php', ['connector_id' => $uid])) ?>"><?= number_format((int)$row['lead_count']) ?></a></td>
+                                <td><a href="<?= connectorEsc(url('modules/leads/leads_reports.php') . '?tab=connectors') ?>"><?= number_format((int)$row['lead_count']) ?></a></td>
                                 <td class="text-end text-nowrap">
                                     <a class="btn btn-sm btn-outline-primary" href="<?= connectorEsc(connectorPageUrl('connector_account.php', ['account' => $uid])) ?>">Edit</a>
-                                    <a class="btn btn-sm btn-outline-secondary" href="<?= connectorEsc(connectorPageUrl('connector_files.php', ['connector_id' => $uid])) ?>">Files</a>
+                                    <a class="btn btn-sm btn-outline-secondary" href="<?= connectorEsc(url('modules/leads/sales_leads.php')) ?>">Sales leads</a>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

@@ -53,7 +53,7 @@ $baseFrom = "
 ";
 
 $conditions = [];
-$accessCondition = getLeadAccessCondition($link, 'l');
+$accessCondition = getOperationalLeadAccessCondition($link, 'l');
 if ($accessCondition !== null) {
     $conditions[] = $accessCondition;
 }

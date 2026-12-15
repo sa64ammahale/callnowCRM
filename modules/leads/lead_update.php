@@ -27,11 +27,11 @@ if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
 $leadId = (int)$_POST['lead_id'];
 $action = trim((string)($_POST['action'] ?? 'save_lead'));
 
-$accessCondition = getLeadAccessCondition($link, 'l');
+$accessCondition = getOperationalLeadAccessCondition($link, 'l');
 $accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
 
 $leadSql = "
-    SELECT l.lead_id, l.cust_id, l.created_by, l.stage_dates, l.assigned_to, l.team_id, l.lead_status_new, l.lead_stage_new, l.login_case_status,
+    SELECT l.lead_id, l.cust_id, l.created_by, l.stage_dates, l.assigned_to, l.team_id, l.connector_user_id, l.lead_status_new, l.lead_stage_new, l.login_case_status,
            l.loan_type, l.bank_name, l.login_bank_name, l.login_mode, l.loan_app_no, l.login_location, l.bank_rm_name, l.dsa_name, l.login_status,
            l.is_locked_final, l.locked_at, l.locked_by, l.other_info_2, l.rework_flag, l.rework_stage, l.custom_fields_json, COALESCE(NULLIF(m.MAINDATABASE_MOBILE, ''), l.MOBILE) AS MAINDATABASE_MOBILE
     FROM " . tn('TBL_LEADS') . " l
@@ -54,6 +54,10 @@ if (!$leadRow) {
     exit;
 }
 
+$canEditConnectorStage = function_exists('canModifyConnectorLead')
+    && (int)($leadRow['connector_user_id'] ?? 0) > 0
+    && canModifyConnectorLead($link, $leadRow, (int)USER_ID, (string)USER_ROLE);
+
 $accessibleUserIds = getAccessibleUserIds($link);
 if (!canEditLead($leadRow)) {
     if ($isAjaxRequest) {
@@ -65,7 +69,7 @@ if (!canEditLead($leadRow)) {
     exit;
 }
 
-if (!canEditLeadFields($leadRow)) {
+if (!canEditLeadFields($leadRow) && !$canEditConnectorStage) {
     $lockMsg = 'This lead is finalized and locked. Your role cannot edit this stage.';
     if ($isAjaxRequest) {
         api_error($lockMsg, 403);
@@ -143,7 +147,7 @@ try {
         throw new RuntimeException($selectionError);
     }
     $bank = isset($_POST['login_bank_name']) || isset($_POST['bank_name']) ? leadBankName($_POST) : leadBankName($leadRow);
-    if (!canEditBankLoginFields() && !empty($leadRow['login_case_status'])) {
+    if (!canEditBankLoginFields() && !$canEditConnectorStage && !empty($leadRow['login_case_status'])) {
         $bank = leadBankName($leadRow);
     }
     $payload['bank_name'] = $bank;
@@ -155,7 +159,7 @@ try {
         }
         $payload['login_case_status'] = 'LOGIN_QUEUE';
     }
-    if (!canEditBankLoginFields()) {
+    if (!canEditBankLoginFields() && !$canEditConnectorStage) {
         $payload['login_case_status'] = (string)($leadRow['login_case_status'] ?? '');
 
         $payload['login_mode'] = (string)($leadRow['login_mode'] ?? '');
@@ -178,7 +182,8 @@ try {
     }
     $payload['mobile'] = $cleanMobile;
     $prevAssignedTo = (int)($leadRow['assigned_to'] ?? 0);
-    if (!canEditLeadAssignment()) {
+    $officerMayAssignConnector = function_exists('isOfficer') && isOfficer() && function_exists('connectorUserOptions') && connectorUserOptions($link, (int)USER_ID, (string)USER_ROLE) !== [];
+    if (!canEditLeadAssignment() && !$officerMayAssignConnector) {
         $payload['assigned_to'] = $prevAssignedTo;
     } elseif ($payload['assigned_to'] !== $prevAssignedTo) {
         if ($payload['assigned_to'] <= 0) {
@@ -215,7 +220,7 @@ try {
     $prevCaseStatus = strtoupper(trim((string)($leadRow['login_case_status'] ?? '')));
     $statusChanged = ($payload['lead_stage_new'] !== $prevSalesStage) || (($loginCaseStatusVal ?? '') !== $prevCaseStatus);
 
-    if (isLeadLockedFinal($leadRow) && !canChangeFinalLeadStatus(null, $leadRow) && $statusChanged) {
+    if (isLeadLockedFinal($leadRow) && !canChangeFinalLeadStatus(null, $leadRow) && !$canEditConnectorStage && $statusChanged) {
         throw new RuntimeException('This lead is finalized and locked. Your role cannot edit this stage.');
     }
 
@@ -470,6 +475,16 @@ try {
         (string)$leadId,
         tn('TBL_LEADS')
     );
+
+    if (function_exists('syncConnectorLeadOwner')) {
+        syncConnectorLeadOwner($link, $leadId, (int)$assignedTo);
+    }
+    if (function_exists('saveConnectorLeadPayout') && function_exists('canEditConnectorPayout') && canEditConnectorPayout((string)USER_ROLE, (int)USER_ID)) {
+        $payoutError = saveConnectorLeadPayout($link, $leadId, $_POST['connector_payout_percent'] ?? null);
+        if ($payoutError !== null) {
+            throw new RuntimeException($payoutError);
+        }
+    }
 
     if ($pushBankLogin) {
         $result = pushLeadToBankLogin($link, $leadId, (int)USER_ID, (string)USER_ROLE);

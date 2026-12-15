@@ -113,5 +113,32 @@ if (getHierarchyLeadFilterSQL($link, $users['connector'], 'Connector') !== '1=0'
     connector_fail('connector company filter was not empty');
 }
 
+$officerSql = getOperationalLeadAccessCondition($link, 'l', $users['officer'], 'Officer');
+$officerSee = $link->query('SELECT lead_id FROM ' . tn('TBL_LEADS') . " l WHERE l.lead_id = {$leadId} AND ({$officerSql})");
+if (!$officerSee || !$officerSee->fetch_assoc()) {
+    connector_fail('seated officer cannot see the connector lead on the sheet');
+}
+$otherSql = getOperationalLeadAccessCondition($link, 'l', $users['other'], 'Officer');
+$otherSee = $link->query('SELECT lead_id FROM ' . tn('TBL_LEADS') . " l WHERE l.lead_id = {$leadId} AND ({$otherSql})");
+if ($otherSee && $otherSee->fetch_assoc()) {
+    connector_fail('unseated officer can see the connector lead on the sheet');
+}
+$connectorSql = getOperationalLeadAccessCondition($link, 'l', $users['connector'], 'Connector');
+$connectorSee = $link->query('SELECT lead_id FROM ' . tn('TBL_LEADS') . " l WHERE l.lead_id = {$leadId} AND ({$connectorSql})");
+if (!$connectorSee || !$connectorSee->fetch_assoc()) {
+    connector_fail('connector cannot see their own lead on the sheet');
+}
+
+syncConnectorLeadOwner($link, $leadId, $users['other']);
+$cleared = connectorLeadById($link, $leadId, true);
+if ((int)($cleared['connector_user_id'] ?? 0) !== 0) {
+    connector_fail('reassigning away from a connector did not clear ownership');
+}
+syncConnectorLeadOwner($link, $leadId, $users['connector']);
+$restored = connectorLeadById($link, $leadId, true);
+if ((int)($restored['connector_user_id'] ?? 0) !== $users['connector'] || (float)($restored['connector_payout_percent'] ?? 0) !== 1.0) {
+    connector_fail('reassigning to a connector did not restore the default rate');
+}
+
 $link->rollback();
 echo "OK\n";

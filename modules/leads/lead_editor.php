@@ -37,7 +37,11 @@ if (function_exists('getLeadConfiguredColumns')) {
 $lbl = static fn (string $key, string $default): string => htmlspecialchars($colLabels[$key] ?? $default, ENT_QUOTES, 'UTF-8');
 $TBL_USERS = getLeadAssignableTBL_USERS($link, $isCreateMode);
 $canEditAssignment = canEditLeadAssignment($isCreateMode);
-$canMoveStage = canMoveLeadStage();
+if (!$canEditAssignment && function_exists('isOfficer') && isOfficer() && function_exists('connectorUserOptions') && connectorUserOptions($link, (int)USER_ID, (string)USER_ROLE) !== []) {
+    $canEditAssignment = true;
+}
+$canEditConnectorStage = $isCreateMode && function_exists('isConnector') && isConnector();
+$canMoveStage = canMoveLeadStage() || $canEditConnectorStage;
 $canOverrideFinal = canChangeFinalLeadStatus();
 $canEditBankFields = canEditBankLoginFields();
 $canBackOfficeQueue = isSuperAdmin() || isAdmin() || isManager() || can('back_office_queue');
@@ -141,7 +145,7 @@ if ($isCreateMode) {
     $lineageLeadIds = [];
     $leadCustomFields = is_array($_POST['custom_fields'] ?? null) ? $_POST['custom_fields'] : [];
 } else {
-    $accessCondition = getLeadAccessCondition($link, 'l');
+    $accessCondition = getOperationalLeadAccessCondition($link, 'l');
     $accessWhere = $accessCondition ? (' AND ' . $accessCondition) : '';
 
     $leadSql = "
@@ -179,7 +183,15 @@ if ($isCreateMode) {
     $canPull = canPullToTray($lead);
     $isLockedFinal = isLeadLockedFinal($lead);
     $canOverrideFinal = canChangeFinalLeadStatus(null, $lead);
-    $canEditFields = $canEdit && canEditLeadFields($lead);
+    $canEditConnectorStage = function_exists('canModifyConnectorLead')
+        && (int)($lead['connector_user_id'] ?? 0) > 0
+        && canModifyConnectorLead($link, $lead, (int)USER_ID, (string)USER_ROLE);
+    if ($canEditConnectorStage) {
+        $canMoveStage = true;
+        $canOverrideFinal = true;
+        $canEdit = true;
+    }
+    $canEditFields = $canEdit && (canEditLeadFields($lead) || $canEditConnectorStage);
     $currentSalesStage = strtoupper(trim((string)($lead['lead_stage_new'] ?? 'NEW')));
     $currentCaseStatus = strtoupper(trim((string)($lead['login_case_status'] ?? '')));
 
@@ -684,7 +696,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                     <div class="row g-2">
                         <?php
                         $statusDisabled = ($isLockedFinal && !$canOverrideFinal) || ($isCreateMode && !$canMoveStage);
-                        $caseStatusDisabled = ($isLockedFinal && !$canOverrideFinal) || !$canEditBankFields;
+                        $caseStatusDisabled = ($isLockedFinal && !$canOverrideFinal) || (!$canEditBankFields && !$canEditConnectorStage);
                         $bankBadge = !$canEditBankFields ? '<span class="badge bg-light text-secondary border ms-1" style="font-size:0.65rem;">Back Office / TL+</span>' : '';
                         ?>
                         <?php if ($isLoginContext): ?>
@@ -743,8 +755,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                                         $uDisplay .= ' — ' . $uRole;
                                     }
                                     $uSearch = strtolower($uName . ' ' . $uLogin . ' ' . $uRole);
+                                    $uIsConnector = function_exists('getNormalizedRole') && getNormalizedRole($uRole) === 'Connector';
                                 ?>
-                                    <option value="<?= (int)$user['ID'] ?>" data-search="<?= htmlspecialchars($uSearch, ENT_QUOTES, 'UTF-8') ?>" <?= (int)$user['ID'] === (int)($lead['assigned_to'] ?? 0) ? 'selected' : '' ?>><?= htmlspecialchars($uDisplay, ENT_QUOTES, 'UTF-8') ?></option>
+                                    <option value="<?= (int)$user['ID'] ?>" data-connector="<?= $uIsConnector ? '1' : '0' ?>" data-search="<?= htmlspecialchars($uSearch, ENT_QUOTES, 'UTF-8') ?>" <?= (int)$user['ID'] === (int)($lead['assigned_to'] ?? 0) ? 'selected' : '' ?>><?= htmlspecialchars($uDisplay, ENT_QUOTES, 'UTF-8') ?></option>
                                 <?php endforeach; ?>
                             </select>
                             <?php if ($canEditAssignment): ?>
@@ -753,6 +766,30 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <input type="hidden" name="assigned_to" value="<?= (int)($lead['assigned_to'] ?? USER_ID) ?>">
                             <?php endif; ?>
                         </div>
+                        <?php
+                        $showConnectorPayout = function_exists('canSeeConnectorPayout') && (
+                            (function_exists('isConnector') && isConnector())
+                            || (function_exists('canEditConnectorPayout') && canEditConnectorPayout((string)USER_ROLE, (int)USER_ID))
+                        );
+                        $payoutConnectorId = (int)($lead['connector_user_id'] ?? 0);
+                        if ($showConnectorPayout && function_exists('isConnector') && isConnector()) {
+                            $showConnectorPayout = canSeeConnectorPayout((int)USER_ID, (string)USER_ROLE, (int)USER_ID);
+                        } elseif ($showConnectorPayout && $payoutConnectorId > 0) {
+                            $showConnectorPayout = canSeeConnectorPayout((int)USER_ID, (string)USER_ROLE, $payoutConnectorId) || (function_exists('canEditConnectorPayout') && canEditConnectorPayout((string)USER_ROLE, (int)USER_ID));
+                        }
+                        $canEditPayout = $showConnectorPayout && function_exists('canEditConnectorPayout') && canEditConnectorPayout((string)USER_ROLE, (int)USER_ID);
+                        $payoutValue = (string)($lead['connector_payout_percent'] ?? '1.00');
+                        if ($payoutValue === '') {
+                            $payoutValue = '1.00';
+                        }
+                        ?>
+                        <?php if ($showConnectorPayout): ?>
+                        <div class="col-sm-6" id="lvConnectorPayout">
+                            <label class="form-label" for="connector_payout_percent">Payout %</label>
+                            <input class="form-control" id="connector_payout_percent" name="connector_payout_percent" inputmode="decimal" value="<?= htmlspecialchars($payoutValue, ENT_QUOTES, 'UTF-8') ?>" <?= $canEditPayout ? '' : 'readonly' ?>>
+                            <div class="form-text"><?= $canEditPayout ? 'Default is 1. This rate is stored on this lead only. No payable amount is calculated.' : 'You can see this rate. Only Admin and Super Admin can change it.' ?></div>
+                        </div>
+                        <?php endif; ?>
                         <div class="col-sm-6">
                             <label class="form-label">Next Scheduled Follow-up</label>
                             <input type="date" name="next_followup_at" class="form-control" value="<?= htmlspecialchars(!empty($lead['next_followup_at']) ? date('Y-m-d', strtotime($lead['next_followup_at'])) : '') ?>">
@@ -1633,9 +1670,21 @@ include __DIR__ . '/../../php_scripts/header.php';
         });
     }
 
+    var assignedSelect = document.getElementById('lvAssignedSelect');
+    function syncConnectorPayout() {
+        var wrap = document.getElementById('lvConnectorPayout');
+        if (!wrap || !assignedSelect) return;
+        var opt = assignedSelect.options[assignedSelect.selectedIndex];
+        var show = opt && opt.getAttribute('data-connector') === '1';
+        wrap.classList.toggle('d-none', !show);
+    }
+    if (assignedSelect) {
+        assignedSelect.addEventListener('change', syncConnectorPayout);
+        syncConnectorPayout();
+    }
+
     // Searchable Assigned Agent Filter
     var assignedSearch = document.getElementById('lvAssignedSearch');
-    var assignedSelect = document.getElementById('lvAssignedSelect');
     var assignedMatchCount = document.getElementById('lvAssignedMatchCount');
     if (assignedSearch && assignedSelect) {
         var allUserOptions = Array.prototype.slice.call(assignedSelect.options).map(function (opt) {
@@ -1643,6 +1692,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                 value: opt.value,
                 text: opt.text,
                 search: opt.getAttribute('data-search') || opt.text.toLowerCase(),
+                connector: opt.getAttribute('data-connector') || '0',
                 selected: opt.selected
             };
         });
@@ -1665,6 +1715,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                     var opt = document.createElement('option');
                     opt.value = item.value;
                     opt.text = item.text;
+                    opt.setAttribute('data-connector', item.connector || '0');
                     if (item.value === currentVal) {
                         opt.selected = true;
                         hasCurrent = true;
@@ -1683,8 +1734,10 @@ include __DIR__ . '/../../php_scripts/header.php';
         };
         assignedSearch.addEventListener('input', function () {
             renderAssignedOptions(this.value);
+            syncConnectorPayout();
         });
         renderAssignedOptions('');
+        syncConnectorPayout();
     }
 
     var deleteLeadBtn = document.getElementById('lvDeleteLeadBtn');

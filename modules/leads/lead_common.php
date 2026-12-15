@@ -1201,6 +1201,39 @@ function getLeadAccessCondition(mysqli $link, string $alias = 'l'): ?string
     return '(' . leadAssigneeOrCreatorCondition($alias, $accessibleUserIds) . ") AND {$scope}";
 }
 
+function getOperationalLeadAccessCondition(mysqli $link, string $alias = 'l', ?int $actorId = null, ?string $actorRole = null): string
+{
+    if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $alias)) {
+        $alias = 'l';
+    }
+    $userId = $actorId !== null ? $actorId : (defined('USER_ID') ? (int)USER_ID : 0);
+    $role = $actorRole !== null ? $actorRole : (defined('USER_ROLE') ? (string)USER_ROLE : '');
+    $norm = function_exists('getNormalizedRole') ? getNormalizedRole($role) : $role;
+    if ($userId === 1 || $norm === 'Super Admin' || $norm === 'Admin') {
+        return '1=1';
+    }
+    if ($norm === 'Connector') {
+        return '(' . $alias . '.connector_user_id = ' . $userId . ')';
+    }
+    $usingSession = $actorId === null && $actorRole === null && defined('USER_ID');
+    if ($usingSession) {
+        $company = getLeadAccessCondition($link, $alias);
+        if ($company === null || $company === '') {
+            $company = '1=1';
+        }
+    } else {
+        $company = getHierarchyLeadFilterSQL($link, $userId, $role, $alias);
+    }
+    $ids = function_exists('visibleConnectorIds') ? visibleConnectorIds($link, $userId, $role) : [];
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static function (int $id): bool {
+        return $id > 0;
+    })));
+    if ($ids === []) {
+        return '(' . $company . ')';
+    }
+    return '((' . $company . ') OR ' . $alias . '.connector_user_id IN (' . implode(',', $ids) . '))';
+}
+
 function leadAssigneeOrCreatorCondition(string $alias, array $userIds): string
 {
     $in = implode(',', array_map('intval', $userIds));
@@ -1325,6 +1358,10 @@ function canEditLead(array $lead): bool
         }
     }
 
+    if ($link && function_exists('canModifyConnectorLead') && (int)($lead['connector_user_id'] ?? 0) > 0 && canModifyConnectorLead($link, $lead, (int)USER_ID, (string)USER_ROLE)) {
+        return true;
+    }
+
     return false;
 }
 
@@ -1352,6 +1389,10 @@ function canViewLead(mysqli $link, array $lead): bool
         if (!empty($accessibleUserIds) && in_array($assignedTo, $accessibleUserIds, true)) {
             return true;
         }
+    }
+
+    if (function_exists('canModifyConnectorLead') && (int)($lead['connector_user_id'] ?? 0) > 0 && canModifyConnectorLead($link, $lead, (int)USER_ID, (string)USER_ROLE)) {
+        return true;
     }
 
     return false;
@@ -1826,7 +1867,7 @@ function buildLeadPipelineFilterQuery(mysqli $link, string $board, array $input,
     $types = '';
     $values = [];
 
-    $accessCond = getLeadAccessCondition($link, 'l');
+    $accessCond = getOperationalLeadAccessCondition($link, 'l');
     if ($accessCond !== null && $accessCond !== '') {
         $whereClauses[] = $accessCond;
     }

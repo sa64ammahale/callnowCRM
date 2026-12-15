@@ -494,3 +494,76 @@ function fetchLeadsReportPivot(mysqli $link, string $rowAxis, array $filters = [
         ],
     ];
 }
+
+function fetchConnectorLeadReport(mysqli $link, array $filters): array
+{
+    if (function_exists('ensureConnectorSchema')) {
+        ensureConnectorSchema($link);
+    }
+    $byId = [];
+    $accounts = function_exists('listConnectorAccounts') ? listConnectorAccounts($link) : [];
+    foreach ($accounts as $account) {
+        $id = (int)$account['user_id'];
+        $byId[$id] = [
+            'user_id' => $id,
+            'name' => (string)$account['NAME'],
+            'files' => 0,
+            'open' => 0,
+            'queue' => 0,
+            'disbursed' => 0,
+            'rejected' => 0,
+        ];
+    }
+    $dateCfg = getLeadDateFilterConfig((string)($filters['range'] ?? 'this_month'), (string)($filters['from'] ?? ''), (string)($filters['to'] ?? ''), 'l');
+    $where = ['l.connector_user_id IS NOT NULL', 'l.connector_user_id <> 0'];
+    if (!empty($dateCfg['sql']) && $dateCfg['sql'] !== '1=1') {
+        $where[] = $dateCfg['sql'];
+    }
+    $sql = 'SELECT l.lead_id, l.connector_user_id, l.NAME, l.MOBILE, l.lead_stage_new, l.login_case_status, l.connector_payout_percent, u.NAME AS connector_name
+            FROM ' . tn('TBL_LEADS') . ' l
+            INNER JOIN ' . tn('TBL_USERS') . ' u ON u.ID = l.connector_user_id
+            WHERE ' . implode(' AND ', $where) . '
+            ORDER BY u.NAME, l.lead_id DESC';
+    $res = mysqli_query($link, $sql);
+    $leads = [];
+    $stageLabels = function_exists('connectorStageOptions') ? connectorStageOptions() : [];
+    while ($res && ($row = mysqli_fetch_assoc($res))) {
+        $cid = (int)$row['connector_user_id'];
+        if (!isset($byId[$cid])) {
+            $byId[$cid] = [
+                'user_id' => $cid,
+                'name' => (string)$row['connector_name'],
+                'files' => 0,
+                'open' => 0,
+                'queue' => 0,
+                'disbursed' => 0,
+                'rejected' => 0,
+            ];
+        }
+        $key = function_exists('connectorLeadStageKey') ? connectorLeadStageKey($row) : strtoupper((string)($row['lead_stage_new'] ?? 'NEW'));
+        $byId[$cid]['files']++;
+        if ($key === 'DISBURSED') {
+            $byId[$cid]['disbursed']++;
+        } elseif ($key === 'REJECT') {
+            $byId[$cid]['rejected']++;
+        } else {
+            $byId[$cid]['open']++;
+            if ($key === 'LOGIN_QUEUE') {
+                $byId[$cid]['queue']++;
+            }
+        }
+        $leads[] = [
+            'lead_id' => (int)$row['lead_id'],
+            'connector_name' => (string)$row['connector_name'],
+            'name' => (string)($row['NAME'] ?? ''),
+            'mobile' => (string)($row['MOBILE'] ?? ''),
+            'stage' => (string)($stageLabels[$key] ?? $key),
+            'payout' => number_format((float)($row['connector_payout_percent'] ?? 0), 2),
+        ];
+    }
+    $connectors = array_values($byId);
+    usort($connectors, static function (array $a, array $b): int {
+        return strcasecmp((string)$a['name'], (string)$b['name']);
+    });
+    return ['connectors' => $connectors, 'leads' => $leads];
+}

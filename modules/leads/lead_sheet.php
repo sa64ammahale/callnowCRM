@@ -83,7 +83,7 @@ $initialDataset = fetchLeadSheetDataset($link, [
 ]);
 $kpiSummary = $initialDataset['kpiSummary'] ?? [];
 
-$accessCondition = getLeadAccessCondition($link, 'l');
+$accessCondition = getOperationalLeadAccessCondition($link, 'l');
 $accessWhere = $accessCondition ? ('WHERE ' . $accessCondition) : '';
 
 $bankFilterOptions = indianBankOptions();

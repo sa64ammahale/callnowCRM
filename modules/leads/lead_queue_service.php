@@ -577,14 +577,16 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
 
     $canMoveStage = canMoveLeadStage($actorRole);
     $canEditBank = canEditBankLoginFields($actorRole);
+    $assignedIsConnector = function_exists('userNormalizedRole') && userNormalizedRole($link, $assignedTo) === 'Connector';
+    $actorMaySetConnectorStage = $assignedIsConnector && function_exists('canViewConnector') && canViewConnector($link, $assignedTo, $actorId, $actorRole);
 
     $salesStage = strtoupper(trim((string)($payload['lead_stage_new'] ?? 'NEW')));
-    if (!$canMoveStage || !in_array($salesStage, leadSalesStageOptions(), true)) {
+    if ((!$canMoveStage && !$actorMaySetConnectorStage) || !in_array($salesStage, leadSalesStageOptions(), true)) {
         $salesStage = 'NEW';
     }
 
     $caseStatus = null;
-    if ($canEditBank && isset($payload['login_case_status'])) {
+    if (($canEditBank || $actorMaySetConnectorStage) && isset($payload['login_case_status'])) {
         $postedCase = strtoupper(trim((string)$payload['login_case_status']));
         if ($postedCase !== '' && in_array($postedCase, loginCaseStatusOptions(), true)) {
             $caseStatus = $postedCase;
@@ -807,6 +809,16 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
         if (!function_exists('withdrawPhoneFromCallingQueue')) {
             require_once __DIR__ . '/../../php_scripts/lead_distribution_engine.php';
         }
+        if (function_exists('syncConnectorLeadOwner')) {
+            syncConnectorLeadOwner($link, $leadId, (int)$assignedTo);
+        }
+        if (function_exists('saveConnectorLeadPayout') && function_exists('canEditConnectorPayout') && canEditConnectorPayout($actorRole, $actorId)) {
+            $payoutError = saveConnectorLeadPayout($link, $leadId, $payload['connector_payout_percent'] ?? null);
+            if ($payoutError !== null) {
+                throw new RuntimeException($payoutError);
+            }
+        }
+
         withdrawPhoneFromCallingQueue($link, $cleanMobile);
 
         logActivity(

@@ -146,7 +146,7 @@ function connectorAlert(string $message, string $type): void
 
 function connectorModuleHeader(string $crumb, string $title, string $subtitle, string $actionsHtml = '', int $navConnectorId = 0): void
 {
-    $filesUrl = connectorPageUrl('connector_files.php', $navConnectorId > 0 ? ['connector_id' => $navConnectorId] : []);
+    $filesUrl = connectorPageUrl('connector_accounts.php');
     echo '<div class="module-header d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">';
     echo '<div>';
     echo '<nav aria-label="breadcrumb"><ol class="breadcrumb mb-1">';

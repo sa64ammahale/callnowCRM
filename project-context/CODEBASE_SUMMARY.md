@@ -5,9 +5,10 @@
 
 ## Connector files
 - A Connector is a login user outside the normal team tree. Admin and Super Admin see every connector. A Manager, Supervisor, Officer, or Back Office user sees a connector only from that connector's one seat for their role.
-- Connector leads stay out of the company lead sheets, reports, calling queue, and company activity. Seated people and Admin and above can add and edit those leads from Connector files. Each lead stores a payout percent, default 1, visible to the connector and editable only by Admin and above.
+- Choosing a connector in the existing lead modal makes that lead the connector's file and stores a payout percent, default 1. The connector and Admin and above can see the rate. Only Admin and Super Admin can change it. No payable amount is stored.
+- Sales Leads and the Login Entry Sheet show those leads to Admin and Super Admin, to the connector, and to people who hold that connector's seat. Company reports, the leads dashboard, calling, and company activity stay limited to company leads. The Connector role can open both sheets.
 - Admin and Super Admin add and edit connector logins from Connector accounts. Those accounts are stored in `connector_users`, have no team, and the officer seat lists every active officer. The company user form does not create connectors.
-- The Connectors menu opens Connector accounts, Connector files, Add lead, and File history as separate pages. A connector login sees their own files, add-lead page, and history. A seated person sees only the connectors whose seat they hold.
+- The Connectors menu, for Admin and Super Admin, opens Accounts and a Connector tab on Lead Reports. Old Files, Add lead, and File history links open Sales Leads.
 
 ## India DPDP core controls
 - CSV upload and Add Single Number require a purpose notice and a stored consent row before customer name, mobile, and company are saved.

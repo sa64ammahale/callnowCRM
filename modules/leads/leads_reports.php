@@ -28,9 +28,13 @@ $persistedLr = resolvePersistedGetFilters(
     ]
 );
 
-$validTabs = ['overview', 'stages', 'users', 'teams', 'pivot'];
+$validTabs = ['overview', 'stages', 'users', 'teams', 'pivot', 'connectors'];
 $activeTab = strtolower(trim((string)($persistedLr['tab'] ?? 'overview')));
 if (!in_array($activeTab, $validTabs, true)) {
+    $activeTab = 'overview';
+}
+$canSeeConnectorReport = function_exists('viewerCanSeeAllConnectors') && viewerCanSeeAllConnectors((string)USER_ROLE, (int)USER_ID);
+if ($activeTab === 'connectors' && !$canSeeConnectorReport) {
     $activeTab = 'overview';
 }
 
@@ -87,6 +91,10 @@ $filters = [
 ];
 
 $canExport = can('export_data');
+$connectorReport = ['connectors' => [], 'leads' => []];
+if ($canSeeConnectorReport) {
+    $connectorReport = fetchConnectorLeadReport($link, $filters);
+}
 $caseStatusMeta = loginCaseStatusMeta();
 
 $userRoleMap = [];
@@ -289,6 +297,38 @@ if (isset($_GET['export'])) {
             'title' => 'Pivot Matrix (' . $pivotAxisOptions[$pivotAxis] . ')',
             'headers' => $headers,
             'rows' => $pRows,
+        ];
+    } elseif ($activeTab === 'connectors' && $canSeeConnectorReport) {
+        $summaryRows = [];
+        foreach ($connectorReport['connectors'] as $connectorRow) {
+            $summaryRows[] = [
+                $connectorRow['name'],
+                (string)(int)$connectorRow['files'],
+                (string)(int)$connectorRow['open'],
+                (string)(int)$connectorRow['queue'],
+                (string)(int)$connectorRow['disbursed'],
+                (string)(int)$connectorRow['rejected'],
+            ];
+        }
+        $exportTables[] = [
+            'title' => 'Connector Summary',
+            'headers' => ['Connector', 'Files', 'In progress', 'Login queue', 'Disbursed', 'Rejected'],
+            'rows' => $summaryRows,
+        ];
+        $leadRows = [];
+        foreach ($connectorReport['leads'] as $leadRow) {
+            $leadRows[] = [
+                $leadRow['connector_name'],
+                $leadRow['name'],
+                $leadRow['mobile'],
+                $leadRow['stage'],
+                $leadRow['payout'],
+            ];
+        }
+        $exportTables[] = [
+            'title' => 'Connector Leads',
+            'headers' => ['Connector', 'Customer', 'Mobile', 'Stage', 'Payout %'],
+            'rows' => $leadRows,
         ];
     }
 
@@ -1207,6 +1247,11 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <button type="button" class="ls-tab-btn <?= $activeTab === 'pivot' ? 'active' : '' ?>" data-tab="pivot">
                             <i class="bi bi-table"></i> Excel-Like Pivot Table
                         </button>
+                        <?php if ($canSeeConnectorReport): ?>
+                        <button type="button" class="ls-tab-btn <?= $activeTab === 'connectors' ? 'active' : '' ?>" data-tab="connectors">
+                            <i class="bi bi-person-badge"></i> Connectors
+                        </button>
+                        <?php endif; ?>
             </div>
         </div>
     </div>
@@ -1601,6 +1646,84 @@ include __DIR__ . '/../../php_scripts/header.php';
         </div>
     </div>
 </div>
+
+<?php if ($canSeeConnectorReport): ?>
+<div class="lr-tab-pane <?= $activeTab === 'connectors' ? '' : 'd-none' ?>" id="lrPane_connectors">
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white py-2 px-3 border-bottom fw-semibold">Connector summary</div>
+        <div class="card-body p-0">
+            <?php if ($connectorReport['connectors'] === []): ?>
+                <div class="text-center text-muted py-5">No connectors yet.</div>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table crm-table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Connector</th>
+                                <th class="text-end">Files</th>
+                                <th class="text-end">In progress</th>
+                                <th class="text-end">Login queue</th>
+                                <th class="text-end">Disbursed</th>
+                                <th class="text-end">Rejected</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($connectorReport['connectors'] as $connectorRow): ?>
+                            <tr>
+                                <td class="fw-medium"><?= htmlspecialchars((string)$connectorRow['name'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="text-end"><?= number_format((int)$connectorRow['files']) ?></td>
+                                <td class="text-end"><?= number_format((int)$connectorRow['open']) ?></td>
+                                <td class="text-end"><?= number_format((int)$connectorRow['queue']) ?></td>
+                                <td class="text-end text-success"><?= number_format((int)$connectorRow['disbursed']) ?></td>
+                                <td class="text-end text-danger"><?= number_format((int)$connectorRow['rejected']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+    <div class="card shadow-sm">
+        <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">Connector leads</span>
+            <span class="text-muted small">Payout percent is stored on each lead. No payable amount is calculated.</span>
+        </div>
+        <div class="card-body p-0">
+            <?php if ($connectorReport['leads'] === []): ?>
+                <div class="text-center text-muted py-5">No connector leads in this period.</div>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table crm-table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Connector</th>
+                                <th>Customer</th>
+                                <th>Mobile</th>
+                                <th>Stage</th>
+                                <th class="text-end">Payout %</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($connectorReport['leads'] as $leadRow): ?>
+                            <tr>
+                                <td><?= htmlspecialchars((string)$leadRow['connector_name'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td>
+                                    <a href="<?= htmlspecialchars(url('modules/leads/lead_editor.php?id=' . (int)$leadRow['lead_id']), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string)$leadRow['name'], ENT_QUOTES, 'UTF-8') ?></a>
+                                </td>
+                                <td><?= htmlspecialchars((string)$leadRow['mobile'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars((string)$leadRow['stage'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="text-end"><?= htmlspecialchars((string)$leadRow['payout'], ENT_QUOTES, 'UTF-8') ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <!-- Tab 5: Excel-Like Pivot Table -->
 <div class="lr-tab-pane <?= $activeTab === 'pivot' ? '' : 'd-none' ?>" id="lrPane_pivot">

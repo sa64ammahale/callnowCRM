@@ -92,7 +92,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 
 $actions = '<a class="btn btn-outline-secondary btn-sm" href="' . connectorEsc(connectorPageUrl('connector_accounts.php')) . '">All accounts</a>';
 if ($account) {
-    $actions .= '<a class="btn btn-outline-primary btn-sm" href="' . connectorEsc(connectorPageUrl('connector_files.php', ['connector_id' => (int)$account['user_id']])) . '">Open files</a>';
+    $actions .= '<a class="btn btn-outline-primary btn-sm" href="' . connectorEsc(url('modules/leads/leads_reports.php') . '?tab=connectors') . '">Connector report</a>';
 }
 $showForm = $accountId === 0 || $account;
 ?>

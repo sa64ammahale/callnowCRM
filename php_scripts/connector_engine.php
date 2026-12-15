@@ -11,7 +11,7 @@ function ensureConnectorSchema(mysqli $link): void
     }
 
     mysqli_query($link, "INSERT IGNORE INTO " . tn('TBL_ROLES') . " (role_name, description, is_system) VALUES ('Connector', 'Files a connector works outside the company calling tree.', 1)");
-    mysqli_query($link, "INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Connector', 'manage_leads', 1)");
+    mysqli_query($link, "INSERT IGNORE INTO " . tn('TBL_ROLE_PERMISSIONS') . " (role, permission_key, permission_value) VALUES ('Connector', 'manage_leads', 1), ('Connector', 'view_sales_leads', 1), ('Connector', 'view_login_sheet', 1)");
 
     mysqli_query($link, "CREATE TABLE IF NOT EXISTS connector_assignments (
         connector_user_id int(11) NOT NULL,
@@ -73,6 +73,68 @@ function ensureConnectorSchema(mysqli $link): void
 function companyLeadScopeSql(string $alias = 'l'): string
 {
     return "({$alias}.connector_user_id IS NULL OR {$alias}.connector_user_id = 0)";
+}
+
+function userNormalizedRole(mysqli $link, int $userId): string
+{
+    if ($userId <= 0) {
+        return '';
+    }
+    $stmt = mysqli_prepare($link, 'SELECT ROLE FROM ' . tn('TBL_USERS') . ' WHERE ID = ? LIMIT 1');
+    if (!$stmt) {
+        return '';
+    }
+    mysqli_stmt_bind_param($stmt, 'i', $userId);
+    mysqli_stmt_execute($stmt);
+    $row = mysqli_stmt_get_result($stmt)->fetch_assoc();
+    mysqli_stmt_close($stmt);
+    $role = (string)($row['ROLE'] ?? '');
+    return function_exists('getNormalizedRole') ? getNormalizedRole($role) : $role;
+}
+
+function syncConnectorLeadOwner(mysqli $link, int $leadId, int $assignedTo): void
+{
+    if ($leadId <= 0) {
+        return;
+    }
+    ensureConnectorSchema($link);
+    if (userNormalizedRole($link, $assignedTo) === 'Connector') {
+        $stmt = mysqli_prepare($link, 'UPDATE ' . tn('TBL_LEADS') . ' SET connector_user_id = ?, connector_payout_percent = COALESCE(connector_payout_percent, 1.00) WHERE lead_id = ?');
+        if (!$stmt) {
+            return;
+        }
+        mysqli_stmt_bind_param($stmt, 'ii', $assignedTo, $leadId);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+        return;
+    }
+    $stmt = mysqli_prepare($link, 'UPDATE ' . tn('TBL_LEADS') . ' SET connector_user_id = NULL, connector_payout_percent = NULL WHERE lead_id = ?');
+    if (!$stmt) {
+        return;
+    }
+    mysqli_stmt_bind_param($stmt, 'i', $leadId);
+    mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+}
+
+function saveConnectorLeadPayout(mysqli $link, int $leadId, $raw): ?string
+{
+    if ($raw === null || $raw === '') {
+        return null;
+    }
+    $rate = (float)$raw;
+    if ($rate < 0 || $rate > 100) {
+        return 'The payout rate must be between 0 and 100.';
+    }
+    $rateSql = number_format($rate, 2, '.', '');
+    $stmt = mysqli_prepare($link, 'UPDATE ' . tn('TBL_LEADS') . ' SET connector_payout_percent = ? WHERE lead_id = ? AND connector_user_id IS NOT NULL AND connector_user_id <> 0');
+    if (!$stmt) {
+        return 'The payout rate could not be saved.';
+    }
+    mysqli_stmt_bind_param($stmt, 'si', $rateSql, $leadId);
+    $ok = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+    return $ok ? null : 'The payout rate could not be saved.';
 }
 
 function companyActivityExcludeSql(string $userAlias = 'u'): string
