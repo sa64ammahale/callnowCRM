@@ -659,6 +659,9 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
         $txStarted = true;
 
         $stmtDup = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE = ? LIMIT 1");
+        if (!$stmtDup) {
+            throw new RuntimeException('The lead could not be saved. ' . mysqli_error($link));
+        }
         mysqli_stmt_bind_param($stmtDup, 's', $cleanMobile);
         mysqli_stmt_execute($stmtDup);
         $existingMain = mysqli_stmt_get_result($stmtDup)->fetch_assoc();
@@ -670,6 +673,9 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
                 $link,
                 "UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_NAME = ?, MAINDATABASE_COMPANY = ?, MAINDATABASE_OTHER_INFO = ? WHERE ID = ?"
             );
+            if (!$stmtMainUpd) {
+                throw new RuntimeException('The lead could not be saved. ' . mysqli_error($link));
+            }
             mysqli_stmt_bind_param($stmtMainUpd, 'sssi', $customerName, $companyName, $otherInfo, $custId);
             mysqli_stmt_execute($stmtMainUpd);
             mysqli_stmt_close($stmtMainUpd);
@@ -678,6 +684,9 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
                 $link,
                 "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_OTHER_INFO, MAINDATABASE_UPLOAD_DATETIME) VALUES (?, ?, ?, ?, NOW())"
             );
+            if (!$stmtMainIns) {
+                throw new RuntimeException('The lead could not be saved. ' . mysqli_error($link));
+            }
             mysqli_stmt_bind_param($stmtMainIns, 'ssss', $customerName, $cleanMobile, $companyName, $otherInfo);
             mysqli_stmt_execute($stmtMainIns);
             $custId = (int)mysqli_insert_id($link);
@@ -730,10 +739,13 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
             ) VALUES (
                 ?, ?, ?, ?, ?, ?, 'Cold', 'Medium', ?, ?,
                 ?, ?, ?,
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?, NOW(), NOW()
             )"
         );
+        if (!$stmtLead) {
+            throw new RuntimeException('The lead could not be saved. ' . mysqli_error($link));
+        }
         mysqli_stmt_bind_param(
             $stmtLead,
             'iiiiisiisssssssssssssssssssssssssisiss',
