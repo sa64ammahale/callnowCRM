@@ -240,19 +240,34 @@ function logActivity($link, $userId, $actionType = null, $actionDetails = null, 
     if ($actorName !== '' && function_exists('rewriteActivityPlaceholderText')) {
         $actionDetails = rewriteActivityPlaceholderText((string)$actionDetails, $actorName);
     }
-    $hasActor = function_exists('ensureActivityActorNameColumn') && ensureActivityActorNameColumn($link);
-    if ($hasActor) {
-        $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, actor_name, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
-            VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)");
-        mysqli_stmt_bind_param($stmt, "issssss", $userId, $actorName, $actionType, $actionDetails, $affectedIds, $targetTable, $ip);
-    } else {
-        $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
-            VALUES (?, ?, ?, ?, ?, NOW(), ?)");
-        mysqli_stmt_bind_param($stmt, "isssss", $userId, $actionType, $actionDetails, $affectedIds, $targetTable, $ip);
-    }
-    if ($stmt) {
-        mysqli_stmt_execute($stmt);
+    try {
+        $hasActor = function_exists('ensureActivityActorNameColumn') && ensureActivityActorNameColumn($link);
+        $stmt = false;
+        $useActor = false;
+        if ($hasActor) {
+            $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, actor_name, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
+                VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)");
+            $useActor = $stmt instanceof mysqli_stmt;
+        }
+        if (!$useActor) {
+            $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
+                VALUES (?, ?, ?, ?, ?, NOW(), ?)");
+        }
+        if (!$stmt) {
+            error_log('logActivity prepare failed: ' . mysqli_error($link));
+            return;
+        }
+        if ($useActor) {
+            mysqli_stmt_bind_param($stmt, "issssss", $userId, $actorName, $actionType, $actionDetails, $affectedIds, $targetTable, $ip);
+        } else {
+            mysqli_stmt_bind_param($stmt, "isssss", $userId, $actionType, $actionDetails, $affectedIds, $targetTable, $ip);
+        }
+        if (!mysqli_stmt_execute($stmt)) {
+            error_log('logActivity execute failed: ' . mysqli_stmt_error($stmt));
+        }
         mysqli_stmt_close($stmt);
+    } catch (Throwable $e) {
+        error_log('logActivity: ' . $e->getMessage());
     }
 }
 

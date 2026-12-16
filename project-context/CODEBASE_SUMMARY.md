@@ -73,6 +73,9 @@ The remaining workspace tests cover login and daily schema repair and nullable c
 - The lead editor requires a loan type and promo code. New loan type selections come from active Lead Settings options. Existing lead types can be retained. Promo codes support presets and custom text.
 - Bank Login requires company name, net salary, salary account, DSA name, BT details, loan amount, tenure, loan type, bank name, application ID, RM name and valid login mode. The editor uses one Bank Name field and synchronizes both legacy bank columns on save. Earlier sales stages retain their existing requirements.
 
+## Completed Fix (2026-12-16): Add-lead activity log no longer aborts create
+- Creating a lead from the sheet modal failed with `mysqli_stmt_bind_param(): Argument #1 ($statement) must be of type mysqli_stmt, false given` when the activity-log insert could not be prepared. `logActivity()` now skips a failed prepare instead of throwing, and the lead is committed before the log is written.
+
 ## Completed Fix (2026-12-09): Upload CSV page UX refresh
 - `modules/database/upload_data.php`: Sticky import summary column on desktop, fixed step-4 completion bug, readiness checklist before import, mobile sticky **Start Import** bar, quick links to Staging/Main/single-number pages, keyboard-accessible dropzone and destination cards, toast-based validation feedback, example CSV layout moved into Instructions (removed duplicate card).
 

@@ -304,19 +304,34 @@ if (!function_exists('logActivity')) {
         if ($actorName !== '' && function_exists('rewriteActivityPlaceholderText')) {
             $details = rewriteActivityPlaceholderText($details, $actorName);
         }
-        $hasActor = function_exists('ensureActivityActorNameColumn') && ensureActivityActorNameColumn($link);
-        if ($hasActor) {
-            $stmt = $link->prepare("INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, actor_name, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
-                VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)");
-            $stmt->bind_param('issssss', $userId, $actorName, $actionType, $details, $affectedIds, $targetTable, $ip);
-        } else {
-            $stmt = $link->prepare("INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
-                VALUES (?, ?, ?, ?, ?, NOW(), ?)");
-            $stmt->bind_param('isssss', $userId, $actionType, $details, $affectedIds, $targetTable, $ip);
-        }
-        if ($stmt) {
-            $stmt->execute();
+        try {
+            $hasActor = function_exists('ensureActivityActorNameColumn') && ensureActivityActorNameColumn($link);
+            $stmt = false;
+            $useActor = false;
+            if ($hasActor) {
+                $stmt = $link->prepare("INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, actor_name, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
+                    VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)");
+                $useActor = $stmt instanceof mysqli_stmt;
+            }
+            if (!$useActor) {
+                $stmt = $link->prepare("INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
+                    VALUES (?, ?, ?, ?, ?, NOW(), ?)");
+            }
+            if (!$stmt) {
+                error_log('logActivity prepare failed: ' . $link->error);
+                return;
+            }
+            if ($useActor) {
+                $stmt->bind_param('issssss', $userId, $actorName, $actionType, $details, $affectedIds, $targetTable, $ip);
+            } else {
+                $stmt->bind_param('isssss', $userId, $actionType, $details, $affectedIds, $targetTable, $ip);
+            }
+            if (!$stmt->execute()) {
+                error_log('logActivity execute failed: ' . $stmt->error);
+            }
             $stmt->close();
+        } catch (Throwable $e) {
+            error_log('logActivity: ' . $e->getMessage());
         }
     }
 } else {

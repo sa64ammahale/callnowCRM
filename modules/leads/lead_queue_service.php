@@ -655,6 +655,9 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
 
     $txStarted = false;
     try {
+        if (function_exists('ensureActivityActorNameColumn')) {
+            ensureActivityActorNameColumn($link);
+        }
         mysqli_begin_transaction($link);
         $txStarted = true;
 
@@ -789,8 +792,9 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
             $createStageDates
         );
         if (!mysqli_stmt_execute($stmtLead)) {
+            $insertError = mysqli_stmt_error($stmtLead) ?: mysqli_error($link);
             mysqli_stmt_close($stmtLead);
-            throw new RuntimeException('Failed to insert lead.');
+            throw new RuntimeException('Failed to insert lead. ' . $insertError);
         }
         $leadId = (int)mysqli_insert_id($link);
         mysqli_stmt_close($stmtLead);
@@ -833,6 +837,8 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
 
         withdrawPhoneFromCallingQueue($link, $cleanMobile);
 
+        mysqli_commit($link);
+        $txStarted = false;
         logActivity(
             $link,
             $actorId,
@@ -841,8 +847,6 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
             (string)$leadId,
             tn('TBL_LEADS')
         );
-
-        mysqli_commit($link);
         return [
             'ok' => true,
             'lead_id' => $leadId,
