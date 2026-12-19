@@ -511,12 +511,12 @@ include __DIR__ . '/../../php_scripts/header.php';
 <?php if ($createError !== ''): ?>
     <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
         <?= htmlspecialchars($createError, ENT_QUOTES, 'UTF-8') ?>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 <?php elseif ($createErrorHtml !== ''): ?>
     <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
         <?= $createErrorHtml ?>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 <?php endif; ?>
 
@@ -547,7 +547,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 <?php if ($flashMessage): ?>
     <div class="alert alert-<?= htmlspecialchars($flashClass) ?> alert-dismissible fade show mb-3" role="alert">
         <?= htmlspecialchars($flashMessage) ?>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 <?php endif; ?>
 

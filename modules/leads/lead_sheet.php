@@ -1316,14 +1316,14 @@ include __DIR__ . '/../../php_scripts/header.php';
     .ls-card-actions {
         grid-template-columns: none;
         grid-auto-flow: column;
-        grid-auto-columns: 32px;
+        grid-auto-columns: 38px;
         justify-content: flex-end;
         padding-top: 0.55rem;
         border-top: 1px dashed var(--border, #e2e8f0);
     }
     .ls-card-actions .btn {
-        width: 32px;
-        height: 32px;
+        width: 38px;
+        height: 38px;
     }
 }
 @media (max-width: 767.98px) {

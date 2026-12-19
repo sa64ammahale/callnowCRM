@@ -20,11 +20,11 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
     </div>
 
     <!-- Command Launcher -->
-    <div class="app-topbar-search" id="topbarSearchTrigger" onclick="openOmniSearch()">
-        <i class="bi bi-search search-icon"></i>
-        <input type="text" placeholder="Quick search or jump to page..." aria-label="Search" readonly />
-        <span class="search-kbd">Ctrl+K</span>
-    </div>
+    <button type="button" class="app-topbar-search" id="topbarSearchTrigger" onclick="openOmniSearch()" aria-label="Quick search or jump to page (Ctrl+K)">
+        <i class="bi bi-search search-icon" aria-hidden="true"></i>
+        <span class="search-placeholder">Quick search or jump to page...</span>
+        <kbd class="search-kbd">Ctrl+K</kbd>
+    </button>
 
     <div class="app-topbar-actions">
         <button type="button" class="app-topbar-icon-btn app-topbar-omni-mobile d-none" onclick="openOmniSearch()" aria-label="Search">
@@ -63,14 +63,14 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
         </span>
 
         <?php if (can('view_reports')): ?>
-        <a href="<?= url('modules/logs/call_history.php') ?>" class="app-topbar-icon-btn d-none d-sm-inline-flex" title="Recent Call Activity">
-            <i class="bi bi-telephone"></i>
+        <a href="<?= url('modules/logs/call_history.php') ?>" class="app-topbar-icon-btn d-none d-sm-inline-flex" title="Recent Call Activity" aria-label="Recent Call Activity">
+            <i class="bi bi-telephone" aria-hidden="true"></i>
         </a>
         <?php endif; ?>
 
         <?php if (can('manage_settings')): ?>
-        <a href="<?= url('modules/settings/settings.php') ?>" class="app-topbar-icon-btn d-none d-sm-inline-flex" title="System Settings">
-            <i class="bi bi-gear"></i>
+        <a href="<?= url('modules/settings/settings.php') ?>" class="app-topbar-icon-btn d-none d-sm-inline-flex" title="System Settings" aria-label="System Settings">
+            <i class="bi bi-gear" aria-hidden="true"></i>
         </a>
         <?php endif; ?>
 

@@ -676,11 +676,13 @@ $(document).on('click', '.phone-reveal-btn', function () {
             btn.closest('.list-group-item').find('.phone-masked').replaceWith('<a href="tel:' + resp.mobile + '" class="badge bg-secondary text-decoration-none"><i class="bi bi-telephone me-1"></i>' + resp.mobile + '</a>');
             btn.remove();
         } else {
-            alert('Cannot reveal number: ' + (resp.error || 'Access denied'));
+            var errMsg = 'Cannot reveal number: ' + (resp.error || 'Access denied');
+            if (typeof window.crmShowToast === 'function') { window.crmShowToast(errMsg, false); } else { alert(errMsg); }
         }
     }, 'json').fail(function () {
         btn.prop('disabled', false).find('i').toggleClass('bi-hourglass-top bi-eye');
-        alert('Server error while revealing number.');
+        var failMsg = 'Server error while revealing number.';
+        if (typeof window.crmShowToast === 'function') { window.crmShowToast(failMsg, false); } else { alert(failMsg); }
     });
 });
 </script>

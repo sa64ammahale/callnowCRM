@@ -200,8 +200,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         <span class="input-group-text"><i class="bi bi-lock"></i></span>
                         <input type="password" id="password" class="form-control" name="password"
                                placeholder="Enter your password" required>
-                        <button type="button" class="btn btn-secondary" id="togglePassword">
-                            <i class="bi bi-eye"></i>
+                        <button type="button" class="btn btn-secondary" id="togglePassword" aria-label="Show password" aria-pressed="false">
+                            <i class="bi bi-eye" aria-hidden="true"></i>
                         </button>
                     </div>
                 </div>
@@ -228,9 +228,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             if (passwordField.type === 'password') {
                 passwordField.type = 'text';
                 icon.classList.replace('bi-eye', 'bi-eye-slash');
+                this.setAttribute('aria-label', 'Hide password');
+                this.setAttribute('aria-pressed', 'true');
             } else {
                 passwordField.type = 'password';
                 icon.classList.replace('bi-eye-slash', 'bi-eye');
+                this.setAttribute('aria-label', 'Show password');
+                this.setAttribute('aria-pressed', 'false');
             }
         });
     </script>

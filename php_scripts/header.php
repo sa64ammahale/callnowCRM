@@ -90,9 +90,10 @@ table.dataTable thead .sorting_desc::before {
 </style>
 </head>
 <body>
+<a class="skip-to-content" href="#mainContent">Skip to main content</a>
 <div class="app-shell">
 <?php if (empty($embeddedLeadEditor)) include __DIR__ . '/sidebar.php'; ?>
 
 <div class="app-main">
 <?php if (empty($embeddedLeadEditor)) include __DIR__ . '/topbar.php'; ?>
-<main class="app-content">
+<main class="app-content" id="mainContent" tabindex="-1">
