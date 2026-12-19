@@ -1298,6 +1298,9 @@ include __DIR__ . '/../../php_scripts/header.php';
         align-items: stretch;
         gap: 0.85rem;
     }
+    .ls-card-identity {
+        flex: none;
+    }
     .ls-card-metrics {
         flex: none;
         grid-template-columns: repeat(2, minmax(0, 1fr));
