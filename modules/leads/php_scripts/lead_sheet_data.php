@@ -88,6 +88,7 @@ $dataset = fetchLeadSheetDataset($link, [
     'status' => $_GET['status'] ?? $_POST['status'] ?? '',
     'assigned_to' => $_GET['assigned_to'] ?? $_POST['assigned_to'] ?? $_GET['officer_id'] ?? $_POST['officer_id'] ?? '',
     'team_id' => $_GET['team_id'] ?? $_POST['team_id'] ?? '',
+    'connector_id' => $_GET['connector_id'] ?? $_POST['connector_id'] ?? '',
     'loan_type' => $_GET['loan_type'] ?? $_POST['loan_type'] ?? '',
     'start' => $start,
     'length' => $length,

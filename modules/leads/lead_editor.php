@@ -815,20 +815,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                             <label class="form-label">Next Scheduled Follow-up</label>
                             <input type="date" name="next_followup_at" class="form-control" value="<?= htmlspecialchars(!empty($lead['next_followup_at']) ? date('Y-m-d', strtotime($lead['next_followup_at'])) : '') ?>">
                         </div>
-                        <?php if ($isSalesContext): ?>
-                            <input type="hidden" name="login_status" value="<?= htmlspecialchars($lead['login_status'] ?? '') ?>">
-                        <?php else: ?>
-                        <div class="col-sm-6">
-                            <label class="form-label">Login Status <?= $bankBadge ?></label>
-                            <select name="login_status" class="form-select" <?= !$canEditBankFields ? 'disabled' : '' ?>>
-                                <option value="">—</option>
-                                <option value="PENDING" <?= ($lead['login_status'] ?? '') === 'PENDING' ? 'selected' : '' ?>>Login Pending</option>
-                                <option value="SUCCESS" <?= ($lead['login_status'] ?? '') === 'SUCCESS' ? 'selected' : '' ?>>Login Success</option>
-                                <option value="REWORK_PENDING" <?= ($lead['login_status'] ?? '') === 'REWORK_PENDING' ? 'selected' : '' ?>>Rework Pending</option>
-                                <option value="REJECTED" <?= ($lead['login_status'] ?? '') === 'REJECTED' ? 'selected' : '' ?>>Login Rejected</option>
-                            </select>
-                        </div>
-                        <?php endif; ?>
+                        <input type="hidden" name="login_status" value="<?= htmlspecialchars((string)($lead['login_status'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                         <div class="col-12">
                             <div class="lv-legacy-hint">
                                 <i class="bi bi-diagram-3 me-1"></i> Pipeline status: <strong><?= htmlspecialchars($currentStatus) ?></strong>

@@ -81,6 +81,7 @@ if (in_array($pageKey, ['lead_sheet_filters_login', 'lead_sheet_filters_sales'],
         'status' => $sanitizeList($rawState['status'] ?? []),
         'officer_id' => $sanitizeList($rawState['officer_id'] ?? [], true),
         'team_id' => $sanitizeList($rawState['team_id'] ?? [], true),
+        'connector_id' => $sanitizeList($rawState['connector_id'] ?? [], true),
         'loan_type' => $sanitizeList($rawState['loan_type'] ?? []),
         'q' => trim(substr((string)($rawState['q'] ?? ''), 0, 200)),
     ];

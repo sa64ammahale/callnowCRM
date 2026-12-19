@@ -52,6 +52,7 @@ $dataset = fetchLeadSheetDataset($link, [
     'status' => $input['status'] ?? '',
     'assigned_to' => $input['assigned_to'] ?? $input['officer_id'] ?? '',
     'team_id' => $input['team_id'] ?? '',
+    'connector_id' => $input['connector_id'] ?? '',
     'loan_type' => $input['loan_type'] ?? '',
     'start' => 0,
     'length' => -1,

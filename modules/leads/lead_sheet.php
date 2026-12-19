@@ -27,7 +27,7 @@ if (!in_array($activeTab, $validTabs, true)) {
 $activeView = strtolower(trim((string)($_GET['view'] ?? 'sheet'))) === 'kanban' ? 'kanban' : 'sheet';
 
 $filterPrefPageKey = 'lead_sheet_filters_' . $sheetMode;
-$filterKeys = ['tab', 'range', 'from', 'to', 'bank', 'status', 'officer_id', 'assigned_to', 'team_id', 'loan_type', 'q'];
+$filterKeys = ['tab', 'range', 'from', 'to', 'bank', 'status', 'officer_id', 'assigned_to', 'team_id', 'connector_id', 'loan_type', 'q'];
 $hasExplicitFilters = false;
 foreach ($filterKeys as $filterKey) {
     if (array_key_exists($filterKey, $_GET)) {
@@ -54,6 +54,7 @@ $prefillBanks = parseLeadFilterMultiValues($_GET['bank'] ?? []);
 $prefillStatuses = array_values(array_unique(array_map('strtoupper', parseLeadFilterMultiValues($_GET['status'] ?? []))));
 $prefillOfficerIds = parseLeadFilterMultiValues($_GET['officer_id'] ?? ($_GET['assigned_to'] ?? []), true);
 $prefillTeamIds = parseLeadFilterMultiValues($_GET['team_id'] ?? [], true);
+$prefillConnectorIds = parseLeadFilterMultiValues($_GET['connector_id'] ?? [], true);
 $prefillLoanTypes = parseLeadFilterMultiValues($_GET['loan_type'] ?? []);
 
 $requestedRange = array_key_exists('range', $_GET) ? (string)$_GET['range'] : 'all';
@@ -66,6 +67,7 @@ $viewParams = array_filter([
     'status' => !empty($prefillStatuses) ? implode(',', $prefillStatuses) : null,
     'officer_id' => !empty($prefillOfficerIds) ? implode(',', $prefillOfficerIds) : null,
     'team_id' => !empty($prefillTeamIds) ? implode(',', $prefillTeamIds) : null,
+    'connector_id' => !empty($prefillConnectorIds) ? implode(',', $prefillConnectorIds) : null,
     'loan_type' => !empty($prefillLoanTypes) ? implode(',', $prefillLoanTypes) : null,
     'q' => $prefillSearch !== '' ? $prefillSearch : null,
 ]);
@@ -90,6 +92,12 @@ $bankFilterOptions = indianBankOptions();
 
 $officerOptions = getLeadAssignableUsers($link);
 $teamOptions = getLeadAuthorizedTeamOptions($link);
+$isConnectorRole = function_exists('getNormalizedRole')
+    ? (getNormalizedRole((string)USER_ROLE) === 'Connector')
+    : ((string)USER_ROLE === 'Connector');
+$connectorFilterOptions = (!$isSalesMode && !$isConnectorRole && function_exists('connectorUserOptions'))
+    ? connectorUserOptions($link, (int)USER_ID, (string)USER_ROLE)
+    : [];
 
 $loanTypeFilterOptions = loanTypeOptions();
 
@@ -2055,6 +2063,11 @@ $lsUnit = static function (array $summary, string $key): string {
             $teamItems = array_map(static fn (array $tm): array => ['value' => (string)(int)$tm['ID'], 'cmp' => (int)$tm['ID'], 'label' => (string)$tm['TEAM_NAME']], $teamOptions);
             $renderMsFilter('team_id', 'All Teams', 'Team', $teamItems, $prefillTeamIds);
 
+            if (!empty($connectorFilterOptions)) {
+                $connectorItems = array_map(static fn (array $cn): array => ['value' => (string)(int)$cn['ID'], 'cmp' => (int)$cn['ID'], 'label' => (string)$cn['NAME']], $connectorFilterOptions);
+                $renderMsFilter('connector_id', 'All Connectors', 'Connector', $connectorItems, $prefillConnectorIds);
+            }
+
             $loanTypeItems = array_map(static fn (string $lt): array => ['value' => $lt, 'label' => $lt], $loanTypeFilterOptions);
             $renderMsFilter('loan_type', 'All Types', 'Type', $loanTypeItems, $prefillLoanTypes);
             ?>
@@ -3073,6 +3086,7 @@ $lsUnit = static function (array $summary, string $key): string {
             status: getMultiFilterValues('status'),
             assigned_to: getMultiFilterValues('officer_id'),
             team_id: getMultiFilterValues('team_id'),
+            connector_id: getMultiFilterValues('connector_id'),
             loan_type: getMultiFilterValues('loan_type'),
             q: ($('#lsFilterSearch').val() || '').trim()
         };
@@ -3553,6 +3567,7 @@ $lsUnit = static function (array $summary, string $key): string {
             status: getMultiFilterValues('status'),
             officer_id: getMultiFilterValues('officer_id'),
             team_id: getMultiFilterValues('team_id'),
+            connector_id: getMultiFilterValues('connector_id'),
             loan_type: getMultiFilterValues('loan_type'),
             q: ($('#lsFilterSearch').val() || '').trim()
         };
@@ -3601,6 +3616,7 @@ $lsUnit = static function (array $summary, string $key): string {
         f.status.forEach(function (v) { params.append('status[]', v); });
         f.officer_id.forEach(function (v) { params.append('officer_id[]', v); });
         f.team_id.forEach(function (v) { params.append('team_id[]', v); });
+        f.connector_id.forEach(function (v) { params.append('connector_id[]', v); });
         f.loan_type.forEach(function (v) { params.append('loan_type[]', v); });
         getHiddenColKeys().forEach(function (v) { params.append('hidden_cols[]', v); });
         window.location.href = EXPORT_URL + '?' + params.toString();
@@ -3618,6 +3634,7 @@ $lsUnit = static function (array $summary, string $key): string {
         if (f.status.length) params.set('status', f.status.join(','));
         if (f.officer_id.length) params.set('officer_id', f.officer_id.join(','));
         if (f.team_id.length) params.set('team_id', f.team_id.join(','));
+        if (f.connector_id.length) params.set('connector_id', f.connector_id.join(','));
         if (f.loan_type.length) params.set('loan_type', f.loan_type.join(','));
         if (f.q) params.set('q', f.q);
         var qs = params.toString();
@@ -3767,6 +3784,7 @@ $lsUnit = static function (array $summary, string $key): string {
         filters.status.forEach(function (v) { fd.append('status[]', v); });
         filters.officer_id.forEach(function (v) { fd.append('officer_id[]', v); });
         filters.team_id.forEach(function (v) { fd.append('team_id[]', v); });
+        filters.connector_id.forEach(function (v) { fd.append('connector_id[]', v); });
         filters.loan_type.forEach(function (v) { fd.append('loan_type[]', v); });
         if (filters.q) fd.append('q', filters.q);
     }

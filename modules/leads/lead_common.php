@@ -1828,11 +1828,30 @@ function appendLeadMultiFilterClauses(array &$whereClauses, string &$types, arra
         $values = array_merge($values, $loanTypes);
     }
 
+    $connectorIds = parseLeadFilterMultiValues($input['connector_id'] ?? null, true);
+    if (!empty($connectorIds)) {
+        $link = $GLOBALS['link'] ?? null;
+        if ($link instanceof mysqli && function_exists('visibleConnectorIds')) {
+            $allowedConnectors = array_values(array_unique(array_map('intval', visibleConnectorIds($link, (int)USER_ID, (string)USER_ROLE))));
+            $connectorIds = array_values(array_intersect($connectorIds, $allowedConnectors));
+            if (empty($connectorIds)) {
+                $whereClauses[] = '1 = 0';
+            }
+        }
+        if (!empty($connectorIds)) {
+            $ph = implode(', ', array_fill(0, count($connectorIds), '?'));
+            $whereClauses[] = "l.connector_user_id IN ({$ph})";
+            $types .= str_repeat('i', count($connectorIds));
+            $values = array_merge($values, $connectorIds);
+        }
+    }
+
     return [
         'bank' => $banks,
         'status' => $statuses,
         'officer_id' => $officerIds,
         'team_id' => $teamIds,
+        'connector_id' => $connectorIds,
         'loan_type' => $loanTypes,
     ];
 }
