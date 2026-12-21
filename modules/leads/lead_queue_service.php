@@ -278,6 +278,15 @@ function pushLeadToBankLogin(mysqli $link, int $leadId, int $actorId, string $ac
         return ['ok' => false, 'code' => 422, 'message' => $error];
     }
     $stageDatesJson = appendLeadStageDate($lead['stage_dates'] ?? null, 'LOGIN', $actorId);
+    $hasSubmittedCols = crmShowColumn($link, tn('TBL_LEADS'), 'login_submitted_by')
+        && crmShowColumn($link, tn('TBL_LEADS'), 'login_submitted_at');
+    $submittedSql = $hasSubmittedCols
+        ? "login_submitted_by = ?, login_submitted_at = NOW(),"
+        : '';
+    $types = $hasSubmittedCols ? 'sssssiisssssii' : 'sssssisssssii';
+    $params = $hasSubmittedCols
+        ? [$salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $loginBankName, $loginBankName, $loanAppNo, $loginMode, $bankRmName, $actorId, $leadId]
+        : [$salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $loginBankName, $loginBankName, $loanAppNo, $loginMode, $bankRmName, $actorId, $leadId];
 
     $exec = execLeadStatement(
         $link,
@@ -285,14 +294,14 @@ function pushLeadToBankLogin(mysqli $link, int $leadId, int $actorId, string $ac
          SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?,
              stage_dates = ?,
              login_status = 'SUCCESS', back_office_user_id = ?,
-             login_submitted_by = ?, login_submitted_at = NOW(),
+             {$submittedSql}
              bank_name = ?, login_bank_name = ?, loan_app_no = ?, login_mode = ?, bank_rm_name = ?,
              rework_flag = 0, rework_stage = NULL,
              is_locked_final = 0, locked_at = NULL, locked_by = NULL,
              updated_by = ?, updated_at = NOW()
          WHERE lead_id = ?",
-        'sssssiisssssii',
-        [$salesStage, $caseStatus, $leadStatusNew, $legacyStatus, $stageDatesJson, $actorId, $actorId, $loginBankName, $loginBankName, $loanAppNo, $loginMode, $bankRmName, $actorId, $leadId]
+        $types,
+        $params
     );
     if (!$exec['ok']) {
         return ['ok' => false, 'code' => 500, 'message' => 'Failed to push lead to Bank Login.'];

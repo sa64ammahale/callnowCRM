@@ -204,6 +204,9 @@ function ensureLeadModuleSchema(mysqli $link): void
     $addIndex('idx_is_locked_final', "ALTER TABLE " . tn('TBL_LEADS') . " ADD INDEX idx_is_locked_final (is_locked_final)");
 
     if ($leadStageJustAdded) {
+        $rejectLoginCond = crmShowColumn($link, tn('TBL_LEADS'), 'login_submitted_at')
+            ? 'login_submitted_at IS NOT NULL'
+            : 'pushed_to_login_at IS NOT NULL';
         mysqli_query(
             $link,
             "UPDATE " . tn('TBL_LEADS') . "
@@ -224,7 +227,7 @@ function ensureLeadModuleSchema(mysqli $link): void
                  WHEN lead_status_new = 'BANK_UNDERWRITING' THEN 'BANK_UNDERWRITING'
                  WHEN lead_status_new = 'SANCTIONED' THEN 'SANCTIONED'
                  WHEN lead_status_new = 'DISBURSED' THEN 'DISBURSED'
-                 WHEN lead_status_new = 'REJECT' AND login_submitted_at IS NOT NULL THEN 'REJECT'
+                 WHEN lead_status_new = 'REJECT' AND {$rejectLoginCond} THEN 'REJECT'
                  ELSE NULL
              END,
              is_locked_final = CASE

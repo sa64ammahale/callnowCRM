@@ -1,6 +1,7 @@
 <?php
 require_once dirname(__DIR__, 3) . '/php_scripts/auth.php';
 require_once dirname(__DIR__, 3) . '/php_scripts/phone_helper.php';
+require_once dirname(__DIR__) . '/lead_common.php';
 header('Content-Type: application/json');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -77,18 +78,22 @@ $params = [$recordId];
 $types = 'i';
 
 if (!$canViewAll) {
-    $accessibleIds = getAccessibleUserIds($link);
-    if (isOfficer()) {
-        $sql .= " AND {$ownerCol} = ?";
-        $params[] = USER_ID;
-        $types .= 'i';
-    } elseif (!empty($accessibleIds)) {
-        $in = implode(',', array_map('intval', $accessibleIds));
-        $sql .= " AND {$ownerCol} IN ({$in})";
+    if ($source === 'LEADS' && function_exists('getOperationalLeadAccessCondition')) {
+        $sql .= ' AND (' . getOperationalLeadAccessCondition($link, $tbl) . ')';
     } else {
-        http_response_code(403);
-        echo json_encode(['success' => false, 'error' => 'Access denied']);
-        exit;
+        $accessibleIds = getAccessibleUserIds($link);
+        if (isOfficer()) {
+            $sql .= " AND {$ownerCol} = ?";
+            $params[] = USER_ID;
+            $types .= 'i';
+        } elseif (!empty($accessibleIds)) {
+            $in = implode(',', array_map('intval', $accessibleIds));
+            $sql .= " AND {$ownerCol} IN ({$in})";
+        } else {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Access denied']);
+            exit;
+        }
     }
 }
 

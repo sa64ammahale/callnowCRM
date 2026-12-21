@@ -192,29 +192,44 @@ if ($action === 'move_stage') {
             } else {
                 $isFinalNow = in_array($newCaseStatus, ['DISBURSED', 'REJECT'], true) ? 1 : 0;
                 $stageDatesJson = appendLeadStageDate($lead['stage_dates'] ?? null, $newCaseStatus, $actorId);
+                $legacyStatus = mapLegacyLeadStatusFromNew($newLegacyStatus);
+                $existingLoginStatus = strtoupper(trim((string)($lead['login_status'] ?? '')));
+                $loginStatus = in_array($existingLoginStatus, ['PENDING', 'SUCCESS', 'REWORK_PENDING', 'REJECTED'], true)
+                    ? $existingLoginStatus
+                    : null;
+                if (in_array($newCaseStatus, ['LOGIN', 'HOLD', 'PENDING', 'BANK_UNDERWRITING', 'SANCTIONED', 'DISBURSED'], true) && empty($loginStatus)) {
+                    $loginStatus = 'SUCCESS';
+                } elseif ($newCaseStatus === 'REJECT') {
+                    $loginStatus = 'REJECTED';
+                }
+                $hasSubmittedCols = crmShowColumn($link, tn('TBL_LEADS'), 'login_submitted_by')
+                    && crmShowColumn($link, tn('TBL_LEADS'), 'login_submitted_at');
+                $submittedSql = ($hasSubmittedCols && $newCaseStatus === 'LOGIN' && empty($lead['login_submitted_at']))
+                    ? ", login_submitted_by = {$actorId}, login_submitted_at = NOW()"
+                    : '';
                 if ($isFinalNow === 1) {
                     $exec = execLeadStatement(
                         $link,
                         "UPDATE " . tn('TBL_LEADS') . "
-                         SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, stage_dates = ?,
-                             rework_flag = 0, rework_stage = NULL,
+                         SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?, stage_dates = ?,
+                             login_status = ?, rework_flag = 0, rework_stage = NULL,
                              is_locked_final = 1, locked_at = NOW(), locked_by = ?,
-                             updated_by = ?, updated_at = NOW()
+                             updated_by = ?, updated_at = NOW(){$submittedSql}
                          WHERE lead_id = ?",
-                        'ssssiii',
-                        [$newSalesStage, $newCaseStatus, $newLegacyStatus, $stageDatesJson, $actorId, $actorId, $leadId]
+                        'ssssssiii',
+                        [$newSalesStage, $newCaseStatus, $newLegacyStatus, $legacyStatus, $stageDatesJson, $loginStatus, $actorId, $actorId, $leadId]
                     );
                 } else {
                     $exec = execLeadStatement(
                         $link,
                         "UPDATE " . tn('TBL_LEADS') . "
-                         SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, stage_dates = ?,
-                             rework_flag = 0, rework_stage = NULL,
+                         SET lead_stage_new = ?, login_case_status = ?, lead_status_new = ?, lead_status = ?, stage_dates = ?,
+                             login_status = ?, rework_flag = 0, rework_stage = NULL,
                              is_locked_final = 0, locked_at = NULL, locked_by = NULL,
-                             updated_by = ?, updated_at = NOW()
+                             updated_by = ?, updated_at = NOW(){$submittedSql}
                          WHERE lead_id = ?",
-                        'ssssii',
-                        [$newSalesStage, $newCaseStatus, $newLegacyStatus, $stageDatesJson, $actorId, $leadId]
+                        'ssssssii',
+                        [$newSalesStage, $newCaseStatus, $newLegacyStatus, $legacyStatus, $stageDatesJson, $loginStatus, $actorId, $leadId]
                     );
                 }
                 if (!$exec['ok']) {

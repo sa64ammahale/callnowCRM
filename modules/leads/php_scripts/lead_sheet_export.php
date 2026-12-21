@@ -6,7 +6,7 @@ require_once __DIR__ . '/../lead_sheet_service.php';
 requirePermission('export_data');
 requireAnyPermission(['view_sales_leads', 'view_login_sheet', 'manage_leads']);
 
-$input = array_merge($_REQUEST, $_POST, $_GET);
+$input = array_merge($_POST, $_GET);
 
 $mode = strtolower(trim((string)($input['mode'] ?? 'all')));
 if (!in_array($mode, ['sales', 'login', 'all'], true)) {

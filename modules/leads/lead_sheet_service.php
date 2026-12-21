@@ -235,8 +235,9 @@ function fetchLeadSheetKpiSummaryFromWhere(mysqli $link, string $joins, string $
     ]);
 }
 
-function fetchLeadSheetKpiSummary(mysqli $link, string $range = 'all', string $from = '', string $to = ''): array
+function fetchLeadSheetKpiSummary(mysqli $link, string $range = 'all', string $from = '', string $to = '', string $mode = 'all'): array
 {
+    $mode = strtolower(trim($mode));
     $joins = "
         FROM " . tn('TBL_LEADS') . " l
         LEFT JOIN " . tn('TBL_MAIN') . " m ON m.ID = l.cust_id
@@ -260,7 +261,7 @@ function fetchLeadSheetKpiSummary(mysqli $link, string $range = 'all', string $f
         }
     }
     $baseSqlWhere = 'WHERE ' . implode(' AND ', $baseWhere);
-    return fetchLeadSheetKpiSummaryFromWhere($link, $joins, $baseSqlWhere, '', []);
+    return fetchLeadSheetKpiSummaryFromWhere($link, $joins, $baseSqlWhere, '', [], $mode);
 }
 
 function executePreparedLeadSheetQuery(mysqli $link, string $sql, string $types, array $values): array
@@ -494,7 +495,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
         'company_name' => "COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), NULLIF(l.COMPANY_NAME, ''), '')",
         'net_salary' => 'l.net_salary',
         'salary_account' => 'l.salary_account',
-        'loan_amount' => 'l.loan_amount',
+        'loan_amount' => leadLoanAmountExpr('l'),
         'loan_tenure' => 'l.loan_tenure',
         'promo_code' => 'l.promo_code',
         'tsa_display' => 'u.NAME',

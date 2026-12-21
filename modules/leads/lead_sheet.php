@@ -18,7 +18,7 @@ logBackOfficeLeadAccess($link, $sheetMode === 'sales' ? 'Sales Leads' : 'Login S
 $isSalesMode = ($sheetMode === 'sales');
 $validTabs = $isSalesMode
     ? ['sales_all', 'sales_new', 'sales_followup', 'sales_doc_pickup', 'rework', 'sales_rejected']
-    : ['login_all', 'login_queue', 'rework', 'login_cases', 'disbursed', 'rejected'];
+    : ['login_all', 'login_queue', 'rework', 'login_cases', 'hold_abnd', 'sanctioned', 'disbursed', 'rejected'];
 $defaultTab = $isSalesMode ? 'sales_all' : 'login_all';
 $activeTab = strtolower(trim((string)($_GET['tab'] ?? $defaultTab)));
 if (!in_array($activeTab, $validTabs, true)) {
@@ -41,24 +41,23 @@ $filterValue = static function (string $key, $fallback = '') use ($savedFilterPr
 };
 if (!array_key_exists('tab', $_GET) && !empty($savedFilterPref['tab'])) {
     $savedTab = strtolower(trim((string)$savedFilterPref['tab']));
-    $allowedSavedTabs = $isSalesMode
-        ? ['sales_all', 'sales_new', 'sales_followup', 'sales_doc_pickup', 'rework', 'sales_rejected']
-        : ['login_all', 'login_queue', 'login_cases', 'hold_abnd', 'sanctioned', 'disbursed', 'rejected'];
-    if (in_array($savedTab, $allowedSavedTabs, true)) {
+    if (in_array($savedTab, $validTabs, true)) {
         $activeTab = $savedTab;
     }
 }
 
-$prefillSearch = trim((string)($_GET['q'] ?? ''));
-$prefillBanks = parseLeadFilterMultiValues($_GET['bank'] ?? []);
-$prefillStatuses = array_values(array_unique(array_map('strtoupper', parseLeadFilterMultiValues($_GET['status'] ?? []))));
-$prefillOfficerIds = parseLeadFilterMultiValues($_GET['officer_id'] ?? ($_GET['assigned_to'] ?? []), true);
-$prefillTeamIds = parseLeadFilterMultiValues($_GET['team_id'] ?? [], true);
-$prefillConnectorIds = parseLeadFilterMultiValues($_GET['connector_id'] ?? [], true);
-$prefillLoanTypes = parseLeadFilterMultiValues($_GET['loan_type'] ?? []);
+$prefillSearch = trim((string)($_GET['q'] ?? $filterValue('q', '')));
+$prefillBanks = parseLeadFilterMultiValues(array_key_exists('bank', $_GET) ? $_GET['bank'] : $filterValue('bank', []));
+$prefillStatuses = array_values(array_unique(array_map('strtoupper', parseLeadFilterMultiValues(array_key_exists('status', $_GET) ? $_GET['status'] : $filterValue('status', [])))));
+$prefillOfficerIds = parseLeadFilterMultiValues($_GET['officer_id'] ?? ($_GET['assigned_to'] ?? $filterValue('officer_id', [])), true);
+$prefillTeamIds = parseLeadFilterMultiValues(array_key_exists('team_id', $_GET) ? $_GET['team_id'] : $filterValue('team_id', []), true);
+$prefillConnectorIds = parseLeadFilterMultiValues(array_key_exists('connector_id', $_GET) ? $_GET['connector_id'] : $filterValue('connector_id', []), true);
+$prefillLoanTypes = parseLeadFilterMultiValues(array_key_exists('loan_type', $_GET) ? $_GET['loan_type'] : $filterValue('loan_type', []));
 
-$requestedRange = array_key_exists('range', $_GET) ? (string)$_GET['range'] : 'all';
-$leadDateFilter = getLeadDateFilterConfig($requestedRange, array_key_exists('range', $_GET) ? ($_GET['from'] ?? '') : '', array_key_exists('range', $_GET) ? ($_GET['to'] ?? '') : '');
+$requestedRange = array_key_exists('range', $_GET) ? (string)$_GET['range'] : (string)$filterValue('range', 'all');
+$requestedFrom = array_key_exists('range', $_GET) ? ($_GET['from'] ?? '') : (string)$filterValue('from', '');
+$requestedTo = array_key_exists('range', $_GET) ? ($_GET['to'] ?? '') : (string)$filterValue('to', '');
+$leadDateFilter = getLeadDateFilterConfig($requestedRange, $requestedFrom, $requestedTo);
 $viewParams = array_filter([
     'range' => $leadDateFilter['range'] !== 'this_month' && $leadDateFilter['range'] !== 'all' ? $leadDateFilter['range'] : null,
     'from' => $leadDateFilter['from'] ?: null,
@@ -80,6 +79,13 @@ $initialDataset = fetchLeadSheetDataset($link, [
     'range' => $leadDateFilter['range'],
     'from' => $leadDateFilter['from'],
     'to' => $leadDateFilter['to'],
+    'bank' => $prefillBanks,
+    'status' => $prefillStatuses,
+    'assigned_to' => $prefillOfficerIds,
+    'team_id' => $prefillTeamIds,
+    'connector_id' => $prefillConnectorIds,
+    'loan_type' => $prefillLoanTypes,
+    'search' => $prefillSearch,
     'start' => 0,
     'length' => 1,
 ]);
@@ -3174,341 +3180,6 @@ $lsUnit = static function (array $summary, string $key): string {
         loadLeadCards(true);
     }
 
-    (function initColVisPicker() {
-        var $dtButtons = $('#leadSheetTableCard .dt-buttons');
-        if (!$dtButtons.length) return;
-        var listHtml = '';
-        colMetaList.forEach(function (meta, idx) {
-            if (!meta || meta.key === '_actions') return;
-            var checked = !hiddenColSet.has(meta.key) ? ' checked' : '';
-            var lbl = meta.label || meta.key;
-            listHtml += '<label class="ls-colvis-item"><input type="checkbox" class="form-check-input ls-colvis-cb" data-col-idx="' + idx + '" data-col-key="' + esc(meta.key) + '"' + checked + '><span class="text-truncate">' + esc(lbl) + '</span></label>';
-        });
-        var $wrap = $('<div class="dropdown d-inline-block ms-1" id="lsColVisWrap">' +
-            '<button type="button" id="lsColVisBtn" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">' +
-            '<i class="bi bi-layout-three-columns me-1"></i>Columns</button>' +
-            '<div class="dropdown-menu dropdown-menu-end shadow-lg p-2" id="lsColVisMenu">' +
-            '<div class="d-flex justify-content-between align-items-center mb-1 px-1">' +
-            '<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="lsColVisShowAll" style="font-size:0.72rem;">Show All</button>' +
-            '<button type="button" class="btn btn-link btn-sm p-0 text-secondary text-decoration-none" id="lsColVisReset" style="font-size:0.72rem;">Reset</button>' +
-            '</div>' +
-            '<div class="ls-colvis-list">' + listHtml + '</div>' +
-            '</div></div>');
-        $dtButtons.append($wrap);
-
-        function saveColVisPrefs() {
-            var hiddenCols = [];
-            $('#lsColVisMenu .ls-colvis-cb').each(function () {
-                if (!$(this).is(':checked')) {
-                    hiddenCols.push(String($(this).data('col-key')));
-                }
-            });
-            fetch(FILTER_STATE_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: new URLSearchParams({
-                    csrf_token: CSRF_TOKEN,
-                    page_key: COL_PREF_PAGE_KEY,
-                    state_json: JSON.stringify({ hidden_cols: hiddenCols })
-                }).toString()
-            });
-        }
-
-        $('#lsColVisMenu').on('change', '.ls-colvis-cb', function () {
-            var idx = Number($(this).data('col-idx'));
-            var checked = $(this).is(':checked');
-            table.column(idx).visible(checked, false);
-            table.columns.adjust().draw(false);
-            saveColVisPrefs();
-        });
-
-        $('#lsColVisShowAll, #lsColVisReset').on('click', function () {
-            $('#lsColVisMenu .ls-colvis-cb').each(function () {
-                $(this).prop('checked', true);
-                var idx = Number($(this).data('col-idx'));
-                table.column(idx).visible(true, false);
-            });
-            table.columns.adjust().draw(false);
-            saveColVisPrefs();
-        });
-    })();
-
-    function buildInlineCellHtml(meta, row) {
-        var key = meta.key;
-        if (key === '_actions') {
-            var id = Number(row.lead_id);
-            return '<div class="ls-action-btns">' +
-                '<button type="button" class="btn btn-success btn-sm py-0 px-1 ls-btn-inline-save" data-id="' + id + '" title="Save"><i class="bi bi-check-lg"></i></button>' +
-                '<button type="button" class="btn btn-secondary btn-sm py-0 px-1 ls-btn-inline-cancel" data-id="' + id + '" title="Cancel"><i class="bi bi-x-lg"></i></button>' +
-                '</div>';
-        }
-        if (meta.is_system !== 1) {
-            var grp = meta.editable_group || 'all';
-            var groupBlocked = (grp === 'bank_login' && !CAN_EDIT_BANK_FIELDS) || (grp === 'admin_only' && !CAN_OVERRIDE_FINAL);
-            if (groupBlocked) return null;
-            var customVals = (row.custom_fields && typeof row.custom_fields === 'object') ? row.custom_fields : {};
-            var cVal = customVals[key] !== undefined ? customVals[key] : (row['custom_' + key] || '');
-            if (meta.field_type === 'select') {
-                var sHtml = '<select class="form-select form-select-sm ls-inline-input" data-custom-key="' + esc(key) + '"><option value="">Select</option>';
-                (meta.options || []).forEach(function (optVal) {
-                    var sel = String(cVal) === String(optVal) ? ' selected' : '';
-                    sHtml += '<option value="' + esc(optVal) + '"' + sel + '>' + esc(optVal) + '</option>';
-                });
-                sHtml += '</select>';
-                return sHtml;
-            }
-            var htmlType = ['number', 'date', 'email'].indexOf(meta.field_type) !== -1 ? meta.field_type : 'text';
-            return '<input type="' + htmlType + '" class="form-control form-control-sm ls-inline-input" data-custom-key="' + esc(key) + '" value="' + esc(cVal) + '">';
-        }
-        if (key === 'login_date') {
-            return '<input type="date" class="form-control form-control-sm ls-inline-input" data-field="login_date" value="' + esc(row.login_date || row.sheet_date || '') + '">';
-        }
-        if (key === 'customer_name') {
-            return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="customer_name" value="' + esc(row.customer_name || '') + '" required>';
-        }
-        if (key === 'promo_code') {
-            return '<input required class="form-control form-control-sm ls-inline-input" data-field="promo_code" maxlength="100" list="lsPromoDatalist" value="' + esc(row.promo_code || '') + '">';
-        }
-        if (['company_name', 'net_salary', 'salary_account', 'loan_amount', 'loan_tenure', 'bt_details', 'remarks', 'other_info'].indexOf(key) !== -1) {
-            return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="' + esc(key) + '" value="' + esc(row[key] || '') + '">';
-        }
-        if (key === 'status') {
-            var curCase = String(row.login_case_status || '');
-            if (curCase !== '') {
-                var csHtml = '<select class="form-select form-select-sm ls-inline-input" data-field="login_case_status">';
-                CASE_STATUS_OPTIONS.forEach(function (opt) {
-                    var sel = curCase.toUpperCase() === opt.value.toUpperCase() ? ' selected' : '';
-                    csHtml += '<option value="' + esc(opt.value) + '"' + sel + '>' + esc(opt.label) + '</option>';
-                });
-                csHtml += '</select>';
-                return csHtml;
-            }
-            var curStage = String(row.lead_stage_new || 'NEW');
-            var sgHtml = '<select class="form-select form-select-sm ls-inline-input" data-field="lead_stage_new">';
-            SALES_STAGE_OPTIONS.forEach(function (opt) {
-                var sel = curStage.toUpperCase() === opt.value.toUpperCase() ? ' selected' : '';
-                sgHtml += '<option value="' + esc(opt.value) + '"' + sel + '>' + esc(opt.label) + '</option>';
-            });
-            sgHtml += '</select>';
-            return sgHtml;
-        }
-        if (CAN_EDIT_BANK_FIELDS) {
-            if (key === 'login_bank_name') {
-                return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="login_bank_name" list="lsBankDatalist" value="' + esc(row.login_bank_name || row.target_bank_name || row.bank_name || '') + '">';
-            }
-            if (key === 'login_mode') {
-                var lmHtml = '<select class="form-select form-select-sm ls-inline-input" data-field="login_mode"><option value="">Select Mode</option>';
-                LOGIN_MODE_OPTIONS.forEach(function (m) {
-                    var sel = String(row.login_mode || '') === String(m) ? ' selected' : '';
-                    lmHtml += '<option value="' + esc(m) + '"' + sel + '>' + esc(m) + '</option>';
-                });
-                lmHtml += '</select>';
-                return lmHtml;
-            }
-            if (key === 'loan_type') {
-                return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="loan_type" list="lsLoanTypeDatalist" value="' + esc(row.loan_type || '') + '">';
-            }
-            if (['loan_app_no', 'login_location', 'bank_rm_name', 'dsa_name'].indexOf(key) !== -1) {
-                return '<input type="text" class="form-control form-control-sm ls-inline-input" data-field="' + esc(key) + '" value="' + esc(row[key] || '') + '">';
-            }
-        }
-        return null;
-    }
-
-    function exitInlineEdit(leadId) {
-        if (!leadId) return;
-        var $tr = $('#leadSheetTable tbody tr[data-lead-id="' + leadId + '"]');
-        $tr.removeClass('ls-row-editing');
-        var row = rowCache[leadId];
-        if (row && $tr.length) {
-            var $tds = $tr.children('td');
-            dynamicColumns.forEach(function (colDef, idx) {
-                var val = colDef.data ? row[colDef.data] : null;
-                $tds.eq(idx).html(colDef.render(val, 'display', row));
-            });
-        }
-        if (editingLeadId === leadId) {
-            editingLeadId = null;
-        }
-    }
-
-    function enterInlineEdit(leadId) {
-        var row = rowCache[leadId];
-        if (!row || !row.can_edit || (row.is_locked_final && !row.can_override_final)) return;
-        if (editingLeadId !== null && editingLeadId !== leadId) {
-            exitInlineEdit(editingLeadId);
-        }
-        var $tr = $('#leadSheetTable tbody tr[data-lead-id="' + leadId + '"]');
-        if (!$tr.length) return;
-        editingLeadId = leadId;
-        $tr.addClass('ls-row-editing');
-        var $tds = $tr.children('td');
-        colMetaList.forEach(function (meta, idx) {
-            var html = buildInlineCellHtml(meta, row);
-            if (html !== null) {
-                $tds.eq(idx).html(html);
-            }
-        });
-        $tr.find('input.ls-inline-input').first().trigger('focus');
-    }
-
-    function submitInlineEdit(leadId) {
-        var row = rowCache[leadId];
-        var $tr = $('#leadSheetTable tbody tr[data-lead-id="' + leadId + '"]');
-        if (!row || !$tr.length) return;
-
-        var readField = function (name, fallback) {
-            var $el = $tr.find('[data-field="' + name + '"]');
-            return $el.length ? String($el.val() || '').trim() : String(fallback || '');
-        };
-
-        var customerName = readField('customer_name', row.customer_name || '');
-        if (!customerName) {
-            showToast('Customer name is required.', false);
-            $tr.find('[data-field="customer_name"]').trigger('focus');
-            return;
-        }
-
-        var params = new URLSearchParams();
-        params.append('ajax', '1');
-        params.append('action', 'save_lead');
-        params.append('csrf_token', CSRF_TOKEN);
-        params.append('lead_id', String(leadId));
-        params.append('keep_existing_mobile', '1');
-        params.append('assigned_to', String(row.assigned_to || 0));
-        params.append('other_info_2', String(row.other_info_2 || ''));
-
-        params.append('login_date', readField('login_date', row.login_date || row.sheet_date || ''));
-        params.append('customer_name', customerName);
-        params.append('company_name', readField('company_name', row.company_name || ''));
-        params.append('net_salary', readField('net_salary', row.net_salary || ''));
-        params.append('salary_account', readField('salary_account', row.salary_account || ''));
-        params.append('loan_amount', readField('loan_amount', row.loan_amount || ''));
-        params.append('loan_tenure', readField('loan_tenure', row.loan_tenure || ''));
-        params.append('promo_code', readField('promo_code', row.promo_code || ''));
-        params.append('bt_details', readField('bt_details', row.bt_details || ''));
-        params.append('remarks', readField('remarks', row.remarks || ''));
-        params.append('other_info', readField('other_info', row.other_info || ''));
-
-        params.append('login_bank_name', readField('login_bank_name', row.login_bank_name || row.target_bank_name || row.bank_name || ''));
-        params.append('login_mode', readField('login_mode', row.login_mode || ''));
-        params.append('loan_type', readField('loan_type', row.loan_type || ''));
-        params.append('loan_app_no', readField('loan_app_no', row.loan_app_no || ''));
-        params.append('login_location', readField('login_location', row.login_location || ''));
-        params.append('bank_rm_name', readField('bank_rm_name', row.bank_rm_name || ''));
-        params.append('dsa_name', readField('dsa_name', row.dsa_name || ''));
-
-        var $caseSel = $tr.find('[data-field="login_case_status"]');
-        var $stageSel = $tr.find('[data-field="lead_stage_new"]');
-        if ($caseSel.length) {
-            params.append('login_case_status', String($caseSel.val() || ''));
-            params.append('lead_stage_new', String(row.lead_stage_new || 'DOC_PICKUP'));
-        } else if ($stageSel.length) {
-            params.append('lead_stage_new', String($stageSel.val() || 'NEW'));
-            params.append('login_case_status', '');
-        } else {
-            params.append('lead_stage_new', String(row.lead_stage_new || 'NEW'));
-            params.append('login_case_status', String(row.login_case_status || ''));
-        }
-
-        var mergedCustom = {};
-        if (row.custom_fields && typeof row.custom_fields === 'object') {
-            Object.keys(row.custom_fields).forEach(function (k) {
-                mergedCustom[k] = row.custom_fields[k];
-            });
-        }
-        $tr.find('[data-custom-key]').each(function () {
-            var ck = String($(this).data('custom-key') || '');
-            if (ck !== '') {
-                mergedCustom[ck] = String($(this).val() || '');
-            }
-        });
-        Object.keys(mergedCustom).forEach(function (k) {
-            params.append('custom_fields[' + k + ']', mergedCustom[k] !== null && mergedCustom[k] !== undefined ? String(mergedCustom[k]) : '');
-        });
-
-        var $saveBtn = $tr.find('.ls-btn-inline-save').prop('disabled', true);
-        fetch(UPDATE_URL, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'X-Requested-With': 'XMLHttpRequest'
-            },
-            body: params.toString()
-        })
-        .then(function (r) { return r.json(); })
-        .then(function (j) {
-            if (!j.success) {
-                $saveBtn.prop('disabled', false);
-                showToast(extractApiError(j, 'Update failed'), false);
-                return;
-            }
-            editingLeadId = null;
-            showToast(j.message || 'Lead updated successfully.', true);
-            table.ajax.reload(null, false);
-        })
-        .catch(function () {
-            $saveBtn.prop('disabled', false);
-            showToast('Network error saving lead', false);
-        });
-    }
-
-    function handleInlineSave(leadId) {
-        var row = rowCache[leadId];
-        var $tr = $('#leadSheetTable tbody tr[data-lead-id="' + leadId + '"]');
-        if (!row || !$tr.length) return;
-
-        var custName = String($tr.find('[data-field="customer_name"]').val() || '').trim();
-        if ($tr.find('[data-field="customer_name"]').length && !custName) {
-            showToast('Customer name is required.', false);
-            $tr.find('[data-field="customer_name"]').trigger('focus');
-            return;
-        }
-
-        var $caseSel = $tr.find('[data-field="login_case_status"]');
-        var $stageSel = $tr.find('[data-field="lead_stage_new"]');
-        var nextCase = ($caseSel.length ? String($caseSel.val() || '') : String(row.login_case_status || '')).toUpperCase();
-        var nextStage = ($stageSel.length ? String($stageSel.val() || '') : String(row.lead_stage_new || '')).toUpperCase();
-
-        if (!CAN_OVERRIDE_FINAL && (nextCase === 'DISBURSED' || nextCase === 'REJECT' || nextStage === 'REJECT')) {
-            var lbl = (nextCase === 'DISBURSED' || nextCase === 'REJECT') ? nextCase : nextStage;
-            openFinalityWarning(lbl, function () { submitInlineEdit(leadId); });
-            return;
-        }
-        submitInlineEdit(leadId);
-    }
-
-    $('#leadSheetTable tbody').on('click', '.ls-btn-inline-cancel', function () {
-        exitInlineEdit(Number($(this).data('id')));
-    });
-
-    $('#leadSheetTable tbody').on('click', '.ls-btn-inline-save', function () {
-        handleInlineSave(Number($(this).data('id')));
-    });
-
-    $('#leadSheetTable tbody').on('click', 'tr', function (e) {
-        if ($(e.target).closest('a, button, input, select, textarea').length) {
-            return;
-        }
-        var id = Number($(this).attr('data-lead-id') || 0);
-        if (!id || editingLeadId === id) return;
-        var row = rowCache[id];
-        if (!row || !row.can_edit || (row.is_locked_final && !row.can_override_final)) {
-            return;
-        }
-        enterInlineEdit(id);
-    });
-
-    $('#leadSheetTable tbody').on('keydown', '.ls-inline-input', function (e) {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            exitInlineEdit(editingLeadId);
-        } else if (e.key === 'Enter' && this.tagName === 'INPUT') {
-            e.preventDefault();
-            handleInlineSave(editingLeadId);
-        }
-    });
-
     function postQueueAction(payload, onSuccess) {
         payload.csrf_token = CSRF_TOKEN;
         fetch(QUEUE_ACTION_URL, {
@@ -3588,17 +3259,7 @@ $lsUnit = static function (array $summary, string $key): string {
     }
 
     function getHiddenColKeys() {
-        var $cbs = $('#lsColVisMenu .ls-colvis-cb');
-        if ($cbs.length) {
-            var hidden = [];
-            $cbs.each(function () {
-                if (!$(this).is(':checked')) {
-                    hidden.push(String($(this).data('col-key')));
-                }
-            });
-            return hidden;
-        }
-        return Array.from(hiddenColSet);
+        return [];
     }
 
     $('#lsExportExcelBtn').on('click', function () {
@@ -3626,6 +3287,8 @@ $lsUnit = static function (array $summary, string $key): string {
         if (!window.history || !window.history.replaceState) return;
         var f = getActiveFilterPayload();
         var params = new URLSearchParams();
+        var defTab = IS_SALES_MODE ? 'sales_all' : 'login_all';
+        if (activeTab && activeTab !== defTab) params.set('tab', activeTab);
         if (activeView === 'kanban') params.set('view', 'kanban');
         if (f.range && f.range !== 'all') params.set('range', f.range);
         if (f.from) params.set('from', f.from);
@@ -3695,6 +3358,7 @@ $lsUnit = static function (array $summary, string $key): string {
         $('#lsQueueTabs .ls-tab-btn').removeClass('active');
         $(this).addClass('active');
         activeTab = $(this).data('tab');
+        syncUrlState();
         saveActiveFilterPreferences();
         if (activeView === 'kanban') {
             setActiveView('sheet');
@@ -3864,11 +3528,16 @@ $lsUnit = static function (array $summary, string $key): string {
         var origContainer = origColBody ? origColBody.querySelector('.pl-cards-container') : null;
         var origEmpty = origColBody ? origColBody.querySelector('.pl-empty') : null;
 
-        cardsContainer.prepend(movingCard);
-        movingCard.setAttribute('data-stage', targetStage);
-        movingCard.className = movingCard.className.replace(/status-card-[a-z_]+/g, '').trim();
-        movingCard.classList.add('status-card-' + targetStage.toLowerCase());
-        if (targetEmpty) targetEmpty.style.display = 'none';
+        var isLoginRework = (SHEET_MODE === 'login' && targetStage === 'REWORK');
+        if (isLoginRework) {
+            movingCard.remove();
+        } else {
+            cardsContainer.prepend(movingCard);
+            movingCard.setAttribute('data-stage', targetStage);
+            movingCard.className = movingCard.className.replace(/status-card-[a-z_]+/g, '').trim();
+            movingCard.classList.add('status-card-' + targetStage.toLowerCase());
+            if (targetEmpty) targetEmpty.style.display = 'none';
+        }
         if (origContainer && origContainer.children.length === 0 && origEmpty) {
             origEmpty.style.display = '';
         }
@@ -3893,12 +3562,13 @@ $lsUnit = static function (array $summary, string $key): string {
                 throw new Error(extractApiError(data, 'Failed to update stage'));
             }
             showToast(data.message || 'Lead moved successfully', true);
-            if (data.is_locked_final === 1 && !CAN_OVERRIDE_FINAL) {
+            if (!isLoginRework && data.is_locked_final === 1 && !CAN_OVERRIDE_FINAL) {
                 movingCard.setAttribute('draggable', 'false');
                 var handle = movingCard.querySelector('.pl-drag-handle');
                 if (handle) handle.remove();
             }
             updateKanbanCountsUI(data);
+            updateKanbanVisibleCount();
         })
         .catch(function (err) {
             if (origContainer && movingCard) {
@@ -3907,9 +3577,10 @@ $lsUnit = static function (array $summary, string $key): string {
                 movingCard.className = movingCard.className.replace(/status-card-[a-z_]+/g, '').trim();
                 movingCard.classList.add('status-card-' + fromStage.toLowerCase());
                 if (origEmpty) origEmpty.style.display = 'none';
-                if (cardsContainer.children.length === 0 && targetEmpty) {
+                if (!isLoginRework && cardsContainer.children.length === 0 && targetEmpty) {
                     targetEmpty.style.display = '';
                 }
+                updateKanbanVisibleCount();
             }
             showToast(err.message || 'Error moving lead', false);
         });
