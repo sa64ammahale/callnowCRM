@@ -11,7 +11,7 @@ ini_set('display_startup_errors', APP_DEBUG ? '1' : '0');
 startAppSession();
 ensureCsrfToken();
 
-$ErrorMessage = $NewPassword = "";
+$ErrorMessage = "";
 $companyName = $_COOKIE['callnow_company_code'] ?? '';
 $success = false;
 
@@ -22,7 +22,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $username = trim((string)($_POST['username'] ?? ''));
         $companyName = trim((string)($_POST['CompanyName'] ?? ''));
         $tenant = resolveTenant($companyName);
-        if (!$tenant) {
+        if ($username === '') {
+            $ErrorMessage = 'Enter your registered email address or username.';
+        } elseif (!$tenant) {
             $ErrorMessage = 'Invalid company name. Please check your company credentials.';
         } else {
             $link = getTenantConnection($tenant['company_code']);
@@ -30,36 +32,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             if ($rateLimitError) {
                 $ErrorMessage = $rateLimitError;
             } else {
+                recordFailedAttemptWeb($link, 'forgot_password', $username);
                 require_once __DIR__ . '/php_scripts/password_reset.php';
-                ensurePasswordResetSchema($link);
-                $stmt = $link->prepare("SELECT ID, LOGIN_ID FROM " . tn('TBL_USERS') . " WHERE LOGIN_ID = ? AND STATUS = 'Active' LIMIT 1");
-                $stmt->bind_param('s', $username);
-                $stmt->execute(); $user = $stmt->get_result()->fetch_assoc(); $stmt->close();
-                $sent = false;
-                if ($user && filter_var($user['LOGIN_ID'], FILTER_VALIDATE_EMAIL)) {
-                    require_once __DIR__ . '/php_scripts/mailer.php';
+                $user = findPasswordResetUser($link, $username);
+                if ($user) {
                     $token = bin2hex(random_bytes(32));
-                    $tokenHash = hash('sha256', $token);
-                    $expiresAt = date('Y-m-d H:i:s', time() + 1800);
-                    $stmt = $link->prepare('INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)');
-                    $stmt->bind_param('iss', $user['ID'], $tokenHash, $expiresAt);
-                    if ($stmt->execute()) {
-                        $resetUrl = url('reset-password') . '?token=' . rawurlencode($token) . '&company=' . rawurlencode($tenant['company_code']);
-                        $sub = 'Reset your CallNow password';
-                        $body = "Hello,\n\nOpen this link within 30 minutes to choose a new password:\n" . $resetUrl . "\n\nIf you did not request this, please ignore this email.\n\n— CallNow Support Team";
-                        $sent = sendSystemEmail($user['LOGIN_ID'], $sub, $body);
-                    }
-                    $stmt->close();
+                    $resetUrl = url('reset-password') . '?token=' . rawurlencode($token) . '&company=' . rawurlencode($tenant['company_code']);
+                    $body = "Hello,\n\nOpen this link within 30 minutes to choose a new password:\n" . $resetUrl .
+                        "\n\nIf you did not request this, please ignore this email.\n\n— CallNow Support Team";
+                    sendPasswordResetMessage($link, $user, $token, 1800, 'Reset your CallNow password', $body);
                 }
-                if ($sent) {
-                    clearWebRateLimit($link, 'forgot_password', $username);
-                    $success = true;
-                    $ErrorMessage = 'If an active account matches these details, a password reset link has been sent.';
-                } else {
-                    recordFailedAttemptWeb($link, 'forgot_password', $username);
-                    $success = false;
-                    $ErrorMessage = 'Failed to send reset email. Please contact support.';
-                }
+                $success = true;
+                $ErrorMessage = 'If an active account matches these details, check its registered inbox for a password reset link.';
             }
         }
     }
@@ -105,7 +89,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             <?php else: ?>
                 <div class="p-3 border rounded bg-subtle mb-3 small" style="border-radius:var(--radius-md);">
                     <div class="fw-semibold text-dark mb-1"><i class="bi bi-info-circle text-primary me-1"></i>Account Verification</div>
-                    <div class="text-secondary">Enter your registered company name and login email. Your credentials will be verified against system records.</div>
+                    <div class="text-secondary">Enter your company name or code and your registered email address or username.</div>
                 </div>
 
                 <?php if(!empty($ErrorMessage) && !$success): ?>
@@ -130,18 +114,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     </div>
 
                     <div class="mb-3">
-                        <label for="username" class="form-label">Email Address <span class="req">*</span></label>
+                        <label for="username" class="form-label">Email Address or Username <span class="req">*</span></label>
                         <div class="input-group">
                             <span class="input-group-text"><i class="bi bi-envelope"></i></span>
-                            <input type="email" id="username" class="form-control" name="username" 
-                                   placeholder="registered@company.com" required
+                            <input type="text" id="username" class="form-control" name="username" autocomplete="username"
+                                   placeholder="registered@company.com or username" required
                                    value="<?= isset($_POST['username']) ? htmlspecialchars($_POST['username']) : ''; ?>">
                         </div>
                     </div>
 
                     <div class="d-grid gap-2 mt-4">
                         <button type="submit" class="btn btn-primary">
-                            <i class="bi bi-arrow-repeat me-1"></i> Generate New Password
+                            <i class="bi bi-envelope me-1"></i> Send Reset Link
                         </button>
                         <a href="index" class="btn btn-secondary">
                             Back to Sign In

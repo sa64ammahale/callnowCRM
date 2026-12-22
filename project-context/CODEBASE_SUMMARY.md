@@ -1,6 +1,7 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
 - The account menu, sidebar, and dashboard submit web logout through a CSRF-protected POST and return the browser to sign-in after destroying the session. Mobile logout uses the bearer-authenticated API.
+- Web reset links and mobile reset codes look up active accounts by login ID or registered email. Mail goes to the registered email, with the login ID as a fallback if it is an email address. Authenticated SMTP verifies TLS and records transport errors without including credentials. Failed sends remove the failed reset request so a previously emailed code can still be used.
 
 ## Temporary import and Main transfer
 - Admin and Super Admin can review duplicate Temporary numbers during CSV upload and Add Single Number. Temporary keeps approved duplicate rows under independent IDs. Main keeps one normalized mobile per tenant. Both Databases checks both tables and asks before writing an overlapping number to Temporary. Direct Main skips a number already in Temporary and directs the uploader to transfer.
@@ -318,7 +319,7 @@ Custom procedural PHP + MySQL telecalling CRM. No framework. ~40 files across ro
 | `index.php` | Login page (multi-tenant routing via company code) |
 | `dashboard.php` | KPI dashboard (aggregates on MAIN_DATABASE) |
 | `logout.php` | Destroys session |
-| `forgot-password.php` | Reset via Company + Email, mail() new password |
+| `forgot-password.php` | Sends a time-limited reset link using the company and registered email or login ID |
 | `profile.php` | User edits own profile/password |
 | `CallNowSignUp.php` | Initial administrator setup via SETUP_KEY or authenticated Admin |
 

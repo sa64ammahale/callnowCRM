@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../../php_scripts/api_auth.php';
 require_once __DIR__ . '/../../../php_scripts/banks_helper.php';
 require_once __DIR__ . '/../../../php_scripts/super_admin.php';
 require_once __DIR__ . '/../../../php_scripts/login_schema_heal.php';
+require_once __DIR__ . '/../../../php_scripts/rate_limiter.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -293,53 +294,37 @@ if ($endpoint === '/login') {
     $tenant = null;
     if ($companyCode !== '') {
         $tenant = resolveTenant($companyCode);
-        if ($tenant) {
-            $link = getTenantConnection($tenant['company_code']);
-            $GLOBALS['link'] = $link;
+        if (!$tenant) {
+            apiError(400, 'Invalid company code or organization account is inactive');
         }
+        $link = getTenantConnection($tenant['company_code']);
+        $GLOBALS['link'] = $link;
     }
 
     require_once __DIR__ . '/../../../php_scripts/password_reset.php';
-    require_once __DIR__ . '/../../../php_scripts/mailer.php';
-    ensurePasswordResetSchema($link);
-
-    $stmt = $link->prepare("SELECT ID, LOGIN_ID, EMAIL, STATUS FROM " . tn('TBL_USERS') . " WHERE (EMAIL = ? OR LOGIN_ID = ?) AND STATUS = 'Active' LIMIT 1");
-    $stmt->bind_param('ss', $email, $email);
-    $stmt->execute();
-    $targetUser = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-
-    $otp = sprintf('%06d', random_int(100000, 999999));
-    $tokenHash = hash('sha256', $otp);
-    $expiresAt = date('Y-m-d H:i:s', time() + 900);
+    $rateLimitError = checkWebRateLimit($link, 'forgot_password', $email, 3, 900);
+    if ($rateLimitError) {
+        apiError(429, $rateLimitError);
+    }
+    recordFailedAttemptWeb($link, 'forgot_password', $email);
+    $targetUser = findPasswordResetUser($link, $email);
 
     $emailSent = false;
     if ($targetUser) {
+        $otp = (string)random_int(100000, 999999);
+        $subject = 'CallNow CRM - Password Reset Verification Code';
+        $body = "Hello,\n\nYour verification code to reset your CallNow CRM password is:\n\n{$otp}\n\nThis code will expire in 15 minutes.\nIf you did not request this, please ignore this email.\n\nBest regards,\nCallNow Support Team";
+        $emailSent = sendPasswordResetMessage($link, $targetUser, $otp, 900, $subject, $body, true);
         $uId = (int)$targetUser['ID'];
-        $inv = $link->prepare("UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL");
-        $inv->bind_param('i', $uId);
-        $inv->execute();
-        $inv->close();
-
-        $tokStmt = $link->prepare("INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)");
-        $tokStmt->bind_param('iss', $uId, $tokenHash, $expiresAt);
-        $tokStmt->execute();
-        $tokStmt->close();
-
-        $destEmail = !empty($targetUser['EMAIL']) && filter_var($targetUser['EMAIL'], FILTER_VALIDATE_EMAIL) ? $targetUser['EMAIL'] : $targetUser['LOGIN_ID'];
-        if (filter_var($destEmail, FILTER_VALIDATE_EMAIL)) {
-            $subject = 'CallNow CRM - Password Reset Verification Code';
-            $body = "Hello,\n\nYour verification code to reset your CallNow CRM password is:\n\n{$otp}\n\nThis code will expire in 15 minutes.\nIf you did not request this, please ignore this email.\n\nBest regards,\nCallNow Support Team";
-            $emailSent = sendSystemEmail($destEmail, $subject, $body);
-        }
-        logActivity($link, $uId, 'PASSWORD_RESET_OTP', "Password reset OTP requested for {$destEmail}" . ($emailSent ? " (delivered)" : " (send failed)"), (string)$uId, 'TBL_USERS');
+        $mailStatus = $emailSent ? 'accepted by mail transport' : 'mail submission failed';
+        logActivity($link, $uId, 'PASSWORD_RESET_OTP', "Password reset OTP requested ($mailStatus)", (string)$uId, 'TBL_USERS');
     }
 
     apiSuccess([
         'success' => true,
-        'message' => 'If an active account exists with this email, a verification code has been sent.',
+        'message' => 'If an active account matches these details, check its registered inbox for a verification code.',
         'email_sent' => $emailSent,
-        'debug_otp' => APP_DEBUG ? $otp : null,
+        'debug_otp' => null,
     ]);
 
 } elseif ($endpoint === '/reset-password' || $endpoint === '/verify-otp-reset' || $endpoint === '/password/reset') {
@@ -360,20 +345,17 @@ if ($endpoint === '/login') {
 
     if ($companyCode !== '') {
         $tenant = resolveTenant($companyCode);
-        if ($tenant) {
-            $link = getTenantConnection($tenant['company_code']);
-            $GLOBALS['link'] = $link;
+        if (!$tenant) {
+            apiError(400, 'Invalid company code or organization account is inactive');
         }
+        $link = getTenantConnection($tenant['company_code']);
+        $GLOBALS['link'] = $link;
     }
 
     require_once __DIR__ . '/../../../php_scripts/password_reset.php';
     ensurePasswordResetSchema($link);
 
-    $stmt = $link->prepare("SELECT ID, LOGIN_ID, STATUS FROM " . tn('TBL_USERS') . " WHERE (EMAIL = ? OR LOGIN_ID = ?) AND STATUS = 'Active' LIMIT 1");
-    $stmt->bind_param('ss', $email, $email);
-    $stmt->execute();
-    $targetUser = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $targetUser = findPasswordResetUser($link, $email);
 
     if (!$targetUser) {
         apiError(400, 'Invalid request or user not found');

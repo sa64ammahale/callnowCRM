@@ -57,6 +57,8 @@ This guide covers deploying CallNow CRM to production environments, including Ho
 
 > **Security Note**: Never commit `.env` to version control. It is protected by `.gitignore` and `.htaccess`.
 
+Password recovery uses authenticated SMTP when the SMTP settings are present. Use the provider's implicit TLS settings (usually port 465 with `SMTP_ENCRYPTION=ssl`) or STARTTLS settings (usually port 587 with `SMTP_ENCRYPTION=tls`). Set `SMTP_FROM_EMAIL` to the mailbox in `SMTP_USERNAME` or an alias the provider authorizes it to send from. If omitted, the mailbox address is used. Verify that PHP cURL supports SMTP and has a trusted CA bundle, then request a reset for a test account and confirm receipt. If mail submission fails, check the PHP error log for the SMTP reply code and cURL error code.
+
 ---
 
 ## 3. Database Setup
