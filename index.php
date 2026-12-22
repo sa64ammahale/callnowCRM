@@ -52,11 +52,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 } else {
                     try {
                         $tblUsers = tn('TBL_USERS');
-                        $sql = "SELECT ID, NAME, MOBILE, COMPANY, PACKAGE, STATUS, JOIN_DATE, ROLE, TEAM_ID, PASSWORD, LOGIN_ID FROM $tblUsers WHERE LOGIN_ID = ?";
+                        $sql = "SELECT ID, NAME, MOBILE, COMPANY, PACKAGE, STATUS, JOIN_DATE, ROLE, TEAM_ID, PASSWORD, LOGIN_ID
+                                FROM $tblUsers WHERE LOGIN_ID = ? OR EMAIL = ? ORDER BY (LOGIN_ID = ?) DESC LIMIT 1";
                         $stmt = mysqli_prepare($link, $sql);
                         if ($stmt) {
-                            mysqli_stmt_bind_param($stmt, "s", $param_username);
-                            $param_username = $username;
+                            mysqli_stmt_bind_param($stmt, "sss", $username, $username, $username);
                             if (mysqli_stmt_execute($stmt)) {
                                 mysqli_stmt_store_result($stmt);
                                 if (mysqli_stmt_num_rows($stmt) == 1) {
@@ -95,9 +95,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
                                                     setTenantCookie($tenant['company_code']);
 
-                                                    logActivity($link, $id, 'LOGIN', 'User logged in via web', (string)$id, 'TBL_USERS');
+                                                    writeActivityLog($link, (int)$id, 'LOGIN', 'User logged in via web', (string)$id, 'TBL_USERS');
 
-                                                    header("Location: dashboard");
+                                                    header('Location: ' . url('dashboard.php'), true, 303);
                                                     exit;
                                                 }
                                             } else {
@@ -184,11 +184,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 </div>
 
                 <div class="mb-3">
-                    <label for="username" class="form-label">Email Address <span class="req">*</span></label>
+                        <label for="username" class="form-label">Email Address or Username <span class="req">*</span></label>
                     <div class="input-group">
                         <span class="input-group-text"><i class="bi bi-envelope"></i></span>
-                        <input type="email" id="username" class="form-control" name="username"
-                               placeholder="name@company.com" required
+                            <input type="text" id="username" class="form-control" name="username" autocomplete="username"
+                               placeholder="name@company.com or username" required
                                value="<?= htmlspecialchars($username) ?>">
                     </div>
                 </div>

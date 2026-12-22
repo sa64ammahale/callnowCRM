@@ -233,42 +233,7 @@ function logActivity($link, $userId, $actionType = null, $actionDetails = null, 
         $actionType = $userId;
         $userId = defined('USER_ID') ? (int)USER_ID : 1;
     }
-    $ip = $_SERVER['REMOTE_ADDR'] ?? null;
-    $actionType = normalizeActivityType($actionType);
-    $userId = (int)$userId;
-    $actorName = function_exists('resolveActivityActorName') ? resolveActivityActorName($link, $userId) : '';
-    if ($actorName !== '' && function_exists('rewriteActivityPlaceholderText')) {
-        $actionDetails = rewriteActivityPlaceholderText((string)$actionDetails, $actorName);
-    }
-    try {
-        $hasActor = function_exists('ensureActivityActorNameColumn') && ensureActivityActorNameColumn($link);
-        $stmt = false;
-        $useActor = false;
-        if ($hasActor) {
-            $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, actor_name, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
-                VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)");
-            $useActor = $stmt instanceof mysqli_stmt;
-        }
-        if (!$useActor) {
-            $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
-                VALUES (?, ?, ?, ?, ?, NOW(), ?)");
-        }
-        if (!$stmt) {
-            error_log('logActivity prepare failed: ' . mysqli_error($link));
-            return;
-        }
-        if ($useActor) {
-            mysqli_stmt_bind_param($stmt, "issssss", $userId, $actorName, $actionType, $actionDetails, $affectedIds, $targetTable, $ip);
-        } else {
-            mysqli_stmt_bind_param($stmt, "isssss", $userId, $actionType, $actionDetails, $affectedIds, $targetTable, $ip);
-        }
-        if (!mysqli_stmt_execute($stmt)) {
-            error_log('logActivity execute failed: ' . mysqli_stmt_error($stmt));
-        }
-        mysqli_stmt_close($stmt);
-    } catch (Throwable $e) {
-        error_log('logActivity: ' . $e->getMessage());
-    }
+    writeActivityLog($link, (int)$userId, normalizeActivityType($actionType), $actionDetails, $affectedIds, $targetTable);
 }
 
 // Return array of user IDs accessible to current user (for filtering queries)

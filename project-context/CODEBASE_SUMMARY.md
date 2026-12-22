@@ -1,6 +1,7 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
 - The account menu, sidebar, and dashboard submit web logout through a CSRF-protected POST and return the browser to sign-in after destroying the session. Mobile logout uses the bearer-authenticated API.
+- Browser sign-in accepts either the login ID or the registered email and uses the shared activity writer before redirecting to the dashboard.
 - Web reset links and mobile reset codes look up active accounts by login ID or registered email. Mail goes to the registered email, with the login ID as a fallback if it is an email address. Authenticated SMTP verifies TLS and records transport errors without including credentials. Failed sends remove the failed reset request so a previously emailed code can still be used.
 
 ## Temporary import and Main transfer

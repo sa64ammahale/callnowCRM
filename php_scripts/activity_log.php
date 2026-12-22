@@ -180,3 +180,41 @@ function activityLogUserNameExpr(string $logAlias = 'a', string $userAlias = 'u'
         ELSE COALESCE(NULLIF(TRIM({$userAlias}.NAME), ''), NULLIF(TRIM({$logAlias}.actor_name), ''))
     END";
 }
+
+function writeActivityLog(mysqli $link, int $userId, string $actionType, $actionDetails = null, $affectedIds = null, $targetTable = null): void
+{
+    $ip = $_SERVER['REMOTE_ADDR'] ?? null;
+    try {
+        $actorName = resolveActivityActorName($link, $userId);
+        if ($actorName !== '') {
+            $actionDetails = rewriteActivityPlaceholderText((string)$actionDetails, $actorName);
+        }
+        $hasActor = ensureActivityActorNameColumn($link);
+        $stmt = false;
+        $useActor = false;
+        if ($hasActor) {
+            $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, actor_name, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
+                VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)");
+            $useActor = $stmt instanceof mysqli_stmt;
+        }
+        if (!$useActor) {
+            $stmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_ACTIVITY_LOG') . "(USER_ID, ACTION_TYPE, ACTION_DETAILS, AFFECTED_IDS, TARGET_TABLE, LOG_TIME, IP_ADDRESS)
+                VALUES (?, ?, ?, ?, ?, NOW(), ?)");
+        }
+        if (!$stmt) {
+            error_log('logActivity prepare failed: ' . mysqli_error($link));
+            return;
+        }
+        if ($useActor) {
+            mysqli_stmt_bind_param($stmt, "issssss", $userId, $actorName, $actionType, $actionDetails, $affectedIds, $targetTable, $ip);
+        } else {
+            mysqli_stmt_bind_param($stmt, "isssss", $userId, $actionType, $actionDetails, $affectedIds, $targetTable, $ip);
+        }
+        if (!mysqli_stmt_execute($stmt)) {
+            error_log('logActivity execute failed: ' . mysqli_stmt_error($stmt));
+        }
+        mysqli_stmt_close($stmt);
+    } catch (Throwable $e) {
+        error_log('logActivity: ' . $e->getMessage());
+    }
+}
