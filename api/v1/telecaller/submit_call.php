@@ -35,6 +35,7 @@ if (isset($callCompletionRecordId)) {
 global $link;
 
 // Resolve phone number if record_id is a phone number or explicit phone fields are provided
+require_once __DIR__ . '/../../../php_scripts/contact_staging.php';
 $rawRecordId = $input['record_id'] ?? null;
 $rawPhone = $input['phone_number'] ?? ($input['mobile'] ?? ($input['phone'] ?? ($input['customer_mobile'] ?? null)));
 
@@ -50,8 +51,9 @@ if ($rawRecordId !== null) {
 }
 
 if ((empty($input['record_id']) || (int)$input['record_id'] <= 0) && !empty($rawPhone)) {
-    $cleanPhone = normalize_indian_phone((string)$rawPhone, false) ?: substr(preg_replace('/\D/', '', (string)$rawPhone), -10);
-    if (strlen($cleanPhone) >= 10) {
+    $cleanPhone = normalize_indian_phone((string)$rawPhone);
+    if ($cleanPhone !== null) {
+        stagingLock($link, $cleanPhone);
         $qM = $link->prepare("SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE = ? LIMIT 1");
         $qM->bind_param('s', $cleanPhone);
         $qM->execute();
@@ -62,8 +64,8 @@ if ((empty($input['record_id']) || (int)$input['record_id'] <= 0) && !empty($raw
             $input['record_id'] = (int)$mRow['ID'];
             $input['source'] = 'MAIN';
         } else {
-            $qT = $link->prepare("SELECT ID FROM " . tn('TBL_TEMP') . " WHERE CUST_MOBILE = ? LIMIT 1");
-            $qT->bind_param('s', $cleanPhone);
+            $qT = $link->prepare("SELECT ID FROM " . tn('TBL_TEMP') . " WHERE CUST_MOBILE = ? ORDER BY (CALL_DIALED_TELECALLER = ?) DESC, ID DESC LIMIT 1");
+            $qT->bind_param('si', $cleanPhone, $userId);
             $qT->execute();
             $tRow = $qT->get_result()->fetch_assoc();
             $qT->close();
@@ -73,7 +75,7 @@ if ((empty($input['record_id']) || (int)$input['record_id'] <= 0) && !empty($raw
                 $input['source'] = 'TEMP';
             } else {
                 $custName = trim($input['customer_name'] ?? ($input['name'] ?? 'Direct Dialed'));
-                $insM = $link->prepare("INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_CALL_DIALED_USER, MAINDATABASE_UPLOAD_DATETIME) VALUES (?, ?, ?, NOW())");
+                $insM = $link->prepare("INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_CALL_DIALED_USER, MAINDATABASE_UPLOAD_DATETIME) VALUES (?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE ID = LAST_INSERT_ID(ID)");
                 $insM->bind_param('ssi', $custName, $cleanPhone, $userId);
                 $insM->execute();
                 $input['record_id'] = (int)$insM->insert_id;
@@ -180,6 +182,9 @@ $replay = static function () use ($link, $userId, $clientCallId, $requestHash): 
     return $ret;
 };
 if ($saved = $replay()) apiSuccess($saved);
+if ($source === 'TEMP') {
+    ensureContactStagingSchema($link);
+}
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $link->begin_transaction();
 try {
@@ -196,7 +201,24 @@ $stmt->execute();
 $record = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
+$lateTemporaryId = null;
+if (!$record && $source === 'TEMP') {
+    $lateToken = trim((string)($input['reservation_token'] ?? ''));
+    $previous = stagingQuery($link, "SELECT x.main_id FROM temporary_contact_transfers x
+        JOIN lead_reservations r ON r.source = 'TEMP' AND r.lead_id = x.temporary_id
+        WHERE x.temporary_id = ? AND r.telecaller_id = ? AND r.reservation_token = ? LIMIT 1",
+        'iis', [$recordId, $userId, $lateToken])->get_result()->fetch_assoc();
+    if ($previous) {
+        $lateTemporaryId = $recordId;
+        $recordId = (int)$previous['main_id'];
+        $source = 'MAIN';
+        $record = stagingQuery($link, "SELECT ID, MAINDATABASE_MOBILE, MAINDATABASE_CALL_DIALED_USER,
+            MAINDATABASE_CALL_DIALED_STATUS, LAST_DIALED_DATE_TIME, CALL_COUNT FROM " . tn('TBL_MAIN') . " WHERE ID = ? FOR UPDATE",
+            'i', [$recordId])->get_result()->fetch_assoc();
+    }
+}
 if (!$record) {
+    $link->rollback();
     apiError(404, 'Record not found');
 }
 
@@ -221,10 +243,10 @@ if ($cleanTargetMobile !== '') {
 $recordUserId = (int)($record['CALL_DIALED_TELECALLER'] ?? $record['MAINDATABASE_CALL_DIALED_USER']);
 $isOwnerOrAdmin = ($recordUserId <= 0 || $recordUserId === $userId || in_array($userRole, ['Admin', 'Manager', 'Super Admin'], true) || $userId === 1);
 
-$hasReservationAccess = false;
+$hasReservationAccess = $lateTemporaryId !== null;
 $isOpenRetryStatus = false;
 
-if (!$isOwnerOrAdmin) {
+if (!$isOwnerOrAdmin && !$hasReservationAccess) {
     // Check if the telecaller has an active or valid reservation for this lead
     $qResCheck = $link->prepare("
         SELECT id FROM lead_reservations 
@@ -264,8 +286,8 @@ $incomingRank = $getStatusRank($callStatus);
 $lastDialedDt = !empty($record['LAST_DIALED_DATE_TIME']) ? strtotime($record['LAST_DIALED_DATE_TIME']) : null;
 $incomingDialDt = !empty($dialTime) ? strtotime($dialTime) : time();
 
-$shouldUpdateMasterStatus = true;
-$reconciliation = 'STATUS_UPDATED';
+$shouldUpdateMasterStatus = $lateTemporaryId === null;
+$reconciliation = $lateTemporaryId === null ? 'STATUS_UPDATED' : 'TRANSFERRED_CONTACT';
 
 if (!$isOwnerOrAdmin && !$hasReservationAccess && !$isOpenRetryStatus) {
     // Record belongs to another telecaller and is in protected status (e.g. Lead, Won)
@@ -285,7 +307,7 @@ if (!$isOwnerOrAdmin && !$hasReservationAccess && !$isOpenRetryStatus) {
 $statusToSet = $shouldUpdateMasterStatus ? $callStatus : $currentStatus;
 $userToSet = ($shouldUpdateMasterStatus || $recordUserId <= 0) ? $userId : $recordUserId;
 
-if ($source === 'MAIN') {
+if ($source === 'MAIN' && $lateTemporaryId === null) {
     $sql = "UPDATE " . tn('TBL_MAIN') . " SET 
         MAINDATABASE_CALL_DIALED_STATUS = ?,
         MAINDATABASE_CALL_DIALED_USER = ?,
@@ -299,21 +321,7 @@ if ($source === 'MAIN') {
     $stmt->bind_param('sissssii', $statusToSet, $userToSet, $notes, $notes, $dialTime, $dialTime, $isConnected, $recordId);
     $stmt->execute();
     $stmt->close();
-
-    if ($cleanTargetMobile !== '') {
-        $pairedStmt = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET
-            CALL_DIALED_STATUS = ?,
-            CALL_DIALED_TELECALLER = ?,
-            CUST_OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE CUST_OTHER_INFO END,
-            LAST_DIALED_DATE_TIME = GREATEST(COALESCE(LAST_DIALED_DATE_TIME, NOW()), COALESCE(?, NOW())),
-            LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END,
-            BATCH_ASSIGNED_AT = NULL
-            WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ?");
-        $pairedStmt->bind_param('sisssis', $statusToSet, $userToSet, $notes, $notes, $dialTime, $isConnected, $cleanTargetMobile);
-        $pairedStmt->execute();
-        $pairedStmt->close();
-    }
-} else {
+} elseif ($source === 'TEMP') {
     $sql = "UPDATE " . tn('TBL_TEMP') . " SET 
         CALL_DIALED_STATUS = ?,
         CALL_DIALED_TELECALLER = ?,
@@ -326,21 +334,6 @@ if ($source === 'MAIN') {
     $stmt->bind_param('sisssii', $statusToSet, $userToSet, $notes, $notes, $dialTime, $isConnected, $recordId);
     $stmt->execute();
     $stmt->close();
-
-    if ($cleanTargetMobile !== '') {
-        $pairedStmt = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET
-            MAINDATABASE_CALL_DIALED_STATUS = ?,
-            MAINDATABASE_CALL_DIALED_USER = ?,
-            MAINDATABASE_OTHER_INFO = CASE WHEN ? != '' THEN ? ELSE MAINDATABASE_OTHER_INFO END,
-            MAINDATABASE_CALL_DIAL_TIME = COALESCE(?, NOW()),
-            LAST_DIALED_DATE_TIME = GREATEST(COALESCE(LAST_DIALED_DATE_TIME, NOW()), COALESCE(?, NOW())),
-            LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END,
-            BATCH_ASSIGNED_AT = NULL
-            WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ?");
-        $pairedStmt->bind_param('sissssis', $statusToSet, $userToSet, $notes, $notes, $dialTime, $dialTime, $isConnected, $cleanTargetMobile);
-        $pairedStmt->execute();
-        $pairedStmt->close();
-    }
 }
 
 // If marked as DND, strictly register and synchronize across ALL occurrences of this phone number in both tables
@@ -364,7 +357,11 @@ if ($isDnd && $cleanTargetMobile !== '') {
         $dndStmt->close();
     }
 
-    $link->query("UPDATE " . tn('TBL_LEAD_FOLLOWUPS') . " SET status = 'CANCELLED', note = CONCAT(COALESCE(note,''), ' [DND Registered]') WHERE status = 'OPEN' AND (client_contact_id = $recordId OR lead_id IN (SELECT lead_id FROM " . tn('TBL_LEADS') . " WHERE MOBILE LIKE '%$cleanTargetMobile'))");
+    stagingQuery($link, "UPDATE " . tn('TBL_LEAD_FOLLOWUPS') . "
+        SET status = 'CANCELLED', note = CONCAT(COALESCE(note,''), ' [DND Registered]')
+        WHERE status = 'OPEN' AND ((client_contact_id = ? AND contact_source = ?) OR lead_id IN
+        (SELECT lead_id FROM " . tn('TBL_LEADS') . " WHERE MOBILE = ?))",
+        'iss', [$recordId, $source, $cleanTargetMobile])->close();
 }
 
 // 2. Insert into call logs

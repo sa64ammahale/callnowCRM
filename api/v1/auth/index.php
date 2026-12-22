@@ -94,7 +94,13 @@ if ($endpoint === '/login') {
         $link = getTenantConnection($tenant['company_code']);
         $GLOBALS['link'] = $link;
     }
-    
+
+    // Rate limit API login attempts
+    $rateLimitError = checkWebRateLimit($link, 'api_login', $email);
+    if ($rateLimitError) {
+        apiError(429, $rateLimitError);
+    }
+
     $stmt = $link->prepare("SELECT ID, NAME, EMAIL, LOGIN_ID, PASSWORD, ROLE, TEAM_ID, STATUS FROM " . tn('TBL_USERS') . " WHERE EMAIL = ? OR LOGIN_ID = ? LIMIT 1");
     $stmt->bind_param('ss', $email, $email);
     $stmt->execute();
@@ -102,6 +108,7 @@ if ($endpoint === '/login') {
     $stmt->close();
     
     if (!$user || !password_verify($password, $user['PASSWORD'])) {
+        recordFailedAttemptWeb($link, 'api_login', $email);
         apiError(401, 'Invalid credentials');
     }
     
@@ -115,6 +122,8 @@ if ($endpoint === '/login') {
             apiError(403, $planStatus['message'], ['code' => 'PLAN_EXPIRED']);
         }
     }
+
+    clearWebRateLimit($link, 'api_login', $email);
 
     ensureLoginSchemaHeal($link);
     ensureDailySchemaNullHeal($link);
@@ -176,12 +185,21 @@ if ($endpoint === '/login') {
 } elseif ($endpoint === '/logout') {
     $tokenData = apiRequireAuth();
     
-    $stmt = $link->prepare("UPDATE " . tn('TBL_API_TOKENS') . " SET is_active = 0 WHERE id = ?");
-    $stmt->bind_param('i', $tokenData['id']);
-    $stmt->execute();
-    $stmt->close();
+    $revokeAll = !empty($input['all']) && $input['all'] === true;
     
-    logActivity($link, (int)$tokenData['user_id'], 'LOGOUT', 'User logged out via mobile app', (string)$tokenData['user_id'], 'TBL_USERS');
+    if ($revokeAll) {
+        $stmt = $link->prepare("UPDATE " . tn('TBL_API_TOKENS') . " SET is_active = 0 WHERE user_id = ? AND is_active = 1");
+        $stmt->bind_param('i', $tokenData['user_id']);
+        $stmt->execute();
+        $stmt->close();
+    } else {
+        $stmt = $link->prepare("UPDATE " . tn('TBL_API_TOKENS') . " SET is_active = 0 WHERE id = ?");
+        $stmt->bind_param('i', $tokenData['id']);
+        $stmt->execute();
+        $stmt->close();
+    }
+    
+    logActivity($link, (int)$tokenData['user_id'], 'LOGOUT', 'User logged out via mobile app' . ($revokeAll ? ' (all sessions)' : ''), (string)$tokenData['user_id'], 'TBL_USERS');
 
     apiSuccess(['message' => 'Logged out successfully']);
     

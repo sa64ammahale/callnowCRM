@@ -2,7 +2,7 @@
 // ViewDND.php - Comprehensive Do-Not-Disturb (DND) numbers management across Main & Temporary Databases
 
 require_once __DIR__ . '/../../php_scripts/auth.php';
-require_once __DIR__ . '/../../php_scripts/phone_helper.php';
+require_once __DIR__ . '/../../php_scripts/contact_staging.php';
 requirePermission('manage_database');
 
 $csrf = ensureCsrfToken();
@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $targetMobile = preg_replace('/\D/', '', trim($_POST['mobile'] ?? ''));
 
         if ($action === 'add') {
-            $addMobile = preg_replace('/\D/', '', trim($_POST['add_mobile'] ?? ''));
+            $addMobile = normalize_indian_phone(trim((string)($_POST['add_mobile'] ?? '')));
             $addName = trim($_POST['add_name'] ?? '');
             $addCompany = trim($_POST['add_company'] ?? '');
             $addSource = strtoupper(trim($_POST['add_source'] ?? 'MAIN'));
@@ -32,30 +32,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $addSource = 'MAIN';
             }
 
-            if (strlen($addMobile) < 7) {
-                $alertMsg = "Please enter a valid mobile number (at least 7 digits).";
+            if ($addMobile === null) {
+                $alertMsg = 'Please enter a valid Indian mobile number.';
                 $alertType = "warning";
             } else {
                 $uMain = mysqli_prepare($link, "UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = 'Do Not Call', BATCH_ASSIGNED_AT = NULL, LAST_DIALED_DATE_TIME = NOW(), MAINDATABASE_CALL_DIAL_TIME = NOW() WHERE MAINDATABASE_MOBILE = ?");
-                $affectedMain = 0;
+                $phoneLock = stagingLock($link, $addMobile);
+                $contactCounts = stagingCounts($link, $addMobile);
                 if ($uMain) {
                     mysqli_stmt_bind_param($uMain, "s", $addMobile);
                     mysqli_stmt_execute($uMain);
-                    $affectedMain = mysqli_stmt_affected_rows($uMain);
                     mysqli_stmt_close($uMain);
                 }
 
                 $uTemp = mysqli_prepare($link, "UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = 'Do Not Call', BATCH_ASSIGNED_AT = NULL, LAST_DIALED_DATE_TIME = NOW() WHERE CUST_MOBILE = ?");
-                $affectedTemp = 0;
                 if ($uTemp) {
                     mysqli_stmt_bind_param($uTemp, "s", $addMobile);
                     mysqli_stmt_execute($uTemp);
-                    $affectedTemp = mysqli_stmt_affected_rows($uTemp);
                     mysqli_stmt_close($uTemp);
                 }
 
-                if ($affectedMain === 0 && $affectedTemp === 0) {
-                    if ($addSource === 'TEMP') {
+                if (!$contactCounts['main'] && !$contactCounts['temporary']) {
+                    if ($addSource === 'TEMP' && isAdmin()) {
                         $iStmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_TEMP') . " (CUST_NAME, CUST_MOBILE, CUST_COMPANY, CALL_DIALED_STATUS, LAST_DIALED_DATE_TIME, TEMP_UPLOAD_DATETIME) VALUES (?, ?, ?, 'Do Not Call', NOW(), NOW())");
                         if ($iStmt) {
                             $defName = $addName ?: 'DND Contact';
@@ -64,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             mysqli_stmt_execute($iStmt);
                             mysqli_stmt_close($iStmt);
                         }
-                    } else {
+                    } elseif ($addSource === 'MAIN') {
                         $iStmt = mysqli_prepare($link, "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_CALL_DIALED_STATUS, LAST_DIALED_DATE_TIME, MAINDATABASE_CALL_DIAL_TIME, MAINDATABASE_UPLOAD_DATETIME) VALUES (?, ?, ?, 'Do Not Call', NOW(), NOW(), NOW())");
                         if ($iStmt) {
                             $defName = $addName ?: 'DND Contact';
@@ -87,6 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     }
                 }
 
+                stagingUnlock($link, $phoneLock);
                 $alertMsg = "Mobile number $addMobile has been successfully added to Do-Not-Disturb (DND).";
                 $alertType = "success";
                 logActivity($link, USER_ID, 'DND_MANUAL_ADDED', "Added $addMobile to DND list ($addSource)", $addMobile, $addSource === 'TEMP' ? tn('TBL_TEMP') : tn('TBL_MAIN'));

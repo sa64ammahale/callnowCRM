@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../php_scripts/contact_staging.php';
 
 function fetchLeadRecordById(mysqli $link, int $leadId): ?array
 {
@@ -667,6 +668,7 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
         if (function_exists('ensureActivityActorNameColumn')) {
             ensureActivityActorNameColumn($link);
         }
+        $contactLock = stagingLock($link, $cleanMobile);
         mysqli_begin_transaction($link);
         $txStarted = true;
 
@@ -691,6 +693,9 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
             mysqli_stmt_bind_param($stmtMainUpd, 'sssi', $customerName, $companyName, $otherInfo, $custId);
             mysqli_stmt_execute($stmtMainUpd);
             mysqli_stmt_close($stmtMainUpd);
+        } elseif (stagingCounts($link, $cleanMobile)['temporary']) {
+            mysqli_rollback($link);
+            return ['ok' => false, 'code' => 409, 'message' => 'This number is in Temporary. Convert it from its calling record or transfer it to Main first.'];
         } else {
             $stmtMainIns = mysqli_prepare(
                 $link,
@@ -870,5 +875,9 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
             mysqli_rollback($link);
         }
         return ['ok' => false, 'code' => 500, 'message' => $e->getMessage()];
+    } finally {
+        if (isset($contactLock)) {
+            stagingUnlock($link, $contactLock);
+        }
     }
 }

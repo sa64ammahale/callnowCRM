@@ -1,5 +1,12 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Temporary import and Main transfer
+- Admin and Super Admin can review duplicate Temporary numbers during CSV upload and Add Single Number. Temporary keeps approved duplicate rows under independent IDs. Main keeps one normalized mobile per tenant. Both Databases checks both tables and asks before writing an overlapping number to Temporary. Direct Main skips a number already in Temporary and directs the uploader to transfer.
+- Transfer Selected and Transfer All use the same transactional service. Existing Main details are preserved. Call, conversion, and follow-up references move to Main before the staged row is removed. Active reservations defer transfer, and transferred IDs remain usable for late call results with the original reservation.
+- A Temporary Android call can create a CRM lead without creating a Main contact. Call History and Lead Activity show the conversion event for the call that created it. The Main edit dialog links to the contact's Call History.
+- Staging schema repair removes the Temporary single-column unique mobile indexes and creates a regular mobile index, a transfer reference table, and per-row CSV import receipts. Main retains its unique mobile index.
+- Isolated MariaDB checks covered CSV and single-number confirmation, both destinations, role checks, two Android callers, partial and bulk transfers, reservation deferral, rollback and late calls, duplicate prevention under concurrent requests, and upgrading a legacy Temporary unique index.
+
 ## Feature schema heal
 - The next web or API login, and any later signed-in page, creates the data-protection tables and the connector tables and lead columns when a company does not have them yet. The heal is skipped after `feature_schema_heal_20261214` is stored.
 
@@ -33,7 +40,7 @@ Super Admin can configure the ordinary Admin baseline. User overrides support in
 
 ## Tenant installation schema and workspace cleanup
 
-The Hostinger tenant installer includes the user profile fields and calling database, lead locking and rework metadata, Leads Customizer tables and workflow indexes. Login repair preserves unique mobile indexes used by import and transfer operations. The daily repair catalog covers the second additional-information field, custom-field JSON and the calling database enum. Fresh installation and upgrade were compared in isolated MariaDB databases across 40 tables and both notification triggers.
+The Hostinger tenant installer includes the user profile fields and calling database, lead locking and rework metadata, Leads Customizer tables and workflow indexes. Login repair preserves the Main unique mobile index used by import and transfer operations. The daily repair catalog covers the second additional-information field, custom-field JSON and the calling database enum. Fresh installation and upgrade were compared in isolated MariaDB databases across 40 tables and both notification triggers.
 
 The remaining workspace tests cover login and daily schema repair and nullable columns. Older test paths below describe historical validation runs.
 

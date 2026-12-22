@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../../php_scripts/contact_staging.php';
 /**
  * Telecaller API Endpoints
  * GET /api/v1/telecaller/dashboard - Get telecaller dashboard stats
@@ -379,37 +380,18 @@ function updateCurrentCallingDatabase(mysqli $link, int $userId, string $databas
 
 function synchronizeMobileCallResult(mysqli $link, int $recordId, string $source, int $userId, string $status, int $duration): void {
     $source = $source === 'TEMP' ? 'TEMP' : 'MAIN';
-    if ($source === 'TEMP') {
-        $phoneStmt = $link->prepare("SELECT CUST_MOBILE FROM " . tn('TBL_TEMP') . " WHERE ID = ? LIMIT 1");
-    } else {
-        $phoneStmt = $link->prepare("SELECT MAINDATABASE_MOBILE FROM " . tn('TBL_MAIN') . " WHERE ID = ? LIMIT 1");
-    }
-    if (!$phoneStmt) return;
-    $phoneStmt->bind_param('i', $recordId);
-    $phoneStmt->execute();
-    $phoneRow = $phoneStmt->get_result()->fetch_row();
-    $phoneStmt->close();
-    $phone = normalize_indian_phone((string)($phoneRow[0] ?? ''), true);
-    if (!$phone) return;
     $connected = $duration > 0 ? 1 : 0;
 
     if ($source === 'TEMP') {
         $primary = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = ?, CALL_DIALED_TELECALLER = ?, LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, BATCH_ASSIGNED_AT = NULL WHERE ID = ?");
         $primary->bind_param('siii', $status, $userId, $connected, $recordId);
-        $paired = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = ?, MAINDATABASE_CALL_DIALED_USER = ?, MAINDATABASE_CALL_DIAL_TIME = NOW(), LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, BATCH_ASSIGNED_AT = NULL WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ?");
     } else {
         $primary = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = ?, MAINDATABASE_CALL_DIALED_USER = ?, MAINDATABASE_CALL_DIAL_TIME = NOW(), LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, BATCH_ASSIGNED_AT = NULL WHERE ID = ?");
         $primary->bind_param('siii', $status, $userId, $connected, $recordId);
-        $paired = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = ?, CALL_DIALED_TELECALLER = ?, LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, BATCH_ASSIGNED_AT = NULL WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ?");
     }
     if ($primary) {
         $primary->execute();
         $primary->close();
-    }
-    if ($paired) {
-        $paired->bind_param('siis', $status, $userId, $connected, $phone);
-        $paired->execute();
-        $paired->close();
     }
 }
 
@@ -1595,26 +1577,25 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $input = apiReadJson();
 
         $name = trim($input['name'] ?? ($input['customer_name'] ?? ''));
-        $rawMobile = trim($input['mobile'] ?? ($input['customer_mobile'] ?? ''));
-        $mobile = preg_replace('/[^0-9]/', '', $rawMobile);
-        if (strlen($mobile) > 10 && substr($mobile, 0, 2) === '91') {
-            $mobile = substr($mobile, 2);
-        }
+        $mobile = normalize_indian_phone(trim((string)($input['mobile'] ?? ($input['customer_mobile'] ?? ''))));
 
-        if (empty($name)) {
+        if ($name === '') {
             apiError(400, 'Customer name is required');
         }
-        if (empty($mobile) || strlen($mobile) < 10 || strlen($mobile) > 15) {
+        if ($mobile === null) {
             apiError(400, 'A valid 10-digit mobile number is required');
         }
+        stagingLock($link, $mobile);
 
         $company = trim($input['company'] ?? ($input['customer_company'] ?? ''));
         $package = trim($input['package'] ?? ($input['customer_package'] ?? ($input['loan_amount'] ?? '')));
         $otherInfo = trim($input['other_info'] ?? ($input['notes'] ?? ($input['remarks'] ?? '')));
         $status = trim($input['status'] ?? ($input['call_status'] ?? 'Not Called'));
         $source = strtoupper(trim($input['source'] ?? 'MAIN'));
-        if ($source !== 'TEMP' && $source !== 'TEMPORARY') {
-            $source = 'MAIN';
+        $source = in_array($source, ['TEMP', 'TEMPORARY'], true) ? 'TEMP' : 'MAIN';
+        $contactCounts = stagingCounts($link, $mobile);
+        if ($source === 'MAIN' && !$contactCounts['main'] && $contactCounts['temporary']) {
+            apiError(409, 'This number is in Temporary. Use its calling record or transfer it to Main first.');
         }
 
         $dndSql = "SELECT ID, 'MAIN' as src FROM " . tn('TBL_MAIN') . " 
@@ -1684,8 +1665,8 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 $iStmt->close();
             }
         } else {
-            $chkStmt = $link->prepare("SELECT ID, CALL_DIALED_TELECALLER FROM " . tn('TBL_TEMP') . " WHERE CUST_MOBILE = ? LIMIT 1");
-            $chkStmt->bind_param('s', $mobile);
+            $chkStmt = $link->prepare("SELECT ID, CALL_DIALED_TELECALLER FROM " . tn('TBL_TEMP') . " WHERE CUST_MOBILE = ? ORDER BY (CALL_DIALED_TELECALLER = ?) DESC, ID DESC LIMIT 1");
+            $chkStmt->bind_param('si', $mobile, $userId);
             $chkStmt->execute();
             $exist = $chkStmt->get_result()->fetch_assoc();
             $chkStmt->close();
@@ -1717,16 +1698,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 $uStmt->execute();
                 $uStmt->close();
             } else {
-                $iStmt = $link->prepare("INSERT INTO " . tn('TBL_TEMP') . " (
-                    CUST_NAME, CUST_MOBILE, CUST_COMPANY, 
-                    CUST_PACKAGE, CUST_OTHER_INFO, 
-                    CALL_DIALED_STATUS, CALL_DIALED_TELECALLER, 
-                    TEMP_UPLOAD_DATETIME
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())");
-                $iStmt->bind_param('ssssssi', $name, $mobile, $company, $package, $otherInfo, $status, $userId);
-                $iStmt->execute();
-                $createdId = (int)$iStmt->insert_id;
-                $iStmt->close();
+                apiError(409, 'Upload this number to Temporary before creating a lead from it.');
             }
         }
 
@@ -1777,7 +1749,8 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $respCaseStatus = null;
         $respLockedFinal = 0;
         if ($createdId > 0) {
-            $dupCheck = findDuplicateLeadForCustomer($link, $createdId, $mobile, $bankName, $loginBank, $loanAppNo);
+            $leadContactId = $source === 'MAIN' ? $createdId : null;
+            $dupCheck = findDuplicateLeadForCustomer($link, $leadContactId ?? 0, $mobile, $bankName, $loginBank, $loanAppNo);
             if (!empty($dupCheck['conflict_lead'])) {
                 apiError(409, (string)$dupCheck['error'], [
                     'existing_lead_id' => (int)$dupCheck['conflict_lead']['lead_id'],
@@ -1800,7 +1773,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 apiError(500, 'Failed to prepare lead insert.');
             }
             $lStmt->bind_param('iisssssiisssssssssssssssssssssssii',
-                $createdId, $parentLeadId, $name, $mobile, $company, $otherInfo, $otherInfo2, $userId, $userId,
+                $leadContactId, $parentLeadId, $name, $mobile, $company, $otherInfo, $otherInfo2, $userId, $userId,
                 $leadStatusNew, $leadStageNew, $package, $loanType, $loanTenure, $promoCode, $btDetails,
                 $loginDate, $loginBank, $bankName, $bankRmName, $dsaName, $loginMode, $loginLocation, $loanAppNo,
                 $netSalary, $salaryAccount, $priority, $leadStage, $nextFollowupAt, $remarksText, $customFieldsJson, $apiStageDates,
@@ -1811,11 +1784,19 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 apiError(500, 'Failed to save lead.');
             }
             $newLeadId = (int)$lStmt->insert_id;
+            if ($source === 'TEMP' && $newLeadId > 0) {
+                stagingQuery($link, "INSERT INTO " . tn('TBL_CONTACT_LEAD_CONVERSIONS') . "
+                    (client_contact_id, contact_source, lead_id, converted_by, conversion_date, loan_type, loan_amount, notes)
+                    VALUES (?, 'TEMP', ?, ?, NOW(), ?, ?, ?)", 'iiisss',
+                    [$createdId, $newLeadId, $userId, $loanType, $package, $remarksText])->close();
+            }
             $lStmt->close();
             if ($newLeadId <= 0) {
                 apiError(500, 'Lead was not saved.');
             }
-            withdrawPhoneFromCallingQueue($link, $mobile);
+            if ($source === 'MAIN') {
+                withdrawPhoneFromCallingQueue($link, $mobile);
+            }
         }
 
         if ($newLeadId > 0 && $nextFollowupAt !== null) {

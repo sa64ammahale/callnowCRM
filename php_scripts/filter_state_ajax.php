@@ -25,6 +25,7 @@ if (!verifyCsrfToken($csrf)) {
 
 $allowedPages = [
     'data_management_main_filters',
+    'data_management_temp_filters',
     'call_history_filters',
     'manage_activity_filters',
     'call_reports_filters',

@@ -283,7 +283,6 @@ function startCallLock(mysqli $link, int $userId, string $reservationToken, int 
 
     $resolvedLeadId = (int)($res['lead_id'] ?? $leadId);
     $resolvedSource = strtoupper(trim((string)($res['source'] ?? $source))) === 'TEMP' ? 'TEMP' : 'MAIN';
-    $resolvedPhone = trim((string)($res['phone_number_10'] ?? ''));
 
     if ($resolvedSource === 'TEMP') {
         $upT = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = 'Ringing', LAST_DIALED_DATE_TIME = NOW(), CALL_DIALED_TELECALLER = ?, CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1 WHERE ID = ?");
@@ -301,20 +300,6 @@ function startCallLock(mysqli $link, int $userId, string $reservationToken, int 
         }
     }
 
-    if (!empty($resolvedPhone)) {
-        $upAllT = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = CASE WHEN CALL_DIALED_STATUS IS NULL OR CALL_DIALED_STATUS = '' OR CALL_DIALED_STATUS = 'Not Called' OR CALL_DIALED_STATUS = 'Pending' THEN 'Ringing' ELSE CALL_DIALED_STATUS END, LAST_DIALED_DATE_TIME = NOW(), CALL_DIALED_TELECALLER = ?, CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1 WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ? AND ID <> ?");
-        if ($upAllT) {
-            $upAllT->bind_param('isi', $userId, $resolvedPhone, $resolvedLeadId);
-            $upAllT->execute();
-            $upAllT->close();
-        }
-        $upAllM = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = CASE WHEN MAINDATABASE_CALL_DIALED_STATUS IS NULL OR MAINDATABASE_CALL_DIALED_STATUS = '' OR MAINDATABASE_CALL_DIALED_STATUS = 'Not Called' OR MAINDATABASE_CALL_DIALED_STATUS = 'Pending' THEN 'Ringing' ELSE MAINDATABASE_CALL_DIALED_STATUS END, LAST_DIALED_DATE_TIME = NOW(), MAINDATABASE_CALL_DIAL_TIME = NOW(), MAINDATABASE_CALL_DIALED_USER = ?, CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1 WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ? AND ID <> ?");
-        if ($upAllM) {
-            $upAllM->bind_param('isi', $userId, $resolvedPhone, $resolvedLeadId);
-            $upAllM->execute();
-            $upAllM->close();
-        }
-    }
 
     return [
         'success' => true,

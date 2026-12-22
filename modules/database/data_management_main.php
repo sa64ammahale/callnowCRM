@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../php_scripts/auth.php';
 requirePermission('manage_database');
+require_once __DIR__ . '/../../php_scripts/contact_staging.php';
 
 $total_records = mysqli_fetch_assoc(mysqli_query($link, "SELECT COUNT(*) as total FROM " . tn('TBL_MAIN')))['total'] ?? 0;
 $unused = mysqli_fetch_assoc(mysqli_query($link, "SELECT COUNT(*) as c FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_CALL_DIALED_STATUS = 'Not Called'"))['c'] ?? 0;
@@ -74,19 +75,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
         $id = intval($_POST['id']);
         $name = isset($_POST['MAINDATABASE_NAME']) ? trim($_POST['MAINDATABASE_NAME']) : '';
-        $mobile = isset($_POST['MAINDATABASE_MOBILE']) ? preg_replace('/\D/', '', $_POST['MAINDATABASE_MOBILE']) : '';
+        $mobile = normalize_indian_phone((string)($_POST['MAINDATABASE_MOBILE'] ?? ''));
         $company = isset($_POST['MAINDATABASE_COMPANY']) ? trim($_POST['MAINDATABASE_COMPANY']) : '';
         $package = isset($_POST['MAINDATABASE_PACKAGE']) ? trim($_POST['MAINDATABASE_PACKAGE']) : '';
         $other = isset($_POST['MAINDATABASE_OTHER_INFO']) ? trim($_POST['MAINDATABASE_OTHER_INFO']) : '';
         $status = isset($_POST['MAINDATABASE_CALL_DIALED_STATUS']) ? trim($_POST['MAINDATABASE_CALL_DIALED_STATUS']) : 'Not Called';
         $assigned = isset($_POST['MAINDATABASE_CALL_DIALED_USER']) && $_POST['MAINDATABASE_CALL_DIALED_USER'] !== '' ? intval($_POST['MAINDATABASE_CALL_DIALED_USER']) : null;
 
-        if ($mobile === '' || !preg_match('/^[6-9]\d{9}$/', substr($mobile, -10))) {
+        if ($mobile === null) {
             header('Content-Type: application/json');
             echo json_encode(['error' => 'Invalid mobile (Indian 10 digits required).']);
             exit;
         }
-        $mobile = substr($mobile, -10);
+        stagingLock($link, $mobile);
+        if (stagingQuery($link, "SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE = ? AND ID <> ?",
+            'si', [$mobile, $id])->get_result()->fetch_assoc()) {
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'This number already exists in Main.']);
+            exit;
+        }
+        $original = stagingQuery($link, "SELECT MAINDATABASE_MOBILE FROM " . tn('TBL_MAIN') . " WHERE ID = ?",
+            'i', [$id])->get_result()->fetch_assoc();
+        if ($original && $original['MAINDATABASE_MOBILE'] !== $mobile && stagingCounts($link, $mobile)['temporary']) {
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'This number is in Temporary. Use Transfer to add it to Main.']);
+            exit;
+        }
 
         $dndChk = mysqli_prepare($link, "SELECT id FROM " . tn('TBL_DND_REGISTRY') . " WHERE phone_number = ? LIMIT 1");
         $isDndNum = false;
@@ -397,6 +411,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <div class="mt-2 text-danger fs-xs" id="editError" style="display:none"></div>
             </div>
             <div class="modal-footer">
+                <a id="mainContactHistory" class="btn btn-outline-secondary btn-sm me-auto" href="<?= url('modules/logs/call_history.php') ?>">Call history</a>
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg me-1"></i> Save Changes</button>
             </div>
@@ -561,6 +576,7 @@ $(document).ready(function() {
     };
 
     function loadEditModal(id) {
+        $('#mainContactHistory').attr('href', <?= json_encode(url('modules/logs/call_history.php')) ?> + '?main_contact_id=' + encodeURIComponent(id));
         $.post(location.href, { action:'view', id: id, csrf_token: CSRF_TOKEN }, function(resp){
             if (!resp.row) return showNotification('Error', 'Record not found', 'danger');
             const r = resp.row;

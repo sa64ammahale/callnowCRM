@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../php_scripts/contact_staging.php';
 require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/../../php_scripts/team_auth.php';
 require_once __DIR__ . '/lead_common.php';
@@ -282,6 +283,7 @@ try {
         }
     }
 
+    stagingLock($link, $payload['mobile']);
     mysqli_begin_transaction($link);
     $transactionStarted = true;
 
@@ -302,7 +304,7 @@ try {
                 $mainCustId = (int)$foundMain['ID'];
             }
         }
-        if ($mainCustId <= 0) {
+        if ($mainCustId <= 0 && !stagingCounts($link, $mainMobile)['temporary']) {
             $stmtInsMain = mysqli_prepare(
                 $link,
                 "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_OTHER_INFO, MAINDATABASE_UPLOAD_DATETIME)
@@ -318,6 +320,11 @@ try {
     }
 
     if ($mainCustId > 0) {
+        $currentPhone = stagingQuery($link, 'SELECT MAINDATABASE_MOBILE FROM ' . tn('TBL_MAIN') . ' WHERE ID = ?',
+            'i', [$mainCustId])->get_result()->fetch_assoc();
+        if ($currentPhone && $currentPhone['MAINDATABASE_MOBILE'] !== $mainMobile && stagingCounts($link, $mainMobile)['temporary']) {
+            throw new RuntimeException('This mobile is in Temporary. Use Transfer to add it to Main.');
+        }
         $stmt = mysqli_prepare(
             $link,
             "UPDATE " . tn('TBL_MAIN') . "

@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../php_scripts/auth.php';
-require_once __DIR__ . '/../../php_scripts/phone_helper.php';
+require_once __DIR__ . '/../../php_scripts/contact_staging.php';
 requirePermission('manage_database');
 
 if (session_status() === PHP_SESSION_NONE) session_start();
@@ -58,6 +58,8 @@ if (isset($_POST['submitDND'])) {
             $type = "danger";
         } else {
             $dndNumber = $cleanMob;
+            $phoneLock = stagingLock($link, $dndNumber);
+            $createContact = stagingCounts($link, $dndNumber)['temporary'] === 0;
             $cleanDndNum = substr(preg_replace('/\D/', '', $dndNumber), -10);
             $isAlreadyDnd = false;
             $chkDnd = mysqli_prepare($link, "SELECT id FROM " . tn('TBL_DND_REGISTRY') . " WHERE phone_number = ? LIMIT 1");
@@ -72,21 +74,19 @@ if (isset($_POST['submitDND'])) {
             if ($isAlreadyDnd && $status !== 'Do Not Call') {
                 $Message = "Cannot change status: Mobile number $dndNumber is permanently registered on Do-Not-Disturb (DND).";
                 $type = "danger";
+            } elseif ($createContact && !isAdmin()) {
+                $Message = 'Admin access is required to add a new Temporary contact.';
+                $type = 'warning';
             } else {
-                $sql = "INSERT INTO " . TBL_TEMP . "
-                            (CUST_NAME, CUST_MOBILE, CUST_COMPANY, CUST_PACKAGE, CALL_DIALED_STATUS, TEMP_UPLOAD_DATETIME)
-                        VALUES (?, ?, ?, ?, ?, NOW())
-                        ON DUPLICATE KEY UPDATE
-                            CUST_NAME = VALUES(CUST_NAME),
-                            CUST_COMPANY = VALUES(CUST_COMPANY),
-                            CUST_PACKAGE = VALUES(CUST_PACKAGE),
-                            CALL_DIALED_STATUS = VALUES(CALL_DIALED_STATUS),
-                            TEMP_UPLOAD_DATETIME = NOW()";
+                $sql = $createContact
+                    ? "INSERT INTO " . TBL_TEMP . " (CUST_NAME, CUST_COMPANY, CUST_PACKAGE, CALL_DIALED_STATUS,
+                        CUST_MOBILE, TEMP_UPLOAD_DATETIME) VALUES (?, ?, ?, ?, ?, NOW())"
+                    : "UPDATE " . TBL_TEMP . " SET CUST_NAME = ?, CUST_COMPANY = ?, CUST_PACKAGE = ?,
+                        CALL_DIALED_STATUS = ?, TEMP_UPLOAD_DATETIME = NOW() WHERE CUST_MOBILE = ?";
 
                 if ($stmt = mysqli_prepare($link, $sql)) {
-                    mysqli_stmt_bind_param($stmt, "sssss", $name, $dndNumber, $company, $package, $status);
+                    mysqli_stmt_bind_param($stmt, "sssss", $name, $company, $package, $status, $dndNumber);
                     $ok = mysqli_stmt_execute($stmt);
-                    $affected = mysqli_stmt_affected_rows($stmt);
                     mysqli_stmt_close($stmt);
 
                     if ($ok) {
@@ -108,9 +108,7 @@ if (isset($_POST['submitDND'])) {
                             mysqli_stmt_close($s2);
                         }
 
-                        $actionType = 'UPDATE';
-                        if ($affected === 1) $actionType = 'INSERT';
-                        elseif ($affected === 2) $actionType = 'UPDATE';
+                        $actionType = $createContact ? 'INSERT' : 'UPDATE';
 
                         $details = [
                             'name' => $name,
@@ -135,6 +133,10 @@ if (isset($_POST['submitDND'])) {
             }
         }
     }
+}
+
+if (isset($phoneLock)) {
+    stagingUnlock($link, $phoneLock);
 }
 
 if (isset($_POST['minMaxIdChange'])) {

@@ -427,40 +427,22 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
                 $leadContact = $q->get_result()->fetch_assoc();
                 $q->close();
             }
-        } else {
-            $q = $link->prepare("SELECT ID, CUST_NAME, CUST_MOBILE, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO FROM " . tn('TBL_TEMP') . " WHERE ID = ?");
-            if ($q) {
-                $q->bind_param('i', $recordId);
-                $q->execute();
-                $tRow = $q->get_result()->fetch_assoc();
-                $q->close();
-                if ($tRow) {
-                    $mob = trim($tRow['CUST_MOBILE'] ?? '');
-                    if ($mob !== '') {
-                        $chkM = $link->prepare("SELECT ID FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_MOBILE = ? LIMIT 1");
-                        $chkM->bind_param('s', $mob);
-                        $chkM->execute();
-                        $mFound = $chkM->get_result()->fetch_assoc();
-                        $chkM->close();
-                        if ($mFound) {
-                            $mainCustId = (int)$mFound['ID'];
-                        } else {
-                            $insM = $link->prepare("INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_PACKAGE, MAINDATABASE_OTHER_INFO, MAINDATABASE_CALL_DIALED_STATUS, MAINDATABASE_CALL_DIALED_USER, LAST_DIALED_DATE_TIME, MAINDATABASE_UPLOAD_DATETIME) VALUES (?, ?, ?, ?, ?, 'Interested', ?, NOW(), NOW())");
-                            $insM->bind_param('sssssi', $tRow['CUST_NAME'], $tRow['CUST_MOBILE'], $tRow['CUST_COMPANY'], $tRow['CUST_PACKAGE'], $tRow['CUST_OTHER_INFO'], $userId);
-                            $insM->execute();
-                            $mainCustId = (int)$insM->insert_id;
-                            $insM->close();
-                        }
-                    }
-                    $leadContact = [
-                        'ID' => $mainCustId,
-                        'MAINDATABASE_NAME' => $tRow['CUST_NAME'] ?? '',
-                        'MAINDATABASE_MOBILE' => $tRow['CUST_MOBILE'] ?? '',
-                        'MAINDATABASE_COMPANY' => $tRow['CUST_COMPANY'] ?? '',
-                        'MAINDATABASE_PACKAGE' => $tRow['CUST_PACKAGE'] ?? '',
-                        'MAINDATABASE_OTHER_INFO' => $tRow['CUST_OTHER_INFO'] ?? '',
-                    ];
-                }
+        } elseif ($source === 'TEMP') {
+            $mainCustId = null;
+            $q = $link->prepare("SELECT ID, CUST_NAME, CUST_MOBILE, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO
+                FROM " . tn('TBL_TEMP') . " WHERE ID = ?");
+            $q->bind_param('i', $recordId);
+            $q->execute();
+            $tRow = $q->get_result()->fetch_assoc();
+            $q->close();
+            if ($tRow) {
+                $leadContact = [
+                    'MAINDATABASE_NAME' => $tRow['CUST_NAME'] ?? '',
+                    'MAINDATABASE_MOBILE' => $tRow['CUST_MOBILE'] ?? '',
+                    'MAINDATABASE_COMPANY' => $tRow['CUST_COMPANY'] ?? '',
+                    'MAINDATABASE_PACKAGE' => $tRow['CUST_PACKAGE'] ?? '',
+                    'MAINDATABASE_OTHER_INFO' => $tRow['CUST_OTHER_INFO'] ?? '',
+                ];
             }
         }
 
@@ -472,6 +454,9 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
         $cPackage = $leadContact['MAINDATABASE_PACKAGE'] ?? '';
         $cOther = $notes ?: ($leadContact['MAINDATABASE_OTHER_INFO'] ?? '');
 
+        require_once __DIR__ . '/contact_staging.php';
+        $historyContactId = $source === 'TEMP' ? $recordId : $mainCustId;
+
         // Extract loan qualification details if provided
         $loanType = !empty($loanQualification['loan_type']) ? trim((string)$loanQualification['loan_type']) : 'Personal Loan';
         $loanAmount = !empty($loanQualification['loan_amount']) ? trim((string)$loanQualification['loan_amount']) : $cPackage;
@@ -480,7 +465,7 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
         $bankName = !empty($loanQualification['bank_name']) ? trim((string)$loanQualification['bank_name']) : null;
         $loanTenure = !empty($loanQualification['loan_tenure']) ? trim((string)$loanQualification['loan_tenure']) : null;
 
-        $chkL = $link->prepare("SELECT lead_id FROM " . tn('TBL_LEADS') . " WHERE cust_id = ? OR (MOBILE IS NOT NULL AND MOBILE != '' AND MOBILE = ?) LIMIT 1");
+        $chkL = $link->prepare("SELECT lead_id FROM " . tn('TBL_LEADS') . " WHERE cust_id = ? OR (MOBILE IS NOT NULL AND MOBILE != '' AND MOBILE = ?) ORDER BY lead_id DESC LIMIT 1");
         $chkL->bind_param('is', $mainCustId, $cMobile);
         $chkL->execute();
         $existingL = $chkL->get_result()->fetch_assoc();
@@ -490,34 +475,26 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
 
         if ($isLead) {
             if (!$existingL) {
-                $insLead = $link->prepare("INSERT INTO " . tn('TBL_LEADS') . " 
+                require_once __DIR__ . '/schema_null_heal.php';
+                $createdLead = crmExecPreparedHeal($link, tn('TBL_LEADS'), "INSERT INTO " . tn('TBL_LEADS') . "
                     (cust_id, NAME, MOBILE, COMPANY_NAME, loan_amount, loan_type, net_salary, salary_account, bank_name, loan_tenure, OTHER_INFO, assigned_to, assigned_by, created_by, updated_by, lead_status, lead_status_new, lead_stage_new, lead_stage, priority, remarks, next_followup_at, last_contacted_at, converted_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', 'LEAD', 'NEW', 'Hot', 'High', ?, ?, NOW(), NOW(), NOW(), NOW())");
-                if ($insLead) {
-                    $insLead->bind_param('issssssssssiiiiss', $mainCustId, $cName, $cMobile, $cCompany, $loanAmount, $loanType, $netSalary, $salaryAccount, $bankName, $loanTenure, $cOther, $userId, $userId, $userId, $userId, $notes, $nextFollowup);
-                    $insLead->execute();
-                    $leadId = (int)$insLead->insert_id;
-                    $insLead->close();
-
-                    // Log audit trail in contact_lead_conversions
-                    $convStmt = $link->prepare("
-                        INSERT INTO " . tn('TBL_CONTACT_LEAD_CONVERSIONS') . "
-                            (client_contact_id, contact_source, lead_id, converted_by, source_call_id, conversion_date, loan_type, loan_amount, notes, created_at)
-                        VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, NOW())
-                    ");
-                    if ($convStmt) {
-                        $convStmt->bind_param('isiissss', $mainCustId, $source, $leadId, $userId, $callLogId, $loanType, $loanAmount, $notes);
-                        $convStmt->execute();
-                        $convStmt->close();
-                    }
-                } else {
-                    error_log("Failed to prepare INSERT INTO TBL_LEADS: " . $link->error);
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', 'LEAD', 'NEW', 'Hot', 'High', ?, ?, NOW(), NOW(), NOW(), NOW())",
+                    'issssssssssiiiiss', [$mainCustId, $cName, $cMobile, $cCompany, $loanAmount, $loanType, $netSalary,
+                    $salaryAccount, $bankName, $loanTenure, $cOther, $userId, $userId, $userId, $userId, $notes, $nextFollowup],
+                    crmLeadNullableColumnSpecs());
+                if (!$createdLead['ok'] || !$createdLead['insert_id']) {
+                    throw new RuntimeException('Lead conversion failed: ' . $createdLead['error']);
                 }
+                $leadId = $createdLead['insert_id'];
+                stagingQuery($link, "INSERT INTO " . tn('TBL_CONTACT_LEAD_CONVERSIONS') . "
+                    (client_contact_id, contact_source, lead_id, converted_by, source_call_id, conversion_date, loan_type, loan_amount, notes, created_at)
+                    VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, NOW())", 'isiiisss',
+                    [$historyContactId, $source, $leadId, $userId, $callLogId, $loanType, $loanAmount, $notes])->close();
 
                 if ($nextFollowup && $leadId > 0) {
                     $insFollow = $link->prepare("INSERT INTO " . tn('TBL_LEAD_FOLLOWUPS') . " (lead_id, client_contact_id, contact_source, source_call_id, user_id, followup_at, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'OPEN', NOW())");
                     if ($insFollow) {
-                        $insFollow->bind_param('iisiiss', $leadId, $mainCustId, $source, $callLogId, $userId, $nextFollowup, $notes);
+                        $insFollow->bind_param('iisiiss', $leadId, $historyContactId, $source, $callLogId, $userId, $nextFollowup, $notes);
                         $insFollow->execute();
                         $insFollow->close();
                     }
@@ -556,7 +533,7 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
                 if ($nextFollowup && $leadId > 0) {
                     $insFollow = $link->prepare("INSERT INTO " . tn('TBL_LEAD_FOLLOWUPS') . " (lead_id, client_contact_id, contact_source, source_call_id, user_id, followup_at, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'OPEN', NOW())");
                     if ($insFollow) {
-                        $insFollow->bind_param('iisiiss', $leadId, $mainCustId, $source, $callLogId, $userId, $nextFollowup, $notes);
+                        $insFollow->bind_param('iisiiss', $leadId, $historyContactId, $source, $callLogId, $userId, $nextFollowup, $notes);
                         $insFollow->execute();
                         $insFollow->close();
                     }
@@ -592,7 +569,7 @@ if (!function_exists('syncCallToLeadsAndPipeline')) {
             $leadId = $existingLeadId;
         }
 
-        if ($leadId > 0 && $cMobile !== '') {
+        if ($source === 'MAIN' && $leadId > 0 && $cMobile !== '') {
             if (!function_exists('withdrawPhoneFromCallingQueue')) {
                 require_once __DIR__ . '/lead_distribution_engine.php';
             }

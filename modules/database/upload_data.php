@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../php_scripts/auth.php';
 require_once __DIR__ . '/../../php_scripts/team_auth.php';
 require_once __DIR__ . '/../../php_scripts/super_admin.php';
 require_once __DIR__ . '/../../php_scripts/data_protection.php';
+require_once __DIR__ . '/../../php_scripts/contact_staging.php';
 
 if ($isAjaxUploadRequest && function_exists('api_init')) {
     api_init();
@@ -169,6 +170,10 @@ if (isset($_POST['import']) || isset($_POST['ajax_upload'])) {
 
     $target = $_POST['target_database'] ?? 'temporary';
     if (!in_array($target, ['temporary','main','both'])) $target = 'temporary';
+    if ($target !== 'main' && !isAdmin()) {
+        uploadSendJson(['success' => false, 'error' => 'Admin access is required for Temporary upload.'], 403);
+    }
+    ensureContactStagingSchema($link);
     $dryrun = isset($_POST['dryrun']) && $_POST['dryrun'] === '1';
     $has_header = isset($_POST['has_header']) && $_POST['has_header'] === '1';
     $file = $_FILES['file'];
@@ -233,11 +238,26 @@ if (isset($_POST['import']) || isset($_POST['ajax_upload'])) {
 
     $dataStartOffset = ftell($handle);
     $estimatedRows = 0;
+    $incoming = [];
     while (($cntRow = fgetcsv($handle, 20000, ",")) !== false) {
         if ($cntRow === [null] || implode('', array_map('trim', $cntRow)) === '') continue;
         $estimatedRows++;
+        if (!$dryrun && $target !== 'main') {
+            $phone = normalize_indian_phone(uploadNormalizeUtf8((string)($cntRow[$header_index_map['mobile']] ?? '')));
+            if ($phone !== null) {
+                $incoming[$phone] = ($incoming[$phone] ?? 0) + 1;
+            }
+        }
     }
     fclose($handle);
+
+    $review = [];
+    foreach ($incoming as $phone => $total) {
+        $counts = stagingCounts($link, (string)$phone);
+        if ($total > 1 || $counts['temporary'] || ($target === 'both' && $counts['main'])) {
+            $review[$phone] = $counts + ['mobile' => (string)$phone, 'incoming' => $total];
+        }
+    }
 
     if (!$dryrun) {
         $storageCheck = checkStorageLimit($link, max(1, $estimatedRows), USER_ID);
@@ -251,8 +271,11 @@ if (isset($_POST['import']) || isset($_POST['ajax_upload'])) {
     $progress_file = sys_get_temp_dir() . '/callnow_upload_' . md5($task_id) . '.json';
     $task_meta = [
         'user_id' => USER_ID,
+        'database' => $link->query('SELECT DATABASE()')->fetch_row()[0],
+        'status' => $review ? 'review' : 'uploaded',
+        'review' => $review,
+        'decisions' => [],
         'task_id' => $task_id,
-        'status' => 'uploaded',
         'percent' => 0,
         'processed' => 0,
         'offset' => $dataStartOffset,
@@ -275,7 +298,7 @@ if (isset($_POST['import']) || isset($_POST['ajax_upload'])) {
         'logs' => []
     ];
     file_put_contents($progress_file, json_encode($task_meta, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
-    uploadSendJson(['success' => true, 'task_id' => $task_id, 'total' => $estimatedRows]);
+    uploadSendJson(['success' => true, 'task_id' => $task_id, 'total' => $estimatedRows, 'review' => array_values($review)]);
 }
 }
 
@@ -284,20 +307,39 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
         uploadSendJson(['success' => false, 'error' => 'Invalid session token'], 403);
     }
     @set_time_limit(120);
-    $task_id = $_POST['task_id'];
+    $task_id = (string)$_POST['task_id'];
+    $taskLock = stagingLock($link, 'upload:' . $task_id);
     $progress_file = sys_get_temp_dir() . '/callnow_upload_' . md5($task_id) . '.json';
     if (!file_exists($progress_file)) {
         uploadSendJson(['success' => false, 'error' => 'Task not found']);
     }
 
     $meta = json_decode(file_get_contents($progress_file), true);
-    if ((int)($meta['user_id'] ?? 0) !== USER_ID) {
+    if ((int)($meta['user_id'] ?? 0) !== USER_ID ||
+        ($meta['database'] ?? null) !== $link->query('SELECT DATABASE()')->fetch_row()[0] ||
+        (($meta['target'] ?? '') !== 'main' && !isAdmin())) {
         uploadSendJson(['success' => false, 'error' => 'Upload task access denied'], 403);
     }
     if (($meta['status'] ?? '') === 'complete' || ($meta['status'] ?? '') === 'error') {
-        uploadSendJson(['status' => $meta['status'], 'percent' => $meta['percent'], 'result' => $meta]);
+        uploadSendJson(array_intersect_key($meta, array_flip(['status', 'percent', 'message', 'stats', 'logs'])));
     }
 
+    if ($meta['status'] === 'review') {
+        if (!isset($_POST['duplicate_decisions'])) {
+            uploadSendJson(['status' => 'review', 'percent' => $meta['percent'], 'review' => array_values($meta['review'])]);
+        }
+        $decisions = json_decode((string)$_POST['duplicate_decisions'], true);
+        if (!is_array($decisions)) {
+            uploadSendJson(['status' => 'error', 'error' => 'Invalid duplicate decisions.'], 400);
+        }
+        foreach ($meta['review'] as $phone => $reviewRow) {
+            $meta['decisions'][$phone] = ($decisions[$phone] ?? false) === true;
+        }
+        $meta['review'] = [];
+        $meta['status'] = 'uploaded';
+        file_put_contents($progress_file, json_encode($meta, JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
+    }
+    ensureContactStagingSchema($link);
     $path = (string)($meta['path'] ?? '');
     $tempPrefix = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'callnow_csv_';
     if ($path === '' || strncmp($path, $tempPrefix, strlen($tempPrefix)) !== 0) {
@@ -329,24 +371,10 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
     }
     $meta['message'] = 'Importing data...';
 
-    $targets = [];
-    if ($target === 'temporary' || $target === 'both') {
-        $targets['temporary'] = [
-            'table' => tn('TBL_TEMP'),
-            'cols' => ['name'=>'CUST_NAME','mobile'=>'CUST_MOBILE','company'=>'CUST_COMPANY','package'=>'CUST_PACKAGE','other'=>'CUST_OTHER_INFO','dt'=>'TEMP_UPLOAD_DATETIME']
-        ];
-    }
-    if ($target === 'main' || $target === 'both') {
-        $targets['main'] = [
-            'table' => tn('TBL_MAIN'),
-            'cols' => ['name'=>'MAINDATABASE_NAME','mobile'=>'MAINDATABASE_MOBILE','company'=>'MAINDATABASE_COMPANY','package'=>'MAINDATABASE_PACKAGE','other'=>'MAINDATABASE_OTHER_INFO','dt'=>'MAINDATABASE_UPLOAD_DATETIME']
-        ];
-    }
-
     $batch_size = 500;
     $rows_processed = 0;
 
-    while ($rows_processed < $batch_size && ($row = fgetcsv($handle, 20000, ",")) !== false) {
+    while ($rows_processed < $batch_size && ($rowOffset = ftell($handle)) !== false && ($row = fgetcsv($handle, 20000, ",")) !== false) {
         if ($row === [null] || implode('', array_map('trim', $row)) === '') {
             continue;
         }
@@ -384,82 +412,53 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
             continue;
         }
 
-        $name_val = ($name_raw === '' ? null : $name_raw);
-        $mobile_val = $digits;
-        $company_val = ($company_raw === '' ? null : $company_raw);
-        $package_val = ($package_raw === '' ? null : $package_raw);
-        $other_val = ($other_raw === '' ? null : $other_raw);
-
-        foreach ($targets as $tkey => $tinfo) {
-            $table = $tinfo['table'];
-            $cols = $tinfo['cols'];
-            $fields = [$cols['name'], $cols['mobile'], $cols['company'], $cols['package'], $cols['other'], $cols['dt']];
-            $placeholders = [];
-            $bind_types = '';
-            $bind_values = [];
-
-            if ($name_val === null) { $placeholders[] = "NULL"; }
-            else { $placeholders[] = "?"; $bind_types .= "s"; $bind_values[] = $name_val; }
-
-            $placeholders[] = "?"; $bind_types .= "s"; $bind_values[] = $mobile_val;
-
-            if ($company_val === null) { $placeholders[] = "NULL"; }
-            else { $placeholders[] = "?"; $bind_types .= "s"; $bind_values[] = $company_val; }
-
-            if ($package_val === null) { $placeholders[] = "NULL"; }
-            else { $placeholders[] = "?"; $bind_types .= "s"; $bind_values[] = $package_val; }
-
-            if ($other_val === null) { $placeholders[] = "NULL"; }
-            else { $placeholders[] = "?"; $bind_types .= "s"; $bind_values[] = $other_val; }
-
-            $placeholders[] = "?"; $bind_types .= "s"; $bind_values[] = $upload_time;
-
-            if ($dryrun) {
-                $sel = "SELECT ID FROM `$table` WHERE `{$cols['mobile']}` = ? LIMIT 1";
-                $sel_stmt = mysqli_prepare($link, $sel);
-                if ($sel_stmt) {
-                    mysqli_stmt_bind_param($sel_stmt, "s", $mobile_val);
-                    mysqli_stmt_execute($sel_stmt);
-                    mysqli_stmt_store_result($sel_stmt);
-                    $exists = mysqli_stmt_num_rows($sel_stmt) > 0;
-                    mysqli_stmt_close($sel_stmt);
-                    if ($exists) {
-                        $stats['would_update']++;
-                        $logs[] = "Row $rownum: DRY-RUN would skip (duplicate) in $table for mobile $mobile_val.";
-                    } else {
-                        $stats['would_insert']++;
-                        $logs[] = "Row $rownum: DRY-RUN would insert into $table (mobile $mobile_val).";
-                    }
-                }
-            } else {
-                $sql = "INSERT INTO `$table` (" . implode(',', array_map(function($c){return "`$c`";}, $fields)) . ")
-                        VALUES (" . implode(',', $placeholders) . ")
-                        ON DUPLICATE KEY UPDATE ID = ID";
-                $stmt = mysqli_prepare($link, $sql);
-                if ($stmt) {
-                    if ($bind_types !== '') {
-                        $bind_names = [$bind_types];
-                        for ($i = 0; $i < count($bind_values); $i++) $bind_names[] = &$bind_values[$i];
-                        call_user_func_array(array($stmt, 'bind_param'), $bind_names);
-                    }
-                    if (mysqli_stmt_execute($stmt)) {
-                        $affected = mysqli_stmt_affected_rows($stmt);
-                        if ($affected === 1) {
-                            $stats['inserted']++;
-                            $logs[] = "Row $rownum: Inserted into $table (mobile $mobile_val).";
-                        } else {
-                            $stats['duplicates']++;
-                            $logs[] = "Row $rownum: Duplicate detected in $table (mobile $mobile_val). Skipped.";
-                        }
-                    } else {
-                        $err = mysqli_stmt_error($stmt);
-                        $logs[] = "Row $rownum: Insert failed into $table: $err";
-                        $stats['invalid']++;
-                    }
-                    mysqli_stmt_close($stmt);
-                }
+        $contact = ['mobile' => $digits, 'name' => $name_raw ?: null, 'company' => $company_raw ?: null,
+            'package' => $package_raw ?: null, 'other' => $other_raw ?: null];
+        if ($dryrun) {
+            $counts = stagingCounts($link, $digits);
+            $seen = !empty($meta['seen'][$digits]);
+            if ($target !== 'temporary' && !$counts['main'] && !$counts['temporary'] && !$seen) {
+                $stats['would_insert']++;
+            } elseif ($target !== 'temporary') {
+                $stats['would_update']++;
             }
+            if ($target !== 'main' && !$counts['temporary'] && !$seen && ($target !== 'both' || !$counts['main'])) {
+                $stats['would_insert']++;
+            } elseif ($target !== 'main') {
+                $stats['would_update']++;
+            }
+            $meta['seen'][$digits] = true;
+            $rows_processed++;
+            continue;
         }
+
+        try {
+            $result = stagingImportContact($link, $contact, $target, $meta['decisions'][$digits] ?? null,
+                USER_ID, $task_id, $rownum, $meta['original_name'] ?? 'csv');
+        } catch (Throwable $e) {
+            error_log('CSV contact import: ' . $e->getMessage());
+            uploadSendJson(['status' => 'error', 'error' => "Could not save row $rownum. Resume to retry.",
+                'percent' => $meta['percent']], 503);
+        }
+        $outcome = $result['outcome'];
+        if ($outcome === 'confirm') {
+            $stats['rows_processed']--;
+            $meta['review'][$digits] = $result['counts'] + ['mobile' => $digits, 'incoming' => 1];
+            $meta['status'] = 'review';
+            fseek($handle, $rowOffset);
+            break;
+        }
+        $mainInserted = in_array($outcome, ['main', 'both'], true) ? 1 : 0;
+        $tempInserted = in_array($outcome, ['temporary', 'both', 'approved_duplicate'], true) ? 1 : 0;
+        $stats['main_inserted'] = ($stats['main_inserted'] ?? 0) + $mainInserted;
+        $stats['temporary_inserted'] = ($stats['temporary_inserted'] ?? 0) + $tempInserted;
+        $stats['approved_duplicates'] = ($stats['approved_duplicates'] ?? 0) + (int)($outcome === 'approved_duplicate');
+        $stats['inserted'] += $mainInserted + $tempInserted;
+        $stats['duplicates'] += (int)in_array($outcome, ['skipped', 'staged'], true);
+        $logs[] = $outcome === 'staged'
+            ? "Row $rownum: $digits already exists in Temporary. Use Transfer to add it to Main."
+            : "Row $rownum: $digits — " . str_replace('_', ' ', $outcome) . '.';
+
         $rows_processed++;
     }
 
@@ -487,21 +486,19 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
     }
 
     if (!$has_more) {
-        @unlink($path);
         $meta['status'] = 'complete';
         $meta['percent'] = 100;
-        $meta['message'] = "Import finished. Inserted: {$stats['inserted']} | Duplicates skipped: {$stats['duplicates']} | Invalid: {$stats['invalid']}";
-        if (empty($meta['dryrun']) && empty($meta['consent_recorded']) && (int)($stats['inserted'] ?? 0) > 0) {
-            $consent = dpdpRecordConsent($link, true, 'CSV_UPLOAD', (string)($meta['original_name'] ?? 'csv'), (int)($meta['user_id'] ?? 0), (int)$stats['inserted'], null);
-            if (!empty($consent['ok'])) {
-                $meta['consent_recorded'] = 1;
-            }
-        }
+        $meta['message'] = $dryrun
+            ? "Dry run complete. Would insert: {$stats['would_insert']} | Duplicates or staged: {$stats['would_update']} | Invalid: {$stats['invalid']}"
+            : sprintf('Main inserted: %d | Temporary inserted: %d | Approved Temporary duplicates: %d | Rows skipped: %d | Invalid: %d',
+                $stats['main_inserted'] ?? 0, $stats['temporary_inserted'] ?? 0, $stats['approved_duplicates'] ?? 0,
+                $stats['duplicates'] + ($stats['dnd_skipped'] ?? 0), $stats['invalid']);
     } else {
         $meta['message'] = "Processed {$meta['processed']} of {$meta['total']} rows...";
     }
 
     file_put_contents($progress_file, json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    if (!$has_more) @unlink($path);
     uploadSendJson([
         'status' => $meta['status'],
         'percent' => $meta['percent'],
@@ -509,6 +506,7 @@ if (isset($_POST['process_upload_batch']) && !empty($_POST['task_id'])) {
         'total' => $meta['total'],
         'message' => $meta['message'],
         'has_more' => $has_more,
+        'review' => array_values($meta['review']),
         'stats' => $stats,
         'logs' => $logs
     ]);
@@ -521,7 +519,9 @@ if (isset($_GET['upload_progress']) && !empty($_GET['task_id'])) {
         uploadSendJson(['status' => 'error', 'error' => 'Task not found']);
     }
     $meta = json_decode(file_get_contents($progress_file), true);
-    if ((int)($meta['user_id'] ?? 0) !== USER_ID) {
+    if ((int)($meta['user_id'] ?? 0) !== USER_ID ||
+        ($meta['database'] ?? null) !== $link->query('SELECT DATABASE()')->fetch_row()[0] ||
+        (($meta['target'] ?? '') !== 'main' && !isAdmin())) {
         uploadSendJson(['status' => 'error', 'error' => 'Upload task access denied'], 403);
     }
     unset($meta['path']);
@@ -1452,6 +1452,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <label class="form-label fs-xs fw-semibold text-secondary mb-2">Select Target Database Destination:</label>
                         <div class="uc-target-grid mb-3">
                             <!-- Card 1: Temporary (Staging) -->
+                            <?php if (isAdmin()): ?>
                             <div class="uc-target-card selected" id="card_t_temp" role="button" tabindex="0" aria-pressed="true" onclick="selectTargetDatabase('temporary')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectTargetDatabase('temporary');}">
                                 <div class="d-flex justify-content-between align-items-start mb-1">
                                     <div class="uc-target-icon">
@@ -1465,7 +1466,8 @@ include __DIR__ . '/../../php_scripts/header.php';
                             </div>
 
                             <!-- Card 2: Main Database -->
-                            <div class="uc-target-card" id="card_t_main" role="button" tabindex="0" aria-pressed="false" onclick="selectTargetDatabase('main')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectTargetDatabase('main');}">
+                            <?php endif; ?>
+                            <div class="uc-target-card <?= isAdmin() ? '' : 'selected' ?>" id="card_t_main" role="button" tabindex="0" aria-pressed="<?= isAdmin() ? 'false' : 'true' ?>" onclick="selectTargetDatabase('main')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectTargetDatabase('main');}">
                                 <div class="d-flex justify-content-between align-items-start mb-1">
                                     <div class="uc-target-icon">
                                         <i class="bi bi-database"></i>
@@ -1473,10 +1475,11 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 </div>
                                 <div class="uc-target-title">Main Database</div>
                                 <div class="uc-target-desc">Direct production import</div>
-                                <input type="radio" class="btn-check" name="target_database" id="t_main" value="main">
+                                <input type="radio" class="btn-check" name="target_database" id="t_main" value="main" <?= isAdmin() ? '' : 'checked' ?>>
                             </div>
 
                             <!-- Card 3: Both Databases -->
+                            <?php if (isAdmin()): ?>
                             <div class="uc-target-card" id="card_t_both" role="button" tabindex="0" aria-pressed="false" onclick="selectTargetDatabase('both')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectTargetDatabase('both');}">
                                 <div class="d-flex justify-content-between align-items-start mb-1">
                                     <div class="uc-target-icon">
@@ -1487,6 +1490,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <div class="uc-target-desc">Import into staging and main</div>
                                 <input type="radio" class="btn-check" name="target_database" id="t_both" value="both">
                             </div>
+                            <?php endif; ?>
                         </div>
 
                         <!-- Staging isolation reminder banner -->
@@ -2399,7 +2403,11 @@ document.getElementById('uploadForm').addEventListener('submit', function(e) {
             if (xhr.status === 200 && resp && resp.success && resp.task_id) {
                 messageText.text('File uploaded. Processing records in batches...');
                 updateSummaryProgress(10, 'Processing records in batches...');
-                processUploadBatch(resp.task_id);
+                if (resp.review?.length) {
+                    reviewUploadDuplicates(resp.task_id, resp.review);
+                } else {
+                    processUploadBatch(resp.task_id);
+                }
             } else {
                 const errText = extractUploadError(resp, xhr.status !== 200 ? ('Server error (HTTP ' + xhr.status + ').') : 'Upload failed');
                 progressBar.addClass('bg-danger');
@@ -2428,7 +2436,27 @@ document.getElementById('uploadForm').addEventListener('submit', function(e) {
 let currentTaskId = null;
 const MAX_BATCH_RETRIES = 3;
 
-function processUploadBatch(task_id, retryCount = 0) {
+function reviewUploadDuplicates(taskId, rows) {
+    const result = $('#uploadResult').show().removeClass('alert-success alert-danger').addClass('alert-warning').empty();
+    $('#uploadMessage').text('Review Temporary duplicates');
+    result.append($('<p>').text('Choose which duplicate numbers to save in Temporary. Unchecked duplicates will be skipped.'));
+    const list = $('<div class="overflow-auto mb-3" style="max-height: 20rem">').appendTo(result);
+    const choices = new Map();
+    rows.forEach(row => {
+        const checkbox = $('<input type="checkbox" class="form-check-input">');
+        choices.set(row.mobile, checkbox);
+        const label = $('<label class="d-flex gap-2 py-1">').append(checkbox);
+        label.append($('<span>').text(row.mobile + ' — Temporary: ' + row.temporary + ', Main: ' + row.main + ', incoming: ' + row.incoming));
+        list.append(label);
+    });
+    $('<button type="button" class="btn btn-primary btn-sm">Continue import</button>').appendTo(result).on('click', () => {
+        const decisions = Object.fromEntries(Array.from(choices, ([phone, field]) => [phone, field.prop('checked')]));
+        result.hide().empty();
+        processUploadBatch(taskId, 0, decisions);
+    });
+}
+
+function processUploadBatch(task_id, retryCount = 0, decisions = null) {
     currentTaskId = task_id;
     const progressBar = $('#uploadProgressBar');
     const percentText = $('#uploadPercent');
@@ -2437,6 +2465,7 @@ function processUploadBatch(task_id, retryCount = 0) {
 
     const formData = new FormData();
     formData.set('process_upload_batch', '1');
+    if (decisions !== null) formData.set('duplicate_decisions', JSON.stringify(decisions));
     formData.set('task_id', task_id);
     formData.set('csrf_token', CSRF_TOKEN || '');
 
@@ -2454,7 +2483,9 @@ function processUploadBatch(task_id, retryCount = 0) {
             if (resp.stats) updateLiveStats(resp.stats);
             if (resp.logs) renderLiveLogs(resp.logs);
 
-            if (resp.status === 'complete') {
+            if (resp.status === 'review') {
+                reviewUploadDuplicates(task_id, resp.review);
+            } else if (resp.status === 'complete') {
                 progressBar.css('width', '100%').removeClass('bg-primary bg-danger').addClass('bg-success');
                 percentText.text('100%');
                 messageText.text('Import complete!');
@@ -2485,7 +2516,7 @@ function processUploadBatch(task_id, retryCount = 0) {
                 messageText.text(`Connection delay. Retrying batch (${nextRetry}/${MAX_BATCH_RETRIES})...`);
                 updateSummaryProgress(parseInt(percentText.text()) || 0, `Retrying batch (attempt ${nextRetry} of ${MAX_BATCH_RETRIES})...`);
                 setTimeout(function() {
-                    processUploadBatch(task_id, nextRetry);
+                    processUploadBatch(task_id, nextRetry, decisions);
                 }, delayMs);
                 return;
             }

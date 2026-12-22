@@ -73,6 +73,13 @@ $offset = ($page - 1) * $limit;
 $whereParts = ['1=1'];
 $params = [];
 $types = '';
+$mainContactId = max(0, (int)($_GET['main_contact_id'] ?? 0));
+if ($mainContactId > 0) {
+    $whereParts[] = "cl.source = 'MAIN' AND cl.record_id = ?";
+    $params[] = $mainContactId;
+    $types .= 'i';
+}
+
 
 if (in_array($sourceFilter, ['TEMP', 'MAIN', 'LEADS'])) {
     $whereParts[] = 'cl.source = ?';
@@ -162,6 +169,7 @@ $sql = "
         cl.record_id,
         cl.source,
         cl.call_status,
+        EXISTS (SELECT 1 FROM " . tn('TBL_CONTACT_LEAD_CONVERSIONS') . " cv WHERE cv.source_call_id = cl.id) AS converted_to_lead,
         cl.call_duration,
         cl.total_duration,
         cl.timing_classification,
@@ -382,6 +390,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <th style="width:14%;">Telecaller</th>
                                 <th style="width:10%;">Follow-up</th>
                                 <th style="width:6%;">Audio</th>
+                                <?php foreach (['Mobile', 'Company', 'Timing', 'Total duration', 'SIM', 'Start', 'End', 'Metadata', 'Call ID', 'Contact ID', 'Conversion'] as $detail): ?>
+                                    <th><?= htmlspecialchars($detail, ENT_QUOTES, 'UTF-8') ?></th>
+                                <?php endforeach; ?>
                             </tr>
                         </thead>
                         <tbody>
@@ -423,6 +434,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                     </td>
                                     <td>
                                         <?= getCallStatusBadge($r['call_status'] ?? 'Connected') ?>
+                                        <?php if (!empty($r['converted_to_lead'])): ?><span class="badge bg-success">Converted to lead</span><?php endif; ?>
                                         <?php if ($r['notes']): ?>
                                             <div class="text-muted fs-xs mt-1 text-truncate" style="max-width: 180px;" title="<?= htmlspecialchars($r['notes']) ?>">
                                                 <i class="bi bi-chat-left-text me-1"></i><?= htmlspecialchars($r['notes']) ?>
@@ -491,6 +503,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                             <span class="text-muted fs-xs">—</span>
                                         <?php endif; ?>
                                     </td>
+                                <?php for ($detail = 0; $detail < 11; $detail++): ?><td></td><?php endfor; ?>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
@@ -589,6 +602,7 @@ $(document).ready(function() {
             url: APP_BASE + '/modules/logs/call_history_data.php',
             type: 'GET',
             data: function (d) {
+                d.main_contact_id = <?= $mainContactId ?>;
                 d.source = <?= json_encode($_GET['source'] ?? 'all') ?>;
                 d.status = <?= json_encode($_GET['status'] ?? '') ?>;
                 d.from = <?= json_encode($_GET['from'] ?? '') ?>;
@@ -616,7 +630,7 @@ $(document).ready(function() {
             { extend: 'print', text: '<i class="bi bi-printer me-1"></i> Print', className: 'btn btn-secondary btn-sm' }
         ],
         columnDefs: [
-            { visible: false, targets: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18] },
+            { visible: false, targets: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] },
             {
                 targets: 0,
                 render: function (data) {
@@ -656,7 +670,7 @@ $(document).ready(function() {
             },
             {
                 targets: 3,
-                render: function (data) {
+                render: function (data, type, row) {
                     var norm = String(data || '').toLowerCase();
                     var cls = 'badge-secondary';
                     if (['connected','lead','interested','interested / hot','deal converted'].indexOf(norm) !== -1) cls = 'badge-success';
@@ -666,7 +680,9 @@ $(document).ready(function() {
                     else if (['do not call','dnc','dnd','dnd number','do not disturb','do_not_call','do_not_disturb','not_connected_dnd'].indexOf(norm) !== -1) cls = 'badge-danger';
                     else if (['pending','follow up','follow-up','follow-up needed','callback / follow-up','call back','callback'].indexOf(norm) !== -1) cls = 'badge-info';
                     else if (norm === 'dialed') cls = 'badge-primary';
-                    return '<span class="badge ' + cls + ' fs-xs">' + data + '</span>';
+                    const label = $('<span>').text(data || '').html();
+                    return '<span class="badge ' + cls + ' fs-xs">' + label + '</span>' +
+                        (row[19] ? ' <span class="badge bg-success">Converted to lead</span>' : '');
                 }
             },
             {

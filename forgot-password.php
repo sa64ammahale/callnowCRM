@@ -53,11 +53,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 }
                 if ($sent) {
                     clearWebRateLimit($link, 'forgot_password', $username);
+                    $success = true;
+                    $ErrorMessage = 'If an active account matches these details, a password reset link has been sent.';
                 } else {
                     recordFailedAttemptWeb($link, 'forgot_password', $username);
+                    $success = false;
+                    $ErrorMessage = 'Failed to send reset email. Please contact support.';
                 }
-                $success = true;
-                $ErrorMessage = 'If an active account matches these details, a password reset link has been sent.';
             }
         }
     }

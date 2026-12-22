@@ -262,7 +262,7 @@ if ($isCreateMode) {
     $leadCustId = (int)($lead['cust_id'] ?? 0);
     $fuWhere = "f.lead_id IN ({$lineageSql})";
     if ($leadCustId > 0) {
-        $fuWhere .= " OR ((f.lead_id IS NULL OR f.lead_id = 0) AND f.client_contact_id = {$leadCustId})";
+        $fuWhere .= " OR ((f.lead_id IS NULL OR f.lead_id = 0) AND f.contact_source = 'MAIN' AND f.client_contact_id = {$leadCustId})";
     }
     $fs = mysqli_query($link, "SELECT f.*, u.NAME AS owner_name, cu.NAME AS completed_by_name FROM " . tn('TBL_LEAD_FOLLOWUPS') . " f LEFT JOIN " . tn('TBL_USERS') . " u ON u.ID = f.user_id LEFT JOIN " . tn('TBL_USERS') . " cu ON cu.ID = f.completed_by WHERE {$fuWhere} ORDER BY f.followup_at ASC, f.id ASC");
     if ($fs) {
@@ -272,7 +272,7 @@ if ($isCreateMode) {
     $callLogs = [];
     $callConditions = ["cl.lead_id IN ({$lineageSql})"];
     if ($leadCustId > 0) {
-        $callConditions[] = "cl.client_contact_id = {$leadCustId}";
+        $callConditions[] = "(cl.source = 'MAIN' AND cl.client_contact_id = {$leadCustId})";
         $callConditions[] = "(cl.record_id = {$leadCustId} AND cl.source = 'MAIN')";
     }
     $rawLeadMob = trim((string)($lead['mobile'] ?? ''));
@@ -295,7 +295,7 @@ if ($isCreateMode) {
             if (!empty($mainMatchIds)) {
                 $mIdsSql = implode(',', array_map('intval', $mainMatchIds));
                 $callConditions[] = "(cl.record_id IN ({$mIdsSql}) AND cl.source = 'MAIN')";
-                $callConditions[] = "(cl.client_contact_id IN ({$mIdsSql}))";
+                $callConditions[] = "(cl.source = 'MAIN' AND cl.client_contact_id IN ({$mIdsSql}))";
             }
             $tempMatchIds = [];
             $tMobStmt = mysqli_prepare($link, "SELECT ID FROM " . tn('TBL_TEMP') . " WHERE CUST_MOBILE IN ({$mobPh})");
@@ -314,7 +314,8 @@ if ($isCreateMode) {
     }
     $callWhere = implode(' OR ', $callConditions);
     $cls = mysqli_query($link, "
-        SELECT cl.*, u.NAME as officer_name
+        SELECT cl.*, u.NAME as officer_name,
+            EXISTS (SELECT 1 FROM " . tn('TBL_CONTACT_LEAD_CONVERSIONS') . " cv WHERE cv.source_call_id = cl.id) AS converted_to_lead
         FROM " . tn('TBL_CALL_LOGS') . " cl
         LEFT JOIN " . tn('TBL_USERS') . " u ON cl.user_id = u.ID
         WHERE {$callWhere}
@@ -1098,6 +1099,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                     <div class="p-2 bg-surface border rounded mb-1">
                                         <div class="d-flex justify-content-between align-items-center">
                                             <span class="badge <?= $clBadge ?>" style="font-size:0.65rem;"><?= htmlspecialchars($clStatus) ?></span>
+                                            <?php if (!empty($cl['converted_to_lead'])): ?><span class="badge bg-success">Converted to lead</span><?php endif; ?>
                                             <span class="text-muted" style="font-size:0.65rem;"><i class="bi bi-clock me-1"></i><?= date('d M Y, h:i A', strtotime($cl['call_time'] ?: $cl['created_at'])) ?></span>
                                         </div>
                                         <div class="d-flex justify-content-between align-items-center mt-1">

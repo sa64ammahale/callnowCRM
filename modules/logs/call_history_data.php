@@ -72,6 +72,13 @@ $dateTo = $_GET['to'] ?? '';
 $whereParts = ['1=1'];
 $params = [];
 $types = '';
+$mainContactId = max(0, (int)($_GET['main_contact_id'] ?? 0));
+if ($mainContactId > 0) {
+    $whereParts[] = "cl.source = 'MAIN' AND cl.record_id = ?";
+    $params[] = $mainContactId;
+    $types .= 'i';
+}
+
 
 if (in_array($sourceFilter, ['TEMP', 'MAIN', 'LEADS'])) {
     $whereParts[] = 'cl.source = ?';
@@ -183,6 +190,7 @@ $dataSql = "
         cl.record_id,
         cl.source,
         cl.call_status,
+        EXISTS (SELECT 1 FROM " . tn('TBL_CONTACT_LEAD_CONVERSIONS') . " cv WHERE cv.source_call_id = cl.id) AS converted_to_lead,
         cl.call_duration,
         cl.total_duration,
         cl.timing_classification,
@@ -262,6 +270,7 @@ while ($r = mysqli_fetch_assoc($result)) {
         $r['metadata'],
         $r['id'],
         $r['record_id'] ?? 0,
+        (int)$r['converted_to_lead'],
     ];
 }
 mysqli_stmt_close($dataStmt);

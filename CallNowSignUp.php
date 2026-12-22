@@ -27,6 +27,9 @@ if (!$isAdminUser && ($setupKey === '' || $providedKey !== $setupKey)) {
 // Initialize variables
 $name = $mobile = $company = $login_id = $password = $confirm_password = "";
 $name_err = $mobile_err = $company_err = $login_id_err = $password_err = $confirm_password_err = "";
+$error_message = '';
+$success_message = '';
+$success = false;
 
 if($_SERVER["REQUEST_METHOD"] == "POST"){
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
@@ -37,7 +40,6 @@ if($_SERVER["REQUEST_METHOD"] == "POST"){
     // Validate Company Name
     if(!empty(trim($_POST["company"]))){ 
         $company = trim($_POST["company"]);
-        $company = htmlspecialchars($company, ENT_QUOTES, 'UTF-8');
     } else { 
         $company_err = "Please Enter Your Company Name."; 
     }
@@ -142,10 +144,16 @@ if($_SERVER["REQUEST_METHOD"] == "POST"){
             $confirm_password_err = "Password did not match."; 
         }
     }
-    
+
+    // Validate Terms acceptance (server-side)
+    $terms_accepted = !empty($_POST['terms'] ?? '');
+    if (!$terms_accepted) {
+        $terms_err = "You must accept the terms and conditions.";
+    }
+
     // Save into database if no errors
     if(empty($company_err) && empty($name_err) && empty($mobile_err) && 
-       empty($login_id_err) && empty($password_err) && empty($confirm_password_err)) {
+       empty($login_id_err) && empty($password_err) && empty($confirm_password_err) && empty($terms_err ?? '')) {
         
         $sql = "INSERT INTO " . tn('TBL_USERS') . " (NAME, MOBILE, COMPANY, LOGIN_ID, PASSWORD, STATUS, JOIN_DATE, ROLE, PACKAGE, TEAM_ID) 
                 VALUES (?, ?, ?, ?, ?, 'Inactive', CURDATE(), 'Officer', NULL, NULL)";
@@ -160,8 +168,10 @@ if($_SERVER["REQUEST_METHOD"] == "POST"){
             $param_password = password_hash($password, PASSWORD_DEFAULT);
             
             if(mysqli_stmt_execute($stmt)){
+                $newUserId = (int)$stmt->insert_id;
                 $success_message = "Your account has been created successfully! Please wait for admin approval. You will be redirected to login page.";
                 $success = true;
+                logActivity($link, $newUserId, 'INSERT', 'New user registered via self-signup (pending approval)', (string)$newUserId, 'TBL_USERS');
             } else{
                 $error_message = "Something went wrong. Please try again later.";
                 $success = false;
@@ -174,8 +184,8 @@ if($_SERVER["REQUEST_METHOD"] == "POST"){
             mysqli_stmt_close($stmt);
         }
     }
-    mysqli_close($link);
     }
+    mysqli_close($link);
 }
 ?>
 

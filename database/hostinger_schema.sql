@@ -290,7 +290,7 @@ CREATE TABLE IF NOT EXISTS `temporary_database` (
   `CALL_COUNT` int(11) NOT NULL DEFAULT 0,
   `CLEAN_MOBILE` varchar(10) GENERATED ALWAYS AS (RIGHT(REGEXP_REPLACE(`CUST_MOBILE`, '[^0-9]', ''), 10)) VIRTUAL,
   PRIMARY KEY (`ID`),
-  UNIQUE KEY `idx_cust_mobile` (`CUST_MOBILE`),
+  KEY `idx_staging_mobile` (`CUST_MOBILE`),
   KEY `idx_telecaller` (`CALL_DIALED_TELECALLER`),
   KEY `idx_last_dialed` (`LAST_DIALED_DATE_TIME`),
   KEY `idx_temp_status` (`CALL_DIALED_STATUS`),
@@ -1036,3 +1036,21 @@ CREATE TABLE IF NOT EXISTS `data_principal_requests` (
   KEY `idx_dpr_mobile` (`mobile`),
   KEY `idx_dpr_status` (`status`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS temporary_contact_transfers (
+  temporary_id INT NOT NULL PRIMARY KEY,
+  main_id INT NOT NULL,
+  transferred_by INT NOT NULL,
+  transferred_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_main TINYINT NOT NULL,
+  KEY idx_transfer_main (main_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS contact_import_rows (
+  task_id VARCHAR(64) NOT NULL,
+  row_number INT NOT NULL,
+  outcome VARCHAR(32) NOT NULL,
+  PRIMARY KEY (task_id, row_number),
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_import_created (created_at)
+) ENGINE=InnoDB;

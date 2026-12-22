@@ -31,8 +31,11 @@ $draw   = intval($_GET['draw'] ?? 0);
 $start  = max(0, intval($_GET['start'] ?? 0));
 $length = intval($_GET['length'] ?? 10);
 $length = ($length <= 0) ? 250 : min($length, 2000);
-$search = trim($_GET['search']['value'] ?? '');
-$status = trim($_GET['status'] ?? '');
+$search   = trim($_GET['q'] ?? ($_GET['search']['value'] ?? ''));
+$status   = trim($_GET['status'] ?? '');
+$dateType = trim($_GET['date_type'] ?? 'upload');
+$from     = trim($_GET['from'] ?? '');
+$to       = trim($_GET['to'] ?? '');
 $order  = $_GET['order'][0] ?? [];
 $col    = (int)($order['column'] ?? 1);
 $dir    = $order['dir'] ?? 'desc';
@@ -107,10 +110,21 @@ if ($status !== '') {
     $params[] = $status;
     $types .= 's';
 }
+$dateCol = ($dateType === 'dialed') ? 'LAST_DIALED_DATE_TIME' : 'TEMP_UPLOAD_DATETIME';
+if ($from !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+    $whereParts[] = "DATE($dateCol) >= ?";
+    $params[] = $from;
+    $types .= 's';
+}
+if ($to !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+    $whereParts[] = "DATE($dateCol) <= ?";
+    $params[] = $to;
+    $types .= 's';
+}
 $where = 'WHERE ' . implode(' AND ', $whereParts);
 
 // Filtered records count
-if ($search === '' && $status === '') {
+if ($search === '' && $status === '' && $from === '' && $to === '') {
     $filtered = $total;
 } else {
     $countQuery = "SELECT COUNT(*) AS c FROM " . tn('TBL_TEMP') . " $where";

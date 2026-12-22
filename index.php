@@ -95,6 +95,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
                                                     setTenantCookie($tenant['company_code']);
 
+                                                    logActivity($link, $id, 'LOGIN', 'User logged in via web', (string)$id, 'TBL_USERS');
+
                                                     header("Location: dashboard");
                                                     exit;
                                                 }

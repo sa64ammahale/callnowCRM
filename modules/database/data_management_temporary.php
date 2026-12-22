@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../php_scripts/auth.php';
 requirePermission('manage_database');
+require_once __DIR__ . '/../../php_scripts/contact_staging.php';
 
 $DEFAULT_PER_PAGE = 1000;
 $MAX_PER_PAGE = 1000;
@@ -43,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
         $id = intval($_POST['id']);
         $name = isset($_POST['CUST_NAME']) ? trim($_POST['CUST_NAME']) : null;
-        $mobile = isset($_POST['CUST_MOBILE']) ? preg_replace('/\D/','', $_POST['CUST_MOBILE']) : null;
+        $mobile = isset($_POST['CUST_MOBILE']) ? normalize_indian_phone((string)$_POST['CUST_MOBILE']) : null;
         $company = isset($_POST['CUST_COMPANY']) ? trim($_POST['CUST_COMPANY']) : null;
         $package = isset($_POST['CUST_PACKAGE']) ? trim($_POST['CUST_PACKAGE']) : null;
         $other = isset($_POST['CUST_OTHER_INFO']) ? trim($_POST['CUST_OTHER_INFO']) : null;
@@ -52,10 +53,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $last_dialed = isset($_POST['LAST_DIALED_DATE_TIME']) && $_POST['LAST_DIALED_DATE_TIME'] !== '' ? $_POST['LAST_DIALED_DATE_TIME'] : null;
         $last_conn = isset($_POST['LAST_CONNECTED_PERIOD']) ? trim($_POST['LAST_CONNECTED_PERIOD']) : null;
 
-        if ($mobile === null || !preg_match('/^[6-9]\d{9}$/', substr($mobile, -10))) {
+        if ($mobile === null) {
             respond_json(['error' => 'Invalid mobile (Indian 10 digits required).']);
         }
-        $mobile = substr($mobile, -10);
+
+        $phoneLock = stagingLock($link, $mobile);
+        $existingTemp = stagingQuery($link, "SELECT ID, CUST_MOBILE FROM " . tn('TBL_TEMP') . " WHERE ID = ?",
+            'i', [$id])->get_result()->fetch_assoc();
+        if ($existingTemp && $existingTemp['CUST_MOBILE'] !== $mobile && stagingCounts($link, $mobile)['temporary']) {
+            respond_json(['error' => 'This number already exists in Temporary. Use the upload confirmation to add a duplicate.']);
+        }
 
         $dndChk = mysqli_prepare($link, "SELECT id FROM " . tn('TBL_DND_REGISTRY') . " WHERE phone_number = ? LIMIT 1");
         $isDndNum = false;
@@ -138,240 +145,75 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
         $confirm = $_POST['confirm'] ?? '';
         if ($confirm !== 'YES_DELETE_ALL') respond_json(['error' => 'Operation not confirmed.']);
-        $ok = mysqli_query($link, "TRUNCATE TABLE " . tn('TBL_TEMP'));
+        $ok = mysqli_query($link, "DELETE FROM " . tn('TBL_TEMP'));
         if ($ok) {
-            logActivity($link, $current_user_id, 'BULK_DELETE', 'Truncated TBL_TEMP', 'ALL', tn('TBL_TEMP'));
+            logActivity($link, $current_user_id, 'BULK_DELETE', 'Cleared TBL_TEMP', 'ALL', tn('TBL_TEMP'));
             respond_json(['success' => true]);
         } else respond_json(['error' => 'Truncate failed: ' . mysqli_error($link)]);
     }
 
-    if ($action === 'transfer_selected' && !empty($_POST['ids']) && is_array($_POST['ids'])) {
-        if (!isAdmin() && !isSuperAdmin() && !isManager()) {
-            respond_json(['error' => 'Admin or Manager access required']);
+    if (in_array($action, ['transfer_selected', 'transfer_all'], true)) {
+        if (!isAdmin()) {
+            http_response_code(403);
+            respond_json(['error' => 'Admin access required']);
         }
-        $ids = array_map('intval', $_POST['ids']);
-        if (!count($ids)) respond_json(['error' => 'No IDs provided']);
-        $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $sql = "INSERT INTO " . tn('TBL_MAIN') . " (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_PACKAGE, MAINDATABASE_OTHER_INFO, MAINDATABASE_CALL_DIALED_STATUS, LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, MAINDATABASE_UPLOAD_DATETIME)
-                SELECT CUST_NAME, CUST_MOBILE, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO, CALL_DIALED_STATUS, LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, NOW()
-                FROM " . tn('TBL_TEMP') . " AS td WHERE td.ID IN ($placeholders)
-                ON DUPLICATE KEY UPDATE
-                    MAINDATABASE_NAME = VALUES(MAINDATABASE_NAME),
-                    MAINDATABASE_COMPANY = VALUES(MAINDATABASE_COMPANY),
-                    MAINDATABASE_PACKAGE = VALUES(MAINDATABASE_PACKAGE),
-                    MAINDATABASE_OTHER_INFO = VALUES(MAINDATABASE_OTHER_INFO),
-                    MAINDATABASE_CALL_DIALED_STATUS = VALUES(MAINDATABASE_CALL_DIALED_STATUS),
-                    LAST_DIALED_DATE_TIME = VALUES(LAST_DIALED_DATE_TIME),
-                    LAST_CONNECTED_PERIOD = VALUES(LAST_CONNECTED_PERIOD),
-                    MAINDATABASE_UPLOAD_DATETIME = VALUES(MAINDATABASE_UPLOAD_DATETIME)";
-        $stmt = mysqli_prepare($link, $sql);
-        if (!$stmt) respond_json(['error' => 'Prepare failed: ' . mysqli_error($link)]);
-        $types = str_repeat('i', count($ids));
-        $bind_names = array_merge([$types], $ids);
-        $refs = [];
-        foreach ($bind_names as $k => $v) $refs[$k] = &$bind_names[$k];
-        call_user_func_array([$stmt, 'bind_param'], $refs);
-        $ok = mysqli_stmt_execute($stmt);
-        if ($ok) {
-            $affected = mysqli_stmt_affected_rows($stmt);
-            mysqli_stmt_close($stmt);
-            $tblCallLogs = tn('TBL_CALL_LOGS');
-            $checkTable = mysqli_query($link, "SHOW TABLES LIKE '" . mysqli_real_escape_string($link, $tblCallLogs) . "'");
-            if ($checkTable && mysqli_num_rows($checkTable) > 0) {
-                $idSql = implode(',', $ids);
-                mysqli_query(
-                    $link,
-                    "UPDATE {$tblCallLogs} cl
-                     JOIN " . tn('TBL_TEMP') . " t ON cl.record_id = t.ID AND cl.source = 'TEMP'
-                     JOIN " . tn('TBL_MAIN') . " m ON t.CUST_MOBILE = m.MAINDATABASE_MOBILE
-                     SET cl.record_id = m.ID, cl.client_contact_id = m.ID, cl.source = 'MAIN'
-                     WHERE t.ID IN ({$idSql})"
-                );
-            }
-            logActivity($link, $current_user_id, 'TRANSFER', 'Transferred to TBL_MAIN', implode(',', $ids), tn('TBL_TEMP'));
-            respond_json(['success' => true, 'affected' => $affected]);
-        } else {
-            respond_json(['error' => 'Transfer failed: ' . mysqli_stmt_error($stmt)]);
-        }
-    }
-
-    if ($action === 'transfer_all') {
-        if (!isAdmin() && !isSuperAdmin() && !isManager()) {
-            respond_json(['error' => 'Admin or Manager access required']);
-        }
-
+        ensureContactStagingSchema($link);
+        $tempTable = tn('TBL_TEMP');
         $transferId = $_POST['transfer_id'] ?? '';
-        $progressFile = sys_get_temp_dir() . '/callnow_xfr_' . md5($transferId) . '.json';
-
-        if (!$transferId || !file_exists($progressFile)) {
-            $totalRes = mysqli_query($link, "SELECT COUNT(*) FROM " . tn('TBL_TEMP'));
-            $total = ($totalRes && $row = mysqli_fetch_row($totalRes)) ? (int)$row[0] : 0;
-            if ($total === 0) {
-                respond_json(['success' => false, 'error' => 'Temporary database is empty']);
+        $counts = array_fill_keys(['created', 'linked', 'deferred', 'failed', 'missing'], 0);
+        if ($action === 'transfer_selected') {
+            $ids = $_POST['ids'] ?? [];
+            $ids = is_array($ids) ? array_values(array_unique(array_filter(array_map('intval', $ids)))) : [];
+            if (!$ids || count($ids) > $MAX_PER_PAGE) {
+                respond_json(['error' => 'Select between 1 and ' . $MAX_PER_PAGE . ' records.']);
             }
-            $transferId = uniqid('xfr_', true);
-            $progressFile = sys_get_temp_dir() . '/callnow_xfr_' . md5($transferId) . '.json';
-            file_put_contents($progressFile, json_encode([
-                'transfer_id' => $transferId,
-                'status' => 'running',
-                'percent' => 0,
-                'processed' => 0,
-                'total' => $total,
-                'last_id' => 0,
-                'message' => 'Starting transfer...'
-            ]));
-            respond_json(['transfer_id' => $transferId, 'total' => $total, 'status' => 'started']);
-        }
-
-        $progress = json_decode(file_get_contents($progressFile), true) ?: [];
-        if (($progress['status'] ?? '') === 'complete') {
-            respond_json(['status' => 'complete', 'percent' => 100, 'result' => $progress['result']]);
-        }
-
-        $batchSize = 500;
-        $lastId = (int)($progress['last_id'] ?? 0);
-
-        $idsResult = mysqli_query($link, "SELECT ID FROM " . tn('TBL_TEMP') . " WHERE ID > $lastId ORDER BY ID LIMIT $batchSize");
-        $ids = [];
-        while ($row = mysqli_fetch_row($idsResult)) {
-            $ids[] = $row[0];
-        }
-
-        if (empty($ids)) {
-            mysqli_autocommit($link, false);
-            try {
-                $callLogsMigrated = 0;
-                $tblCallLogs = tn('TBL_CALL_LOGS');
-                $checkTable = mysqli_query($link, "SHOW TABLES LIKE '" . mysqli_real_escape_string($link, $tblCallLogs) . "'");
-                if ($checkTable && mysqli_num_rows($checkTable) > 0) {
-                    $migrateSql = "UPDATE " . $tblCallLogs . " cl
-                        JOIN " . tn('TBL_TEMP') . " t ON cl.record_id = t.ID AND cl.source = 'TEMP'
-                        JOIN " . tn('TBL_MAIN') . " m ON t.CUST_MOBILE = m.MAINDATABASE_MOBILE
-                        SET cl.record_id = m.ID, cl.client_contact_id = m.ID, cl.source = 'MAIN'";
-                    $migrateStmt = mysqli_prepare($link, $migrateSql);
-                    if ($migrateStmt) {
-                        mysqli_stmt_execute($migrateStmt);
-                        $callLogsMigrated = mysqli_stmt_affected_rows($migrateStmt);
-                        mysqli_stmt_close($migrateStmt);
-                    }
-                }
-
-                $delSql = "DELETE FROM " . tn('TBL_TEMP');
-                $delStmt = mysqli_prepare($link, $delSql);
-                if (!$delStmt) throw new Exception('Delete prepare failed: ' . mysqli_error($link));
-                mysqli_stmt_execute($delStmt);
-                $deleted = mysqli_stmt_affected_rows($delStmt);
-                mysqli_stmt_close($delStmt);
-
-                mysqli_commit($link);
-
-                $result = [
-                    'affected' => $progress['processed'],
-                    'call_logs_migrated' => $callLogsMigrated,
-                    'deleted' => $deleted,
-                    'message' => "Transferred {$progress['total']} records. Updated {$progress['processed']} rows in main DB. Migrated $callLogsMigrated call logs."
-                ];
-
-                logActivity($link, $current_user_id, 'TRANSFER_ALL',
-                    "Transferred all from TBL_TEMP to TBL_MAIN. Affected: {$progress['processed']}, Call logs migrated: $callLogsMigrated, Deleted: $deleted",
-                    'ALL', tn('TBL_TEMP'));
-
-                file_put_contents($progressFile, json_encode([
-                    'status' => 'complete',
-                    'percent' => 100,
-                    'result' => $result
-                ]));
-
-                respond_json(['status' => 'complete', 'percent' => 100, 'result' => $result]);
-
-            } catch (Exception $e) {
-                mysqli_rollback($link);
-                file_put_contents($progressFile, json_encode([
-                    'status' => 'error',
-                    'percent' => $progress['percent'],
-                    'error' => $e->getMessage()
-                ]));
-                respond_json(['status' => 'error', 'error' => 'Transfer failed: ' . $e->getMessage()]);
+        } elseif ($transferId === '') {
+            $bounds = $link->query("SELECT COUNT(*) AS total, MAX(ID) AS upper_id FROM $tempTable")->fetch_assoc();
+            if (!(int)$bounds['total']) {
+                respond_json(['error' => 'Temporary database is empty']);
             }
+            $transferId = bin2hex(random_bytes(16));
+            $_SESSION['contact_transfer'] = [
+                'id' => $transferId, 'upper_id' => (int)$bounds['upper_id'], 'total' => (int)$bounds['total'],
+                'cursor' => 0, 'processed' => 0, 'counts' => $counts,
+                'database' => $link->query('SELECT DATABASE()')->fetch_row()[0],
+            ];
+            respond_json(['transfer_id' => $transferId, 'total' => (int)$bounds['total'], 'status' => 'started']);
+        } else {
+            $progress = $_SESSION['contact_transfer'] ?? [];
+            if (($progress['id'] ?? null) !== $transferId ||
+                ($progress['database'] ?? null) !== $link->query('SELECT DATABASE()')->fetch_row()[0]) {
+                respond_json(['status' => 'error', 'error' => 'Transfer session expired. Start a new transfer.']);
+            }
+            $result = stagingQuery($link, "SELECT ID FROM $tempTable WHERE ID > ? AND ID <= ? ORDER BY ID LIMIT 100",
+                'ii', [$progress['cursor'], $progress['upper_id']])->get_result();
+            $ids = array_column($result->fetch_all(MYSQLI_ASSOC), 'ID');
+            $counts = $progress['counts'];
         }
 
-        $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $sql = "INSERT INTO " . tn('TBL_MAIN') . " (
-                MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY,
-                MAINDATABASE_PACKAGE, MAINDATABASE_OTHER_INFO,
-                MAINDATABASE_CALL_DIALED_STATUS, MAINDATABASE_CALL_DIALED_USER,
-                LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD,
-                MAINDATABASE_UPLOAD_DATETIME, MAINDATABASE_CALL_DIAL_TIME
-            ) SELECT
-                td.CUST_NAME, td.CUST_MOBILE, td.CUST_COMPANY, td.CUST_PACKAGE, td.CUST_OTHER_INFO,
-                td.CALL_DIALED_STATUS, td.CALL_DIALED_TELECALLER,
-                td.LAST_DIALED_DATE_TIME, td.LAST_CONNECTED_PERIOD,
-                td.TEMP_UPLOAD_DATETIME, NOW()
-            FROM " . tn('TBL_TEMP') . " AS td
-            WHERE td.ID IN ($placeholders)
-            ON DUPLICATE KEY UPDATE
-                MAINDATABASE_NAME = VALUES(MAINDATABASE_NAME),
-                MAINDATABASE_COMPANY = VALUES(MAINDATABASE_COMPANY),
-                MAINDATABASE_PACKAGE = VALUES(MAINDATABASE_PACKAGE),
-                MAINDATABASE_OTHER_INFO = VALUES(MAINDATABASE_OTHER_INFO),
-                MAINDATABASE_CALL_DIALED_STATUS = VALUES(MAINDATABASE_CALL_DIALED_STATUS),
-                MAINDATABASE_CALL_DIALED_USER = VALUES(MAINDATABASE_CALL_DIALED_USER),
-                LAST_DIALED_DATE_TIME = VALUES(LAST_DIALED_DATE_TIME),
-                LAST_CONNECTED_PERIOD = VALUES(LAST_CONNECTED_PERIOD),
-                MAINDATABASE_UPLOAD_DATETIME = VALUES(MAINDATABASE_UPLOAD_DATETIME),
-                MAINDATABASE_CALL_DIAL_TIME = NOW()";
-
-        $stmt = mysqli_prepare($link, $sql);
-        if (!$stmt) {
-            file_put_contents($progressFile, json_encode([
-                'status' => 'error',
-                'percent' => $progress['percent'],
-                'error' => 'Prepare failed: ' . mysqli_error($link)
-            ]));
-            respond_json(['status' => 'error', 'error' => 'Prepare failed: ' . mysqli_error($link)]);
+        foreach ($ids as $id) {
+            $counts[transferStagedContact($link, (int)$id, $current_user_id)]++;
         }
 
-        $types = str_repeat('i', count($ids));
-        $bind_names = array_merge([$types], $ids);
-        $refs = [];
-        foreach ($bind_names as $k => $v) $refs[$k] = &$bind_names[$k];
-        call_user_func_array([$stmt, 'bind_param'], $refs);
-
-        if (!mysqli_stmt_execute($stmt)) {
-            $err = mysqli_stmt_error($stmt);
-            mysqli_stmt_close($stmt);
-            file_put_contents($progressFile, json_encode([
-                'status' => 'error',
-                'percent' => $progress['percent'],
-                'error' => 'Execute failed: ' . $err
-            ]));
-            respond_json(['status' => 'error', 'error' => 'Transfer failed: ' . $err]);
+        $message = "New Main: {$counts['created']} | History linked: {$counts['linked']} | Deferred: {$counts['deferred']} | Failed: {$counts['failed']} | Missing: {$counts['missing']}";
+        $result = ['success' => true, 'affected' => $counts['created'] + $counts['linked'], 'message' => $message] + $counts;
+        if ($action === 'transfer_selected') {
+            logActivity($link, $current_user_id, 'TRANSFER', $message, '', $tempTable);
+            respond_json($result);
         }
-
-        $affected = mysqli_stmt_affected_rows($stmt);
-        mysqli_stmt_close($stmt);
-
-        $newLastId = max($ids);
-        $processed = $progress['processed'] + count($ids);
-        $percent = min(100, (int) round($processed / max(1, $progress['total']) * 100));
-
-        file_put_contents($progressFile, json_encode([
-            'transfer_id' => $transferId,
-            'status' => 'running',
-            'percent' => $percent,
-            'processed' => $processed,
-            'total' => $progress['total'],
-            'last_id' => $newLastId,
-            'message' => "Processed $processed of {$progress['total']} records..."
-        ]));
-
-        respond_json([
-            'status' => 'running',
-            'percent' => $percent,
-            'processed' => $processed,
-            'total' => $progress['total'],
-            'has_more' => count($ids) >= $batchSize
-        ]);
+        if (!$ids) {
+            if (empty($progress['complete'])) {
+                logActivity($link, $current_user_id, 'TRANSFER_ALL', $message, '', $tempTable);
+                $_SESSION['contact_transfer']['complete'] = true;
+            }
+            respond_json(['status' => 'complete', 'percent' => 100, 'result' => $result]);
+        }
+        $progress['cursor'] = (int)end($ids);
+        $progress['processed'] += count($ids);
+        $progress['counts'] = $counts;
+        $_SESSION['contact_transfer'] = $progress;
+        respond_json(['status' => 'running', 'percent' => min(99, (int)round(100 * $progress['processed'] / $progress['total'])),
+            'message' => $message]);
     }
 
     if ($action === 'export_csv') {
@@ -387,6 +229,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $params = [];
         $q = trim($_POST['q'] ?? '');
         $status = trim($_POST['status'] ?? '');
+        $dateType = trim($_POST['date_type'] ?? 'upload');
         $telecaller = isset($_POST['telecaller']) && $_POST['telecaller'] !== '' ? intval($_POST['telecaller']) : null;
         $from = $_POST['from'] ?? null;
         $to = $_POST['to'] ?? null;
@@ -394,8 +237,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         if ($q !== '') { $where[] = "(CUST_NAME LIKE CONCAT('%',?,'%') OR CUST_MOBILE LIKE CONCAT('%',?,'%') OR CUST_COMPANY LIKE CONCAT('%',?,'%'))"; $types .= 'sss'; $params = array_merge($params, [$q,$q,$q]); }
         if ($status !== '') { $where[] = "CALL_DIALED_STATUS = ?"; $types .= 's'; $params[] = $status; }
         if ($telecaller !== null) { $where[] = "CALL_DIALED_TELECALLER = ?"; $types .= 'i'; $params[] = $telecaller; }
-        if (!empty($from) && valid_date($from)) { $where[] = "DATE(TEMP_UPLOAD_DATETIME) >= ?"; $types .= 's'; $params[] = $from; }
-        if (!empty($to) && valid_date($to)) { $where[] = "DATE(TEMP_UPLOAD_DATETIME) <= ?"; $types .= 's'; $params[] = $to; }
+        $dateCol = ($dateType === 'dialed') ? 'LAST_DIALED_DATE_TIME' : 'TEMP_UPLOAD_DATETIME';
+        if (!empty($from) && valid_date($from)) { $where[] = "DATE($dateCol) >= ?"; $types .= 's'; $params[] = $from; }
+        if (!empty($to) && valid_date($to)) { $where[] = "DATE($dateCol) <= ?"; $types .= 's'; $params[] = $to; }
 
         $where_sql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
         $sql = "SELECT ID, CUST_NAME, CUST_MOBILE, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO, TEMP_UPLOAD_DATETIME, CALL_DIALED_STATUS, CALL_DIALED_TELECALLER, LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD
@@ -450,6 +294,16 @@ if ($sc) while ($s = mysqli_fetch_assoc($sc)) $statusCounts[] = $s;
 $statusOptions = [];
 $so = mysqli_query($link, "SELECT DISTINCT TRIM(CALL_DIALED_STATUS) AS status FROM " . tn('TBL_TEMP') . " WHERE CALL_DIALED_STATUS IS NOT NULL AND TRIM(CALL_DIALED_STATUS) <> '' ORDER BY status ASC");
 if ($so) while ($s = mysqli_fetch_assoc($so)) $statusOptions[] = $s['status'];
+
+$savedTempFilters = getUserPageFilterPreference($link, (int)USER_ID, 'data_management_temp_filters');
+$dmDateTypeRaw = (string)($savedTempFilters['dateType'] ?? 'upload');
+$dmDateType = in_array($dmDateTypeRaw, ['upload', 'dialed'], true) ? $dmDateTypeRaw : 'upload';
+$dmDateFrom = trim((string)($savedTempFilters['dateFrom'] ?? ''));
+$dmDateTo   = trim((string)($savedTempFilters['dateTo'] ?? ''));
+$dmSearchQ  = trim((string)($savedTempFilters['searchQ'] ?? ''));
+$dmStatus   = trim((string)($savedTempFilters['status'] ?? ''));
+$dmPerPageRaw = (int)($savedTempFilters['perPage'] ?? 1000);
+$dmPerPage = in_array($dmPerPageRaw, [250, 500, 1000], true) ? $dmPerPageRaw : 1000;
 
 $telecallers = [];
 $accessibleUserIds = getAccessibleUserIds($link);
@@ -543,12 +397,14 @@ include __DIR__ . '/../../php_scripts/header.php';
         <div class="crm-card-body">
             <div class="dm-action-row">
                 <div class="dm-actions">
+                    <?php if (isAdmin()): ?>
                     <button id="transferSelected" class="btn btn-primary btn-sm" disabled>
                         <i class="bi bi-arrow-right-circle me-1"></i> Transfer Selected (<span id="selectedCount">0</span>)
                     </button>
                     <button id="transferAllBtn" class="btn btn-success btn-sm" <?= $totalCount > 0 ? '' : 'disabled' ?>>
                         <i class="bi bi-box-arrow-in-down-right me-1"></i> Transfer All to Main DB
                     </button>
+                    <?php endif; ?>
                     <button id="deleteSelected" class="btn btn-outline-danger btn-sm" disabled>
                         <i class="bi bi-trash3 me-1"></i> Delete Selected
                     </button>
@@ -573,25 +429,31 @@ include __DIR__ . '/../../php_scripts/header.php';
 
             <div class="dm-filter-row">
                 <div class="dm-date-cluster">
-                    <span class="dm-date-label">Uploaded</span>
-                    <input type="date" id="from" class="form-control form-control-sm" title="Uploaded from">
-                    <input type="date" id="to" class="form-control form-control-sm" title="Uploaded to">
+                    <select id="dateType" class="form-select form-select-sm dm-date-type" title="Date field to filter">
+                        <option value="upload" <?= $dmDateType === 'upload' ? 'selected' : '' ?>>Uploaded Date</option>
+                        <option value="dialed" <?= $dmDateType === 'dialed' ? 'selected' : '' ?>>Last Dialed Date</option>
+                    </select>
+                    <input type="date" id="from" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateFrom, ENT_QUOTES, 'UTF-8') ?>" title="Uploaded from">
+                    <input type="date" id="to" class="form-control form-control-sm" value="<?= htmlspecialchars($dmDateTo, ENT_QUOTES, 'UTF-8') ?>" title="Uploaded to">
                 </div>
                 <div class="input-group input-group-sm dm-search">
                     <span class="input-group-text"><i class="bi bi-search"></i></span>
-                    <input id="searchQ" class="form-control" placeholder="Search name, mobile, company, or package...">
+                    <input id="searchQ" class="form-control" value="<?= htmlspecialchars($dmSearchQ, ENT_QUOTES, 'UTF-8') ?>" placeholder="Search name, mobile, company, or package...">
                 </div>
                 <select id="status" class="form-select form-select-sm">
-                    <option value="">All Statuses</option>
+                    <option value="" <?= $dmStatus === '' ? 'selected' : '' ?>>All Statuses</option>
                     <?php foreach ($statusOptions as $statusOption): ?>
-                        <option value="<?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?></option>
+                        <option value="<?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?>" <?= $dmStatus === $statusOption ? 'selected' : '' ?>><?= htmlspecialchars($statusOption, ENT_QUOTES, 'UTF-8') ?></option>
                     <?php endforeach; ?>
                 </select>
                 <select id="perPage" class="form-select form-select-sm" title="Rows per page">
-                    <option value="250">250 per page</option>
-                    <option value="500">500 per page</option>
-                    <option value="1000" selected>1000 per page</option>
+                    <option value="250" <?= $dmPerPage === 250 ? 'selected' : '' ?>>250 per page</option>
+                    <option value="500" <?= $dmPerPage === 500 ? 'selected' : '' ?>>500 per page</option>
+                    <option value="1000" <?= $dmPerPage === 1000 ? 'selected' : '' ?>>1000 per page</option>
                 </select>
+                <button type="button" id="clearFiltersBtn" class="btn btn-outline-secondary btn-sm" title="Clear all filters">
+                    <i class="bi bi-arrow-counterclockwise"></i> Reset
+                </button>
             </div>
         </div>
     </div>
@@ -776,7 +638,11 @@ $(document).ready(function() {
             url: TEMP_URL,
             type: 'GET',
             data: function (data) {
+                data.q = $('#searchQ').val().trim();
                 data.status = $('#status').val();
+                data.date_type = $('#dateType').val();
+                data.from = $('#from').val();
+                data.to = $('#to').val();
             },
             dataSrc: function (json) {
                 if (json === null || typeof json !== 'object' || !json.data) {
@@ -788,7 +654,7 @@ $(document).ready(function() {
         },
         pageLength: 250,
         lengthMenu: [ 100, 250, 500, 1000 ],
-        order: [[6, 'desc']],
+        order: [[7, 'desc']],
         dom: '<"p-2 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom"<"d-flex align-items-center gap-2"lB><"ms-auto"f>>rt<"p-2 d-flex flex-wrap justify-content-between align-items-center gap-2 border-top"ip>',
         buttons: [
             {
@@ -977,7 +843,7 @@ $(document).ready(function() {
         const ids = getSelectedIds();
         $.post(location.href, { action:'transfer_selected', ids: ids, csrf_token: CSRF_TOKEN }, function(resp){
             if (resp.success) {
-                showNotification('Transferred', 'Transferred ' + (resp.affected || 'unknown') + ' records to Main DB', 'success');
+                showNotification('Transfer result', resp.message, resp.failed || resp.deferred ? 'warning' : 'success');
                 table.ajax.reload();
                 $('#selectAll').prop('checked', false);
                 updateSelectedCount();
@@ -1103,6 +969,7 @@ $(document).ready(function() {
         form.append('<input type="hidden" name="action" value="export_csv">');
         form.append('<input type="hidden" name="q" value="' + encodeURIComponent($('#searchQ').val().trim()) + '">');
         form.append('<input type="hidden" name="status" value="' + encodeURIComponent($('#status').val()) + '">');
+        form.append('<input type="hidden" name="date_type" value="' + encodeURIComponent($('#dateType').val()) + '">');
         form.append('<input type="hidden" name="from" value="' + encodeURIComponent($('#from').val()) + '">');
         form.append('<input type="hidden" name="to" value="' + encodeURIComponent($('#to').val()) + '">');
         form.append('<input type="hidden" name="limit" value="20000">');
@@ -1149,13 +1016,48 @@ $(document).ready(function() {
 
     function escapeHtml(s){ if(s===null||s===undefined) return ''; return $('<div>').text(s).html(); }
 
+    function saveDmFilterState(clearFlag) {
+        fetch((typeof APP_BASE !== 'undefined' ? APP_BASE : '') + 'php_scripts/filter_state_ajax.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                csrf_token: (typeof APP_CSRF !== 'undefined' ? APP_CSRF : ''),
+                page_key: 'data_management_temp_filters',
+                clear: !!clearFlag,
+                state: {
+                    dateType: $('#dateType').val() || 'upload',
+                    dateFrom: $('#from').val() || '',
+                    dateTo: $('#to').val() || '',
+                    searchQ: $('#searchQ').val() || '',
+                    status: $('#status').val() || '',
+                    perPage: $('#perPage').val() || '1000'
+                }
+            })
+        }).catch(function () {});
+    }
+
     let qTimer = null;
     $('#searchQ').on('input', function(){
         clearTimeout(qTimer);
-        qTimer = setTimeout(function(){ table.ajax.reload(); }, 300);
+        qTimer = setTimeout(function(){ saveDmFilterState(false); table.ajax.reload(); }, 300);
     });
-    $('#status, #from, #to').on('change', function(){ table.ajax.reload(); });
-    $('#perPage').on('change', function(){ table.page.len(parseInt($(this).val())).draw(); });
+    $('#status, #dateType, #from, #to').on('change', function(){
+        saveDmFilterState(false);
+        table.ajax.reload();
+    });
+    $('#clearFiltersBtn').on('click', function(){
+        $('#searchQ').val('');
+        $('#status').val('');
+        $('#dateType').val('upload');
+        $('#from').val('');
+        $('#to').val('');
+        saveDmFilterState(true);
+        table.ajax.reload();
+    });
+    $('#perPage').on('change', function(){
+        saveDmFilterState(false);
+        table.page.len(parseInt($(this).val())).draw();
+    });
 
     $('#refreshBtn').on('click', function() {
         table.ajax.reload();
