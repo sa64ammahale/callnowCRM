@@ -99,7 +99,12 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
                 <li><a class="dropdown-item" href="<?= url('modules/logs/manage_activity.php') ?>"><i class="bi bi-clock-history"></i>Activity Log</a></li>
                 <?php endif; ?>
                 <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item text-danger" href="<?= url('logout.php') ?>"><i class="bi bi-box-arrow-right text-danger"></i>Logout</a></li>
+                <li>
+                    <form method="post" action="<?= url('logout.php') ?>" class="m-0">
+                        <?= csrfField() ?>
+                        <button type="submit" name="return_to_login" value="1" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right text-danger"></i>Logout</button>
+                    </form>
+                </li>
             </ul>
         </div>
     </div>

@@ -343,10 +343,13 @@ if (!$isWorkspaceActive && !$isLeadsActive && !$isDataActive && !$isReportsActiv
             <i class="bi bi-person-circle co-blue"></i>
             <span class="link-text"><?= htmlspecialchars($_SESSION['name'] ?? 'Account', ENT_QUOTES, 'UTF-8') ?></span>
         </a>
-        <a class="app-sidebar-link text-danger" href="<?= url('logout.php') ?>" title="Logout">
-            <i class="bi bi-box-arrow-right co-pink"></i>
-            <span class="link-text">Logout</span>
-        </a>
+        <form method="post" action="<?= url('logout.php') ?>" class="m-0">
+            <?= csrfField() ?>
+            <button type="submit" name="return_to_login" value="1" class="btn app-sidebar-link w-100 border-0 text-danger" title="Logout">
+                <i class="bi bi-box-arrow-right co-pink"></i>
+                <span class="link-text">Logout</span>
+            </button>
+        </form>
     </div>
 </aside>
 

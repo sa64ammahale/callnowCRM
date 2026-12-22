@@ -1,5 +1,7 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+- The account menu, sidebar, and dashboard submit web logout through a CSRF-protected POST and return the browser to sign-in after destroying the session. Mobile logout uses the bearer-authenticated API.
+
 ## Temporary import and Main transfer
 - Admin and Super Admin can review duplicate Temporary numbers during CSV upload and Add Single Number. Temporary keeps approved duplicate rows under independent IDs. Main keeps one normalized mobile per tenant. Both Databases checks both tables and asks before writing an overlapping number to Temporary. Direct Main skips a number already in Temporary and directs the uploader to transfer.
 - Transfer Selected and Transfer All use the same transactional service. Existing Main details are preserved. Call, conversion, and follow-up references move to Main before the staged row is removed. Active reservations defer transfer, and transferred IDs remain usable for late call results with the original reservation.

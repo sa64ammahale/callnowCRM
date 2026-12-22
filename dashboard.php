@@ -1014,16 +1014,19 @@ $maxHourlyCall = max(1, max($hourlyCalls));
                         </div>
                         <i class="bi bi-chevron-right link-arrow"></i>
                     </a>
-                    <a href="<?= url('logout.php') ?>" class="dash-module-link-item text-danger">
-                        <div class="link-info">
-                            <i class="bi bi-box-arrow-right link-icon text-danger"></i>
-                            <div>
-                                <div class="link-title text-danger">Log Out</div>
-                                <div class="link-desc">Securely terminate active session</div>
-                            </div>
-                        </div>
-                        <i class="bi bi-chevron-right link-arrow text-danger"></i>
-                    </a>
+                    <form method="post" action="<?= url('logout.php') ?>" class="m-0">
+                        <?= csrfField() ?>
+                        <button type="submit" name="return_to_login" value="1" class="btn dash-module-link-item w-100 border-0 text-start text-danger">
+                            <span class="link-info">
+                                <i class="bi bi-box-arrow-right link-icon text-danger"></i>
+                                <span>
+                                    <span class="link-title d-block text-danger">Log Out</span>
+                                    <span class="link-desc d-block">Securely terminate active session</span>
+                                </span>
+                            </span>
+                            <i class="bi bi-chevron-right link-arrow text-danger"></i>
+                        </button>
+                    </form>
                 </div>
             </div>
         </div>

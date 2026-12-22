@@ -8,6 +8,7 @@ ensureCsrfToken();
 // Logout only via POST with valid CSRF token
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
+    header('Allow: POST');
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['success' => false, 'error' => ['code' => 405, 'message' => 'Method not allowed']]);
     exit;
@@ -21,7 +22,6 @@ if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
 }
 
 $userId = (int)($_SESSION['id'] ?? 0);
-$companyCode = $_SESSION['company_code'] ?? '';
 
 if ($userId > 0 && $link instanceof mysqli) {
     logActivity($link, $userId, 'LOGOUT', 'User logged out via web', (string)$userId, 'TBL_USERS');
@@ -37,6 +37,11 @@ setcookie(session_name(), '', time() - 3600, $params['path'], $params['domain'] 
 // Clear tenant cookie
 if (function_exists('clearTenantCookie')) {
     clearTenantCookie();
+}
+
+if (($_POST['return_to_login'] ?? '') === '1') {
+    header('Location: ' . url('index.php'), true, 303);
+    exit;
 }
 
 header('Content-Type: application/json; charset=utf-8');
