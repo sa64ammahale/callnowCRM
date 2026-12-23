@@ -1280,33 +1280,597 @@ include __DIR__ . '/../../php_scripts/header.php';
 }
 @media (max-width: 767.98px) {
   .upload-csv-page {
-    padding-bottom: 5.5rem;
+    padding-bottom: 5.75rem;
   }
   .upload-csv-page .uc-mobile-import-bar {
     display: block;
   }
   .upload-csv-page .uc-stepper {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 0.75rem;
+    display: none;
   }
-  .upload-csv-page .uc-step-connector {
-    display: none !important;
+  .upload-csv-page .uc-mobile-stepper {
+    display: block !important;
   }
-  .upload-csv-page .uc-step {
-    padding: 0.5rem 0.6rem;
-    background: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    border-radius: 8px;
+  .upload-csv-page .uc-stepper-card {
+    padding: 0.75rem 0.9rem;
   }
 }
 @media (max-width: 575.98px) {
   .upload-csv-page .uc-stepper-card {
-    padding: 0.75rem;
+    padding: 0.7rem 0.85rem;
   }
   .upload-csv-page .uc-page-header {
     padding: 1rem;
   }
+}
+
+.upload-csv-page .uc-mobile-stepper {
+  display: none;
+}
+.upload-csv-page .uc-mobile-stepper-track {
+  height: 5px;
+  background: #E2E8F0;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 0.45rem;
+}
+.upload-csv-page .uc-mobile-stepper-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #6D42F5 0%, #8C72FF 100%);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.upload-csv-page .uc-mobile-stepper-fill.is-complete {
+  background: var(--uc-success);
+}
+
+.upload-csv-page .uc-sim-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--uc-warning-light);
+  color: #B45309;
+  border: 1px solid var(--uc-warning-border);
+}
+.upload-csv-page .uc-config-card.is-dryrun {
+  border-color: var(--uc-warning-border);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.18);
+}
+
+.upload-csv-page .uc-context-banner {
+  border-radius: 10px;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  border: 1px solid var(--uc-primary-border);
+  background: var(--uc-primary-light);
+  color: #3730A3;
+  transition: all 0.2s ease;
+}
+.upload-csv-page .uc-context-banner.is-main {
+  border-color: var(--uc-warning-border);
+  background: var(--uc-warning-light);
+  color: #92400E;
+}
+.upload-csv-page .uc-context-banner.is-both {
+  border-color: var(--uc-blue-border);
+  background: var(--uc-blue-light);
+  color: #1E40AF;
+}
+
+.upload-csv-page .uc-chip-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.upload-csv-page .uc-filter-chip,
+.upload-csv-page .uc-log-chip {
+  appearance: none;
+  border: 1px solid var(--uc-border);
+  background: var(--uc-card-bg);
+  color: var(--uc-text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.2rem 0.58rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.upload-csv-page .uc-filter-chip:hover,
+.upload-csv-page .uc-log-chip:hover {
+  border-color: var(--uc-primary-border);
+  color: var(--uc-primary);
+}
+.upload-csv-page .uc-filter-chip.active,
+.upload-csv-page .uc-log-chip.active {
+  background: var(--uc-primary);
+  border-color: var(--uc-primary);
+  color: #FFFFFF;
+}
+.upload-csv-page .uc-filter-chip.chip-valid.active {
+  background: var(--uc-success);
+  border-color: var(--uc-success);
+}
+.upload-csv-page .uc-filter-chip.chip-invalid.active,
+.upload-csv-page .uc-log-chip.chip-danger.active {
+  background: var(--uc-danger);
+  border-color: var(--uc-danger);
+}
+.upload-csv-page .uc-log-chip.chip-warning.active {
+  background: #D97706;
+  border-color: #D97706;
+}
+.upload-csv-page .uc-log-chip.chip-success.active {
+  background: var(--uc-success);
+  border-color: var(--uc-success);
+}
+
+.upload-csv-page .uc-col-map-pill {
+  display: inline-block;
+  margin-top: 0.2rem;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  white-space: nowrap;
+}
+.upload-csv-page .uc-col-map-pill.is-mapped {
+  background: var(--uc-success-light);
+  color: #15803D;
+  border: 1px solid var(--uc-success-border);
+}
+.upload-csv-page .uc-col-map-pill.is-unmapped {
+  background: #F1F5F9;
+  color: #64748B;
+  border: 1px solid #CBD5E1;
+}
+.upload-csv-page .uc-col-map-pill.is-missing {
+  background: var(--uc-danger-light);
+  color: var(--uc-danger);
+  border: 1px solid var(--uc-danger-border);
+}
+.upload-csv-page .uc-norm-changed {
+  color: #15803D;
+  font-weight: 700;
+  background: var(--uc-success-light);
+  padding: 0.08rem 0.35rem;
+  border-radius: 5px;
+  border: 1px solid var(--uc-success-border);
+}
+.upload-csv-page .uc-preview-row-invalid td {
+  background-color: #FFF5F5;
+}
+.upload-csv-page .uc-table .uc-sticky-col-1 {
+  position: sticky;
+  left: 0;
+  z-index: 6;
+  background: var(--uc-card-bg);
+  min-width: 38px;
+}
+.upload-csv-page .uc-table .uc-sticky-col-2 {
+  position: sticky;
+  left: 38px;
+  z-index: 6;
+  background: var(--uc-card-bg);
+  box-shadow: 2px 0 4px -2px rgba(15, 23, 42, 0.08);
+  min-width: 120px;
+}
+.upload-csv-page .uc-table thead th.uc-sticky-col-1,
+.upload-csv-page .uc-table thead th.uc-sticky-col-2 {
+  z-index: 12;
+  background: #F8FAFC;
+}
+.upload-csv-page .uc-preview-row-invalid td.uc-sticky-col-1,
+.upload-csv-page .uc-preview-row-invalid td.uc-sticky-col-2 {
+  background: #FFF5F5;
+}
+
+.upload-csv-page .uc-dist-bar {
+  display: flex;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #E2E8F0;
+  gap: 1px;
+}
+.upload-csv-page .uc-dist-seg {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+.upload-csv-page .uc-dist-seg-inserted { background: var(--uc-success); }
+.upload-csv-page .uc-dist-seg-dup { background: var(--uc-warning); }
+.upload-csv-page .uc-dist-seg-invalid { background: var(--uc-danger); }
+.upload-csv-page .uc-dist-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  font-size: 0.68rem;
+  color: var(--uc-text-muted);
+  margin-top: 0.35rem;
+}
+.upload-csv-page .uc-dist-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 0.25rem;
+}
+@keyframes ucMetricPulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+.upload-csv-page .uc-metric-pulse {
+  animation: ucMetricPulse 0.3s ease;
+}
+
+.upload-csv-page .uc-ready-item {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+.upload-csv-page .uc-ready-item:not(.is-ok):hover {
+  color: var(--uc-primary);
+}
+.upload-csv-page .uc-cta-hint {
+  font-size: 0.72rem;
+  color: #D97706;
+  font-weight: 500;
+}
+
+.upload-csv-page .uc-log-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
+}
+.upload-csv-page .uc-log-search {
+  max-width: 190px;
+  font-size: 0.72rem;
+  padding: 0.22rem 0.55rem;
+}
+.upload-csv-page .uc-log-action-btn {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.7rem;
+  border-radius: 6px;
+}
+
+.upload-csv-page .uc-maintenance-bar {
+  background: var(--uc-card-bg);
+  border: 1px solid var(--uc-border);
+  border-radius: var(--uc-radius);
+  box-shadow: var(--uc-shadow-sm);
+  margin-top: 0.5rem;
+  overflow: hidden;
+}
+.upload-csv-page .uc-maintenance-toggle {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0.85rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--uc-text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.upload-csv-page .uc-maintenance-toggle:hover {
+  background: #F8FAFC;
+  color: var(--uc-text-main);
+}
+.upload-csv-page .uc-maintenance-chevron {
+  transition: transform 0.2s ease;
+}
+.upload-csv-page .uc-maintenance-toggle[aria-expanded="true"] .uc-maintenance-chevron {
+  transform: rotate(180deg);
+}
+
+.uc-global-drop-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  pointer-events: none;
+}
+.uc-global-drop-overlay.is-active {
+  display: flex;
+}
+.uc-global-drop-box {
+  background: #FFFFFF;
+  border: 2.5px dashed #6D42F5;
+  border-radius: 20px;
+  padding: 2.5rem 3rem;
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  color: #172033;
+  max-width: 420px;
+}
+
+.upload-csv-modal .modal-dialog {
+  transition: max-width 0.2s ease;
+}
+.upload-csv-modal .uc-review-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+.upload-csv-modal .uc-review-table-wrap {
+  max-height: 19rem;
+  overflow: auto;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  background: #FFFFFF;
+}
+.upload-csv-modal .uc-review-table {
+  width: 100%;
+  font-size: 0.76rem;
+  margin-bottom: 0;
+}
+.upload-csv-modal .uc-review-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #F8FAFC;
+  color: #475569;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid #E2E8F0;
+}
+.upload-csv-modal .uc-review-table tbody td {
+  padding: 0.48rem 0.65rem;
+  border-bottom: 1px solid #F1F5F9;
+  vertical-align: middle;
+}
+.upload-csv-modal .uc-complete-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+.upload-csv-modal .uc-complete-stat {
+  border-radius: 10px;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+}
+.upload-csv-modal .uc-complete-stat-label {
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748B;
+}
+.upload-csv-modal .uc-complete-stat-val {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.upload-csv-modal .uc-complete-stat.stat-main { background: #EFF6FF; border-color: #BFDBFE; }
+.upload-csv-modal .uc-complete-stat.stat-main .uc-complete-stat-val { color: #1D4ED8; }
+.upload-csv-modal .uc-complete-stat.stat-temp { background: #ECFDF3; border-color: #BBF7D0; }
+.upload-csv-modal .uc-complete-stat.stat-temp .uc-complete-stat-val { color: #15803D; }
+.upload-csv-modal .uc-complete-stat.stat-skip { background: #FFFBEB; border-color: #FDE68A; }
+.upload-csv-modal .uc-complete-stat.stat-skip .uc-complete-stat-val { color: #B45309; }
+.upload-csv-modal .uc-complete-stat.stat-inv { background: #FFF1F2; border-color: #FECDD3; }
+.upload-csv-modal .uc-complete-stat.stat-inv .uc-complete-stat-val { color: #BE123C; }
+
+[data-bs-theme="dark"] .upload-csv-page {
+  --uc-primary: #8B6BFF;
+  --uc-primary-hover: #7C5CFF;
+  --uc-primary-light: rgba(124, 92, 255, 0.16);
+  --uc-primary-border: rgba(139, 107, 255, 0.42);
+  --uc-blue: #60A5FA;
+  --uc-blue-light: rgba(59, 130, 246, 0.14);
+  --uc-blue-border: rgba(96, 165, 250, 0.35);
+  --uc-success: #4ADE80;
+  --uc-success-light: rgba(34, 197, 94, 0.14);
+  --uc-success-border: rgba(74, 222, 128, 0.35);
+  --uc-warning: #FBBF24;
+  --uc-warning-light: rgba(245, 158, 11, 0.14);
+  --uc-warning-border: rgba(251, 191, 36, 0.35);
+  --uc-danger: #FB7185;
+  --uc-danger-light: rgba(225, 29, 72, 0.16);
+  --uc-danger-border: rgba(251, 113, 133, 0.35);
+  --uc-text-main: #F1F5F9;
+  --uc-text-muted: #94A3B8;
+  --uc-card-bg: #131C2E;
+  --uc-border: #243049;
+  color: var(--uc-text-main);
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-page-header,
+[data-bs-theme="dark"] .upload-csv-page .uc-stepper-card,
+[data-bs-theme="dark"] .upload-csv-page .uc-card,
+[data-bs-theme="dark"] .upload-csv-page .uc-card-header,
+[data-bs-theme="dark"] .upload-csv-page .uc-step,
+[data-bs-theme="dark"] .upload-csv-page .uc-target-card,
+[data-bs-theme="dark"] .upload-csv-page .uc-maintenance-bar {
+  background: #131C2E;
+  border-color: #243049;
+  color: #F1F5F9;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-card-header {
+  border-bottom-color: #1E2A42;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-btn-ghost,
+[data-bs-theme="dark"] .upload-csv-page .uc-quick-link,
+[data-bs-theme="dark"] .upload-csv-page .uc-pill-badge {
+  background: #1A243A;
+  border-color: #2C3A56;
+  color: #CBD5E1;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-btn-ghost:hover,
+[data-bs-theme="dark"] .upload-csv-page .uc-quick-link:hover,
+[data-bs-theme="dark"] .upload-csv-page .uc-maintenance-toggle:hover {
+  background: #212E48;
+  color: #FFFFFF;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-options-bar,
+[data-bs-theme="dark"] .upload-csv-page .uc-consent-box,
+[data-bs-theme="dark"] .upload-csv-page .uc-ready-strip,
+[data-bs-theme="dark"] .upload-csv-page .uc-live-progress-box {
+  background: #0F172A;
+  border-color: #243049;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-target-icon,
+[data-bs-theme="dark"] .upload-csv-page .uc-step.step-upcoming .uc-step-circle {
+  background: #1A243A;
+  border-color: #2C3A56;
+  color: #94A3B8;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-target-card:hover {
+  background: #1A2540;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-target-card.selected {
+  background: rgba(124, 92, 255, 0.16);
+  border-color: #8B6BFF;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-step-connector,
+[data-bs-theme="dark"] .upload-csv-page .uc-progress,
+[data-bs-theme="dark"] .upload-csv-page .uc-dist-bar,
+[data-bs-theme="dark"] .upload-csv-page .uc-mobile-stepper-track {
+  background: #243049;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-dropzone {
+  background: linear-gradient(180deg, #131C2E 0%, #19213B 100%);
+  border-color: rgba(139, 107, 255, 0.45);
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-dropzone:hover,
+[data-bs-theme="dark"] .upload-csv-page .uc-dropzone.dragover {
+  background: rgba(124, 92, 255, 0.15);
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-file-icon {
+  background: rgba(34, 197, 94, 0.2);
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-context-banner {
+  color: #DDD6FE;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-context-banner.is-main {
+  color: #FDE68A;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-context-banner.is-both {
+  color: #BFDBFE;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-metric-processed .uc-metric-value,
+[data-bs-theme="dark"] .upload-csv-page .metric-processed .uc-metric-value { color: #BFDBFE; }
+[data-bs-theme="dark"] .upload-csv-page .metric-inserted .uc-metric-value { color: #86EFAC; }
+[data-bs-theme="dark"] .upload-csv-page .metric-duplicates .uc-metric-value { color: #FDE68A; }
+[data-bs-theme="dark"] .upload-csv-page .metric-invalid .uc-metric-value { color: #FECDD3; }
+[data-bs-theme="dark"] .upload-csv-page .uc-table thead th,
+[data-bs-theme="dark"] .upload-csv-page .uc-table thead th.uc-sticky-col-1,
+[data-bs-theme="dark"] .upload-csv-page .uc-table thead th.uc-sticky-col-2 {
+  background: #0F172A;
+  color: #94A3B8;
+  border-bottom-color: #243049;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-table tbody td,
+[data-bs-theme="dark"] .upload-csv-page .uc-table .uc-sticky-col-1,
+[data-bs-theme="dark"] .upload-csv-page .uc-table .uc-sticky-col-2 {
+  background: #131C2E;
+  color: #E2E8F0;
+  border-bottom-color: #1E2A42;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-table tbody tr:hover td {
+  background: #1A2540;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-preview-row-invalid td,
+[data-bs-theme="dark"] .upload-csv-page .uc-preview-row-invalid td.uc-sticky-col-1,
+[data-bs-theme="dark"] .upload-csv-page .uc-preview-row-invalid td.uc-sticky-col-2 {
+  background: rgba(225, 29, 72, 0.14);
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-norm-changed {
+  color: #86EFAC;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-col-map-pill.is-unmapped {
+  background: #1E2A42;
+  color: #94A3B8;
+  border-color: #334155;
+}
+[data-bs-theme="dark"] .upload-csv-page .text-dark {
+  color: #F1F5F9 !important;
+}
+[data-bs-theme="dark"] .upload-csv-page .bg-light {
+  background-color: #0F172A !important;
+  color: #CBD5E1 !important;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-log-item {
+  border-bottom-color: #1E2A42;
+}
+[data-bs-theme="dark"] .upload-csv-page .uc-mobile-import-bar {
+  background: rgba(19, 28, 46, 0.96);
+  border-top-color: #243049;
+}
+[data-bs-theme="dark"] .upload-csv-modal .modal-content {
+  background: #131C2E;
+  border-color: #243049;
+  color: #F1F5F9;
+}
+[data-bs-theme="dark"] .upload-csv-modal .modal-header {
+  background: #0F172A;
+  border-bottom-color: #243049;
+}
+[data-bs-theme="dark"] .upload-csv-modal .modal-title,
+[data-bs-theme="dark"] .upload-csv-modal .text-dark {
+  color: #F1F5F9 !important;
+}
+[data-bs-theme="dark"] .upload-csv-modal .modal-footer.bg-light {
+  background: #0F172A !important;
+  border-top-color: #243049;
+}
+[data-bs-theme="dark"] .upload-csv-modal .uc-review-table-wrap {
+  background: #0F172A;
+  border-color: #243049;
+}
+[data-bs-theme="dark"] .upload-csv-modal .uc-review-table thead th {
+  background: #1A243A;
+  color: #94A3B8;
+  border-bottom-color: #243049;
+}
+[data-bs-theme="dark"] .upload-csv-modal .uc-review-table tbody td {
+  border-bottom-color: #1E2A42;
+  color: #E2E8F0;
+}
+[data-bs-theme="dark"] .upload-csv-modal .uc-complete-stat.stat-main { background: rgba(59, 130, 246, 0.14); border-color: rgba(96, 165, 250, 0.35); }
+[data-bs-theme="dark"] .upload-csv-modal .uc-complete-stat.stat-main .uc-complete-stat-val { color: #93C5FD; }
+[data-bs-theme="dark"] .upload-csv-modal .uc-complete-stat.stat-temp { background: rgba(34, 197, 94, 0.14); border-color: rgba(74, 222, 128, 0.35); }
+[data-bs-theme="dark"] .upload-csv-modal .uc-complete-stat.stat-temp .uc-complete-stat-val { color: #86EFAC; }
+[data-bs-theme="dark"] .upload-csv-modal .uc-complete-stat.stat-skip { background: rgba(245, 158, 11, 0.14); border-color: rgba(251, 191, 36, 0.35); }
+[data-bs-theme="dark"] .upload-csv-modal .uc-complete-stat.stat-skip .uc-complete-stat-val { color: #FDE68A; }
+[data-bs-theme="dark"] .upload-csv-modal .uc-complete-stat.stat-inv { background: rgba(225, 29, 72, 0.16); border-color: rgba(251, 113, 133, 0.35); }
+[data-bs-theme="dark"] .upload-csv-modal .uc-complete-stat.stat-inv .uc-complete-stat-val { color: #FECDD3; }
+[data-bs-theme="dark"] .uc-global-drop-box {
+  background: #131C2E;
+  color: #F1F5F9;
+  border-color: #8B6BFF;
 }
 </style>
 
@@ -1385,6 +1949,15 @@ include __DIR__ . '/../../php_scripts/header.php';
 
     <!-- 4-Step Workflow Stepper -->
     <div class="uc-stepper-card">
+        <div class="uc-mobile-stepper" id="mobileStepper" aria-live="polite">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="fs-xs fw-bold" id="mobileStepLabel">Step 1 of 4: Upload File</span>
+                <span class="fs-xs text-muted fw-semibold" id="mobileStepPct">25%</span>
+            </div>
+            <div class="uc-mobile-stepper-track">
+                <div class="uc-mobile-stepper-fill" id="mobileStepFill" style="width: 25%;"></div>
+            </div>
+        </div>
         <div class="uc-stepper">
             <div class="uc-step step-active" id="step1">
                 <div class="uc-step-circle">
@@ -1440,12 +2013,13 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <input type="hidden" name="import" id="importHidden" value="0">
 
                 <!-- Import Configuration Card -->
-                <div class="uc-card">
+                <div class="uc-card uc-config-card" id="configCard">
                     <div class="uc-card-header">
                         <div class="uc-card-title">
                             <span class="uc-header-badge-icon"><i class="bi bi-sliders"></i></span>
                             Import Configuration
                         </div>
+                        <span class="uc-sim-badge d-none" id="dryRunConfigBadge"><i class="bi bi-magic"></i> Simulation Mode (Dry-Run)</span>
                     </div>
                     <div class="uc-card-body">
                         <!-- Target Database 3 Visual Cards -->
@@ -1494,10 +2068,10 @@ include __DIR__ . '/../../php_scripts/header.php';
                         </div>
 
                         <!-- Staging isolation reminder banner -->
-                        <div id="tempIsolationBanner" class="alert alert-secondary py-2 px-3 mb-3 border fs-xs d-flex align-items-center gap-2 rounded-3" style="background-color: #F8FAFC;">
-                            <i class="bi bi-shield-check text-primary fs-5 flex-shrink-0"></i>
-                            <div class="text-secondary">
-                                <strong class="text-dark">Staging Isolation:</strong> Uploading to Temporary DB keeps records completely isolated. No Main DB rows will be touched until you transfer.
+                        <div id="tempIsolationBanner" class="uc-context-banner mb-3">
+                            <i class="bi bi-shield-check fs-5 flex-shrink-0" id="contextBannerIcon"></i>
+                            <div id="contextBannerText">
+                                <strong>Staging Isolation:</strong> Uploading to Temporary DB keeps records completely isolated. No Main DB rows will be touched until you transfer.
                             </div>
                         </div>
 
@@ -1587,18 +2161,21 @@ include __DIR__ . '/../../php_scripts/header.php';
                         </div>
 
                         <div class="uc-ready-strip" id="uploadReadyStrip" aria-live="polite">
-                            <span class="uc-ready-item" id="readyTarget"><span class="uc-ready-dot"><i class="bi bi-check-lg"></i></span> Destination selected</span>
-                            <span class="uc-ready-item" id="readyFile"><span class="uc-ready-dot"></span> CSV file attached</span>
-                            <span class="uc-ready-item" id="readyConsent"><span class="uc-ready-dot"></span> Consent confirmed</span>
+                            <button type="button" class="uc-ready-item" id="readyTarget" data-focus-target="card_t_temp"><span class="uc-ready-dot"><i class="bi bi-check-lg"></i></span> Destination selected</button>
+                            <button type="button" class="uc-ready-item" id="readyFile" data-focus-target="dropZone"><span class="uc-ready-dot"></span> CSV file attached</button>
+                            <button type="button" class="uc-ready-item" id="readyConsent" data-focus-target="exampleCheck1"><span class="uc-ready-dot"></span> Consent confirmed</button>
                         </div>
 
                         <!-- Action Row -->
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
-                            <span class="fs-xs text-muted d-flex align-items-center gap-1">
-                                <i class="bi bi-eye text-primary"></i> Previewing first 10 rows before final commit
-                            </span>
+                            <div class="d-flex flex-column">
+                                <span class="fs-xs text-muted d-flex align-items-center gap-1">
+                                    <i class="bi bi-eye text-primary"></i> Previewing first 10 rows before final commit
+                                </span>
+                                <span class="uc-cta-hint" id="ctaHint">Attach a CSV file and confirm consent to continue</span>
+                            </div>
                             <button type="submit" name="import" value="1" id="uploadBtn" class="uc-btn-import d-none d-lg-inline-flex" disabled>
-                                <i class="bi bi-arrow-right-circle me-2"></i> Start Import
+                                <i class="bi bi-arrow-right-circle me-2" id="uploadBtnIcon"></i> <span class="uc-cta-label">Start Import</span>
                             </button>
                         </div>
                     </div>
@@ -1607,19 +2184,25 @@ include __DIR__ . '/../../php_scripts/header.php';
 
             <!-- CSV Preview Card (shows when file is loaded) -->
             <div id="previewArea" class="uc-card" style="display:none;">
-                <div class="uc-card-header">
+                <div class="uc-card-header flex-wrap gap-2">
                     <div class="uc-card-title">
                         <span class="uc-header-badge-icon"><i class="bi bi-table"></i></span>
-                        CSV Data Preview (First 10 Data Rows)
+                        CSV Data Preview (First 10 Rows)
+                    </div>
+                    <div class="uc-chip-group" id="previewFilterChips" role="group" aria-label="Filter preview rows">
+                        <button type="button" class="uc-filter-chip active" data-preview-filter="all">All (<span id="pvCountAll">0</span>)</button>
+                        <button type="button" class="uc-filter-chip chip-valid" data-preview-filter="valid">Valid (<span id="pvCountValid">0</span>)</button>
+                        <button type="button" class="uc-filter-chip chip-invalid" data-preview-filter="invalid">Invalid (<span id="pvCountInvalid">0</span>)</button>
                     </div>
                 </div>
+                <div id="previewHeaderWarn" class="px-3 py-2 border-bottom fs-xs d-none" style="background: var(--uc-danger-light); color: var(--uc-danger);"></div>
                 <div class="uc-card-body p-0">
                     <div class="uc-preview-table-wrapper">
                         <table class="table table-hover align-middle uc-table">
-                            <thead>
+                            <thead id="previewHead">
                                 <tr>
-                                    <th style="width:38px;">#</th>
-                                    <th>Name</th>
+                                    <th class="uc-sticky-col-1" style="width:38px;">#</th>
+                                    <th class="uc-sticky-col-2">Name</th>
                                     <th>Mobile (Raw)</th>
                                     <th>Normalized</th>
                                     <th>Status</th>
@@ -1641,14 +2224,17 @@ include __DIR__ . '/../../php_scripts/header.php';
         <div class="col-lg-5 uc-summary-column">
             <!-- Import Execution Summary Card -->
             <div class="uc-card">
-                <div class="uc-card-header">
+                <div class="uc-card-header flex-wrap gap-2">
                     <div class="uc-card-title">
                         <span class="uc-header-badge-icon"><i class="bi bi-bar-chart-line"></i></span>
                         Import Execution Summary
                     </div>
-                    <?php if ($summary): ?>
-                        <span class="badge badge-<?= htmlspecialchars($summaryType ?: 'secondary') ?>"><?= strtoupper(htmlspecialchars($summaryType ?: 'INFO')) ?></span>
-                    <?php endif; ?>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="uc-sim-badge d-none" id="dryRunSummaryBadge"><i class="bi bi-magic"></i> Dry-Run</span>
+                        <?php if ($summary): ?>
+                            <span class="badge badge-<?= htmlspecialchars($summaryType ?: 'secondary') ?>"><?= strtoupper(htmlspecialchars($summaryType ?: 'INFO')) ?></span>
+                        <?php endif; ?>
+                    </div>
                 </div>
                 <div class="uc-card-body">
                     <?php if ($summary): ?>
@@ -1703,8 +2289,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                         </div>
                     </div>
 
-                    <!-- Live Progress Bar inside Summary Card -->
-                    <div class="uc-live-progress-box p-3 rounded-3 mb-3">
+                    <div class="uc-live-progress-box p-3 rounded-3 mb-2">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <span class="fs-xs fw-semibold text-secondary">Import Execution Progress</span>
                             <span class="fs-xs fw-bold text-dark" id="summaryPercentText">0%</span>
@@ -1712,8 +2297,21 @@ include __DIR__ . '/../../php_scripts/header.php';
                         <div class="progress uc-progress" style="height: 8px;">
                             <div id="summaryProgressBar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%"></div>
                         </div>
-                        <div class="d-flex justify-content-between align-items-center mt-2">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mt-2 flex-wrap">
                             <span class="fs-xs text-muted" id="summaryStatusMsg">Awaiting file upload...</span>
+                            <span class="fs-xs fw-semibold text-primary" id="summaryEtaText"></span>
+                        </div>
+                        <div class="mt-2 pt-2 border-top">
+                            <div class="uc-dist-bar" aria-label="Import outcome distribution">
+                                <div class="uc-dist-seg uc-dist-seg-inserted" id="distBarInserted" style="width: 0%;"></div>
+                                <div class="uc-dist-seg uc-dist-seg-dup" id="distBarDup" style="width: 0%;"></div>
+                                <div class="uc-dist-seg uc-dist-seg-invalid" id="distBarInvalid" style="width: 0%;"></div>
+                            </div>
+                            <div class="uc-dist-legend">
+                                <span><span class="uc-dist-dot" style="background:var(--uc-success);"></span>Inserted <strong id="distPctInserted">0%</strong></span>
+                                <span><span class="uc-dist-dot" style="background:var(--uc-warning);"></span>Skipped <strong id="distPctDup">0%</strong></span>
+                                <span><span class="uc-dist-dot" style="background:var(--uc-danger);"></span>Invalid <strong id="distPctInvalid">0%</strong></span>
+                            </div>
                         </div>
                     </div>
 
@@ -1731,14 +2329,31 @@ include __DIR__ . '/../../php_scripts/header.php';
 
             <!-- Import Activity Logs Card -->
             <div class="uc-card">
-                <div class="uc-card-header">
+                <div class="uc-card-header flex-wrap gap-2">
                     <div class="uc-card-title">
                         <span class="uc-header-badge-icon"><i class="bi bi-journal-text"></i></span>
                         Import Activity Logs
                     </div>
-                    <span class="badge bg-secondary-subtle text-secondary border fs-xs" id="logCountBadge"><?= count($logs) ?> entries</span>
+                    <div class="d-flex align-items-center gap-1">
+                        <button type="button" class="btn btn-outline-secondary uc-log-action-btn" id="copyLogsBtn" title="Copy visible logs" disabled>
+                            <i class="bi bi-clipboard"></i> Copy
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary uc-log-action-btn" id="exportLogsBtn" title="Download visible logs as TXT" disabled>
+                            <i class="bi bi-download"></i> Export
+                        </button>
+                        <span class="badge bg-secondary-subtle text-secondary border fs-xs" id="logCountBadge"><?= count($logs) ?> entries</span>
+                    </div>
                 </div>
                 <div class="uc-card-body p-3">
+                    <div class="uc-log-toolbar">
+                        <div class="uc-chip-group" id="logFilterChips" role="group" aria-label="Filter logs by severity">
+                            <button type="button" class="uc-log-chip active" data-log-filter="all">All (<span id="lcAll">0</span>)</button>
+                            <button type="button" class="uc-log-chip chip-danger" data-log-filter="danger">Errors (<span id="lcDanger">0</span>)</button>
+                            <button type="button" class="uc-log-chip chip-warning" data-log-filter="warning">Skipped/DND (<span id="lcWarning">0</span>)</button>
+                            <button type="button" class="uc-log-chip chip-success" data-log-filter="success">Inserted (<span id="lcSuccess">0</span>)</button>
+                        </div>
+                        <input type="search" class="form-control form-control-sm uc-log-search" id="logSearchInput" placeholder="Search row or mobile..." aria-label="Search logs">
+                    </div>
                     <?php if (empty($logs)): ?>
                         <div class="uc-empty-logs text-center py-4 text-muted" id="emptyLogsPlaceholder">
                             <i class="bi bi-journal-x" style="font-size:2.2rem; color:#CBD5E1;"></i>
@@ -1771,41 +2386,55 @@ include __DIR__ . '/../../php_scripts/header.php';
                 </div>
             </div>
 
-            <!-- Cold Storage & Archive Card -->
-            <div class="uc-card">
-                <div class="uc-card-header">
-                    <div class="uc-card-title">
-                        <span class="uc-header-badge-icon"><i class="bi bi-archive"></i></span>
-                        Cold Storage &amp; Archive
+        </div>
+    </div>
+
+    <div class="uc-maintenance-bar">
+        <button type="button" class="uc-maintenance-toggle" data-bs-toggle="collapse" data-bs-target="#maintenanceCollapse" aria-expanded="false" aria-controls="maintenanceCollapse">
+            <span class="d-inline-flex align-items-center gap-2">
+                <i class="bi bi-archive text-primary"></i>
+                <span>Database Maintenance — Cold Storage &amp; Archive</span>
+                <span class="badge bg-secondary-subtle text-secondary border fs-xs fw-normal">Optional</span>
+            </span>
+            <i class="bi bi-chevron-down uc-maintenance-chevron"></i>
+        </button>
+        <div class="collapse" id="maintenanceCollapse">
+            <div class="px-3 pb-3 pt-2 border-top">
+                <div class="row align-items-center g-3">
+                    <div class="col-md-7 fs-xs text-muted">
+                        Move aged records from Main Database into historical archive (<code>TBL_MAIN_ARCHIVE</code>) to maintain high search performance. Auto-creates the archive table if not present.
                     </div>
-                </div>
-                <div class="uc-card-body">
-                    <div class="fs-xs text-muted mb-3">
-                        Move aged records from Main Database into historical archive (<code>TBL_MAIN_ARCHIVE</code>) to maintain high search performance.
+                    <div class="col-md-5">
+                        <form method="post" onsubmit="return confirm('Archive older rows? This will move historical data and purge from main database.');">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-light border-end-0 fs-xs">Older than</span>
+                                <input type="number" name="archive_months" class="form-control text-center fs-sm" min="1" value="12" aria-label="months">
+                                <span class="input-group-text bg-light border-start-0 fs-xs">Months</span>
+                                <button class="btn btn-outline-danger fs-xs fw-semibold" type="submit" name="archive_action" value="1">
+                                    <i class="bi bi-box-arrow-right me-1"></i> Archive
+                                </button>
+                            </div>
+                        </form>
                     </div>
-                    <form method="post" onsubmit="return confirm('Archive older rows? This will move historical data and purge from main database.');">
-                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                        <div class="input-group input-group-sm mb-2">
-                            <span class="input-group-text bg-light border-end-0 fs-xs">Older than</span>
-                            <input type="number" name="archive_months" class="form-control text-center fs-sm" min="1" value="12" aria-label="months">
-                            <span class="input-group-text bg-light border-start-0 fs-xs">Months</span>
-                            <button class="btn btn-outline-primary fs-xs fw-semibold" type="submit" name="archive_action" value="1">
-                                <i class="bi bi-box-arrow-right me-1"></i> Archive
-                            </button>
-                        </div>
-                        <div class="fs-xs text-muted d-flex align-items-center gap-1 mt-2">
-                            <i class="bi bi-info-circle text-primary"></i> Auto-creates archive table if not present.
-                        </div>
-                    </form>
                 </div>
             </div>
         </div>
     </div>
 
     <div class="uc-mobile-import-bar d-lg-none">
+        <div class="fs-xs text-muted text-center mb-1" id="mobileCtaCaption">Attach a CSV file and confirm consent</div>
         <button type="button" class="uc-btn-import" id="uploadBtnMobile" disabled>
-            <i class="bi bi-arrow-right-circle me-2"></i> Start Import
+            <i class="bi bi-arrow-right-circle me-2" id="uploadBtnMobileIcon"></i> <span class="uc-cta-label">Start Import</span>
         </button>
+    </div>
+</div>
+
+<div class="uc-global-drop-overlay" id="globalDropOverlay" aria-hidden="true">
+    <div class="uc-global-drop-box">
+        <div class="uc-dropzone-icon mb-3"><i class="bi bi-cloud-arrow-up"></i></div>
+        <div class="fw-bold fs-5 mb-1">Drop CSV file anywhere</div>
+        <div class="fs-xs text-muted">Release to load and preview your customer database file (max 10MB).</div>
     </div>
 </div>
 
@@ -1845,7 +2474,7 @@ include __DIR__ . '/../../php_scripts/header.php';
 
 <!-- Upload Progress Modal -->
 <div class="modal fade upload-csv-modal" id="uploadProgressModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered" id="uploadModalDialog">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title fw-bold"><i class="bi bi-cloud-arrow-up text-primary me-2"></i>Uploading &amp; Importing Data</h5>
@@ -1899,7 +2528,16 @@ const replaceFileBtn = document.getElementById('replaceFileBtn');
 const removeFileBtn = document.getElementById('removeFileBtn');
 const uploadBtnMobile = document.getElementById('uploadBtnMobile');
 
-/* Stepper state management */
+const STAGING_DB_URL = <?= json_encode(url('modules/database/data_management_temporary.php')) ?>;
+const MAIN_DB_URL = <?= json_encode(url('modules/database/data_management_main.php')) ?>;
+const STEP_TITLES = ['', 'Upload File', 'Configure & Validate', 'Preview Data', 'Import & Complete'];
+let latestUploadLogs = [];
+let activeLogFilter = 'all';
+let activePreviewFilter = 'all';
+let isUploadRunning = false;
+let uploadStartTime = null;
+let lastStatSnapshot = { rows_processed: 0, inserted: 0, duplicates: 0, invalid: 0 };
+
 function setStep(stepNum) {
     const allComplete = stepNum > 4;
     const current = allComplete ? 5 : Math.max(1, Math.min(4, stepNum));
@@ -1920,38 +2558,64 @@ function setStep(stepNum) {
             step.classList.add('step-upcoming');
         }
     }
-}
-
-/* Target database visual selection */
-function selectTargetDatabase(target) {
-    const key = (target === 'temporary') ? 'temp' : target;
-    document.querySelectorAll('.uc-target-card').forEach(function (c) {
-        c.classList.remove('selected');
-        c.setAttribute('aria-pressed', 'false');
-    });
-    const card = document.getElementById('card_t_' + key);
-    if (card) {
-        card.classList.add('selected');
-        card.setAttribute('aria-pressed', 'true');
+    const mobileLabel = document.getElementById('mobileStepLabel');
+    const mobilePct = document.getElementById('mobileStepPct');
+    const mobileFill = document.getElementById('mobileStepFill');
+    if (mobileLabel && mobilePct && mobileFill) {
+        if (allComplete) {
+            mobileLabel.textContent = 'All 4 steps complete';
+            mobilePct.textContent = '100%';
+            mobileFill.style.width = '100%';
+            mobileFill.classList.add('is-complete');
+        } else {
+            const pct = current * 25;
+            mobileLabel.textContent = 'Step ' + current + ' of 4: ' + (STEP_TITLES[current] || '');
+            mobilePct.textContent = pct + '%';
+            mobileFill.style.width = pct + '%';
+            mobileFill.classList.remove('is-complete');
+        }
     }
-    const radio = document.getElementById('t_' + key);
-    if (radio) {
-        radio.checked = true;
-    }
-    updateTempIsolationBanner();
 }
 
 function updateTempIsolationBanner() {
     const banner = document.getElementById('tempIsolationBanner');
+    const icon = document.getElementById('contextBannerIcon');
+    const text = document.getElementById('contextBannerText');
     const target = document.querySelector('input[name="target_database"]:checked');
-    if (banner && target) {
-        if (target.value === 'temporary') {
-            banner.classList.remove('d-none');
-        } else {
-            banner.classList.add('d-none');
-        }
+    if (!banner || !target) return;
+    banner.classList.remove('d-none', 'is-main', 'is-both');
+    if (target.value === 'temporary') {
+        if (icon) icon.className = 'bi bi-shield-check fs-5 flex-shrink-0';
+        if (text) text.innerHTML = '<strong>Staging Isolation:</strong> Uploading to Temporary DB keeps records completely isolated. No Main DB rows will be touched until you transfer.';
+    } else if (target.value === 'main') {
+        banner.classList.add('is-main');
+        if (icon) icon.className = 'bi bi-exclamation-triangle fs-5 flex-shrink-0';
+        if (text) text.innerHTML = '<strong>Live Production Database:</strong> Valid unique numbers will be inserted directly into Main DB. Consider Dry-Run or Temporary Staging first.';
+    } else {
+        banner.classList.add('is-both');
+        if (icon) icon.className = 'bi bi-layers fs-5 flex-shrink-0';
+        if (text) text.innerHTML = '<strong>Dual Write Mode:</strong> Records are checked against both tables. Overlapping numbers will prompt for confirmation before saving to Temporary.';
     }
 }
+
+function updateDryRunModeUI() {
+    const isDry = dryRun.checked;
+    const cfgCard = document.getElementById('configCard');
+    const cfgBadge = document.getElementById('dryRunConfigBadge');
+    const sumBadge = document.getElementById('dryRunSummaryBadge');
+    if (cfgCard) cfgCard.classList.toggle('is-dryrun', isDry);
+    if (cfgBadge) cfgBadge.classList.toggle('d-none', !isDry);
+    if (sumBadge) sumBadge.classList.toggle('d-none', !isDry);
+    document.querySelectorAll('.uc-cta-label').forEach(function (el) {
+        el.textContent = isDry ? 'Run Dry-Run Simulation' : 'Start Import';
+    });
+    const dIcon = document.getElementById('uploadBtnIcon');
+    const mIcon = document.getElementById('uploadBtnMobileIcon');
+    if (dIcon) dIcon.className = isDry ? 'bi bi-magic me-2' : 'bi bi-arrow-right-circle me-2';
+    if (mIcon) mIcon.className = isDry ? 'bi bi-magic me-2' : 'bi bi-arrow-right-circle me-2';
+}
+dryRun.addEventListener('change', updateDryRunModeUI);
+updateDryRunModeUI();
 document.querySelectorAll('input[name="target_database"]').forEach(function(r) {
     r.addEventListener('change', function() {
         const key = (this.value === 'temporary') ? 'temp' : this.value;
@@ -1982,41 +2646,168 @@ function updateSummaryProgress(percent, msg) {
     if (document.getElementById('summaryStatusMsg') && msg) document.getElementById('summaryStatusMsg').textContent = msg;
 }
 
+function selectTargetDatabase(target) {
+    const key = (target === 'temporary') ? 'temp' : target;
+    document.querySelectorAll('.uc-target-card').forEach(function (c) {
+        c.classList.remove('selected');
+        c.setAttribute('aria-pressed', 'false');
+    });
+    const card = document.getElementById('card_t_' + key);
+    if (card) {
+        card.classList.add('selected');
+        card.setAttribute('aria-pressed', 'true');
+    }
+    const radio = document.getElementById('t_' + key);
+    if (radio) {
+        radio.checked = true;
+    }
+    updateTempIsolationBanner();
+}
+
+function pulseMetric(elId, changed) {
+    if (!changed) return;
+    const el = document.getElementById(elId);
+    const card = el ? el.closest('.uc-metric-card') : null;
+    if (!card) return;
+    card.classList.remove('uc-metric-pulse');
+    void card.offsetWidth;
+    card.classList.add('uc-metric-pulse');
+}
+
 function updateLiveStats(stats) {
     if (!stats) return;
-    if (document.getElementById('metricProcessed')) document.getElementById('metricProcessed').textContent = Number(stats.rows_processed || 0).toLocaleString();
-    if (document.getElementById('metricInserted')) document.getElementById('metricInserted').textContent = Number(stats.inserted || 0).toLocaleString();
-    if (document.getElementById('metricDuplicates')) document.getElementById('metricDuplicates').textContent = Number(stats.duplicates || 0).toLocaleString();
-    if (document.getElementById('metricInvalid')) document.getElementById('metricInvalid').textContent = Number(stats.invalid || 0).toLocaleString();
+    const proc = Number(stats.rows_processed || 0);
+    const ins = Number(stats.inserted || 0);
+    const dup = Number(stats.duplicates || 0) + Number(stats.dnd_skipped || 0);
+    const inv = Number(stats.invalid || 0);
+    const elProc = document.getElementById('metricProcessed');
+    const elIns = document.getElementById('metricInserted');
+    const elDup = document.getElementById('metricDuplicates');
+    const elInv = document.getElementById('metricInvalid');
+    if (elProc) elProc.textContent = proc.toLocaleString();
+    if (elIns) elIns.textContent = ins.toLocaleString();
+    if (elDup) elDup.textContent = dup.toLocaleString();
+    if (elInv) elInv.textContent = inv.toLocaleString();
+    pulseMetric('metricProcessed', proc !== lastStatSnapshot.rows_processed);
+    pulseMetric('metricInserted', ins !== lastStatSnapshot.inserted);
+    pulseMetric('metricDuplicates', dup !== lastStatSnapshot.duplicates);
+    pulseMetric('metricInvalid', inv !== lastStatSnapshot.invalid);
+    lastStatSnapshot = { rows_processed: proc, inserted: ins, duplicates: dup, invalid: inv };
+    const total = Math.max(1, ins + dup + inv);
+    const pIns = (ins + dup + inv) ? Math.round((ins / total) * 100) : 0;
+    const pDup = (ins + dup + inv) ? Math.round((dup / total) * 100) : 0;
+    const pInv = (ins + dup + inv) ? Math.max(0, 100 - pIns - pDup) : 0;
+    if (document.getElementById('distBarInserted')) document.getElementById('distBarInserted').style.width = pIns + '%';
+    if (document.getElementById('distBarDup')) document.getElementById('distBarDup').style.width = pDup + '%';
+    if (document.getElementById('distBarInvalid')) document.getElementById('distBarInvalid').style.width = pInv + '%';
+    if (document.getElementById('distPctInserted')) document.getElementById('distPctInserted').textContent = pIns + '%';
+    if (document.getElementById('distPctDup')) document.getElementById('distPctDup').textContent = pDup + '%';
+    if (document.getElementById('distPctInvalid')) document.getElementById('distPctInvalid').textContent = pInv + '%';
+}
+
+function classifyLogSeverity(line) {
+    const lc = String(line || '').toLowerCase();
+    if (lc.includes('error') || lc.includes('failed')) return 'danger';
+    if (lc.includes('invalid') || lc.includes('skip') || lc.includes('dnd') || lc.includes('already exists')) return 'warning';
+    if (lc.includes('insert') || lc.includes('success') || lc.includes('temporary') || lc.includes('main') || lc.includes('both') || lc.includes('approved')) return 'success';
+    return 'info';
+}
+
+function getFilteredLogs() {
+    const query = (document.getElementById('logSearchInput')?.value || '').trim().toLowerCase();
+    return [...latestUploadLogs].reverse().filter(function (line) {
+        const sev = classifyLogSeverity(line);
+        if (activeLogFilter !== 'all' && sev !== activeLogFilter) return false;
+        if (query && !String(line).toLowerCase().includes(query)) return false;
+        return true;
+    });
+}
+
+function applyLogFilters() {
+    const container = document.getElementById('dynamicLogsContainer');
+    const placeholder = document.getElementById('emptyLogsPlaceholder');
+    const copyBtn = document.getElementById('copyLogsBtn');
+    const exportBtn = document.getElementById('exportLogsBtn');
+    if (!container) return;
+
+    const counts = { all: latestUploadLogs.length, danger: 0, warning: 0, success: 0 };
+    latestUploadLogs.forEach(function (line) {
+        const sev = classifyLogSeverity(line);
+        if (counts[sev] !== undefined) counts[sev]++;
+    });
+    if (document.getElementById('lcAll')) document.getElementById('lcAll').textContent = counts.all;
+    if (document.getElementById('lcDanger')) document.getElementById('lcDanger').textContent = counts.danger;
+    if (document.getElementById('lcWarning')) document.getElementById('lcWarning').textContent = counts.warning;
+    if (document.getElementById('lcSuccess')) document.getElementById('lcSuccess').textContent = counts.success;
+
+    const filtered = getFilteredLogs();
+    if (copyBtn) copyBtn.disabled = filtered.length === 0;
+    if (exportBtn) exportBtn.disabled = filtered.length === 0;
+    const badge = document.getElementById('logCountBadge');
+    if (badge) badge.textContent = filtered.length + ' entries';
+
+    if (!latestUploadLogs.length) {
+        if (placeholder) placeholder.style.display = '';
+        container.style.display = 'none';
+        return;
+    }
+    if (placeholder) placeholder.style.display = 'none';
+    container.style.display = 'block';
+
+    if (!filtered.length) {
+        container.innerHTML = '<div class="text-center py-3 fs-xs text-muted">No logs match current filter.</div>';
+        return;
+    }
+    let html = '';
+    filtered.slice(0, 100).forEach(function (l) {
+        const sev = classifyLogSeverity(l);
+        const badgeClass = 'badge-' + (sev === 'danger' ? 'danger' : (sev === 'warning' ? 'warning' : (sev === 'success' ? 'success' : 'info')));
+        html += `<div class="uc-log-item d-flex align-items-start gap-2 fs-xs py-2">
+            <span class="badge ${badgeClass} flex-shrink-0" style="font-size:0.65rem;">${sev.toUpperCase()}</span>
+            <span class="text-secondary lh-sm">${escapeHtml(l)}</span>
+        </div>`;
+    });
+    container.innerHTML = html;
 }
 
 function renderLiveLogs(logs) {
     if (!logs || !logs.length) return;
-    const placeholder = document.getElementById('emptyLogsPlaceholder');
-    if (placeholder) placeholder.style.display = 'none';
-    const container = document.getElementById('dynamicLogsContainer');
-    if (container) {
-        container.style.display = 'block';
-        const badge = document.getElementById('logCountBadge');
-        if (badge) badge.textContent = logs.length + ' entries';
-
-        const reversed = [...logs].reverse().slice(0, 50);
-        let html = '';
-        reversed.forEach(l => {
-            const lc = l.toLowerCase();
-            let sev = 'info';
-            let badgeClass = 'badge-info';
-            if (lc.includes('error') || lc.includes('failed')) { sev = 'danger'; badgeClass = 'badge-danger'; }
-            else if (lc.includes('invalid') || lc.includes('skip') || lc.includes('dnd')) { sev = 'warning'; badgeClass = 'badge-warning'; }
-            else if (lc.includes('insert') || lc.includes('success')) { sev = 'success'; badgeClass = 'badge-success'; }
-            html += `<div class="uc-log-item d-flex align-items-start gap-2 fs-xs py-2">
-                <span class="badge ${badgeClass} flex-shrink-0" style="font-size:0.65rem;">${sev.toUpperCase()}</span>
-                <span class="text-secondary lh-sm">${escapeHtml(l)}</span>
-            </div>`;
-        });
-        container.innerHTML = html;
-    }
+    latestUploadLogs = logs.slice();
+    applyLogFilters();
 }
+
+document.querySelectorAll('[data-log-filter]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        activeLogFilter = this.getAttribute('data-log-filter') || 'all';
+        document.querySelectorAll('[data-log-filter]').forEach(function (b) { b.classList.remove('active'); });
+        this.classList.add('active');
+        applyLogFilters();
+    });
+});
+document.getElementById('logSearchInput')?.addEventListener('input', applyLogFilters);
+document.getElementById('copyLogsBtn')?.addEventListener('click', function () {
+    const lines = getFilteredLogs().join('\n');
+    if (!lines) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(lines).then(function () {
+            showNotification('Copied', 'Visible logs copied to clipboard.', 'success');
+        }).catch(function () {
+            showNotification('Copy failed', 'Please use Export to download logs.', 'warning');
+        });
+    }
+});
+document.getElementById('exportLogsBtn')?.addEventListener('click', function () {
+    const lines = getFilteredLogs().join('\r\n');
+    if (!lines) return;
+    const blob = new Blob([lines], { type: 'text/plain;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'upload_logs.txt';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(a.href);
+});
 
 function updateReadyStrip() {
     const hasFile = fileInput.files && fileInput.files.length > 0;
@@ -2048,8 +2839,66 @@ function checkReadyState() {
     const ready = hasFile && consentAgreed;
     uploadBtn.disabled = !ready;
     if (uploadBtnMobile) uploadBtnMobile.disabled = !ready;
+    const hint = document.getElementById('ctaHint');
+    const mobileCap = document.getElementById('mobileCtaCaption');
+    let hintText = '';
+    if (!hasFile && !consentAgreed) hintText = 'Attach a CSV file and confirm consent to continue';
+    else if (!hasFile) hintText = 'Attach a CSV file to continue';
+    else if (!consentAgreed) hintText = 'Confirm consent checkbox above to continue';
+    if (hint) {
+        hint.textContent = hintText;
+        hint.style.display = hintText ? 'inline' : 'none';
+    }
+    if (mobileCap) {
+        mobileCap.textContent = hintText || (dryRun.checked ? 'Ready to run dry-run simulation' : 'Ready to start import');
+    }
     updateReadyStrip();
 }
+document.querySelectorAll('#uploadReadyStrip [data-focus-target]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        if (this.classList.contains('is-ok')) return;
+        const targetId = this.getAttribute('data-focus-target');
+        const el = document.getElementById(targetId);
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(function () { el.focus(); }, 250);
+    });
+});
+window.addEventListener('beforeunload', function (e) {
+    if (isUploadRunning) {
+        e.preventDefault();
+        e.returnValue = '';
+    }
+});
+
+let globalDragDepth = 0;
+const globalOverlay = document.getElementById('globalDropOverlay');
+window.addEventListener('dragenter', function (e) {
+    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+        globalDragDepth++;
+        if (globalOverlay) globalOverlay.classList.add('is-active');
+    }
+});
+window.addEventListener('dragleave', function () {
+    globalDragDepth = Math.max(0, globalDragDepth - 1);
+    if (globalDragDepth === 0 && globalOverlay) globalOverlay.classList.remove('is-active');
+});
+window.addEventListener('dragover', function (e) {
+    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+        e.preventDefault();
+    }
+});
+window.addEventListener('drop', function (e) {
+    globalDragDepth = 0;
+    if (globalOverlay) globalOverlay.classList.remove('is-active');
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        e.preventDefault();
+        if (!dropZone.contains(e.target)) {
+            fileInput.files = e.dataTransfer.files;
+            onFileSelected(fileInput.files[0]);
+        }
+    }
+});
 terms.addEventListener('change', checkReadyState);
 if (uploadBtnMobile) {
     uploadBtnMobile.addEventListener('click', function () {
@@ -2136,8 +2985,13 @@ document.getElementById('resetUploadBtn').addEventListener('click', function(){
     previewMeta.textContent = '';
     hasHeaderCheckbox.checked = true;
     dryRun.checked = false;
+    updateDryRunModeUI();
     selectTargetDatabase('temporary');
     terms.checked = false;
+    latestUploadLogs = [];
+    lastStatSnapshot = { rows_processed: 0, inserted: 0, duplicates: 0, invalid: 0 };
+    if (document.getElementById('summaryEtaText')) document.getElementById('summaryEtaText').textContent = '';
+    applyLogFilters();
     setStep(1);
     updateSummaryProgress(0, 'Awaiting file upload...');
     showNotification('Reset Completed', 'Upload form cleared and reset to initial state.', 'info');
@@ -2151,11 +3005,45 @@ hasHeaderCheckbox.addEventListener('change', function() {
 });
 
 /* CSV Preview parser */
+const CLIENT_HEADER_ALIASES = {
+    'Name': ['name', 'customer name', 'full name', 'cust name'],
+    'Mobile': ['mobile', 'phone', 'mobile number', 'phone number', 'contact'],
+    'Company': ['company', 'organisation', 'organization', 'company name'],
+    'Package': ['package', 'plan'],
+    'Other Info': ['other info', 'other', 'notes', 'remarks']
+};
+function canonClientHeader(h) {
+    return String(h || '').toLowerCase().replace(/[^a-z0-9 ]+/g, '').trim();
+}
+function mapClientHeader(h) {
+    const c = canonClientHeader(h);
+    for (const [label, alts] of Object.entries(CLIENT_HEADER_ALIASES)) {
+        if (alts.includes(c)) return label;
+    }
+    return null;
+}
+function applyPreviewRowFilter() {
+    document.querySelectorAll('#previewBody tr[data-pv-status]').forEach(function (tr) {
+        const st = tr.getAttribute('data-pv-status');
+        tr.style.display = (activePreviewFilter === 'all' || st === activePreviewFilter) ? '' : 'none';
+    });
+}
+document.querySelectorAll('[data-preview-filter]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        activePreviewFilter = this.getAttribute('data-preview-filter') || 'all';
+        document.querySelectorAll('[data-preview-filter]').forEach(function (b) { b.classList.remove('active'); });
+        this.classList.add('active');
+        applyPreviewRowFilter();
+    });
+});
+
 function handlePreview(file) {
     const reader = new FileReader();
     reader.onload = function(e) {
         const text = e.target.result;
         const rows = parseCSV(text);
+        const headerWarn = document.getElementById('previewHeaderWarn');
+        const previewHead = document.getElementById('previewHead');
         if (rows.length === 0) {
             previewBody.innerHTML = '<tr><td colspan="8" class="text-center fs-xs text-muted py-3">No data rows found</td></tr>';
             previewArea.style.display = 'block';
@@ -2166,13 +3054,54 @@ function handlePreview(file) {
 
         let headerRow = [];
         let dataRows = [];
+        let colMap = { name: 0, mobile: 1, company: 2, package: 3, other: 4 };
 
         if (hasHeaderCheckbox.checked) {
             headerRow = rows[0];
             dataRows = rows.slice(1, Math.min(rows.length, 11));
+            const mappedLabels = headerRow.map(mapClientHeader);
+            colMap = {
+                name: mappedLabels.indexOf('Name'),
+                mobile: mappedLabels.indexOf('Mobile'),
+                company: mappedLabels.indexOf('Company'),
+                package: mappedLabels.indexOf('Package'),
+                other: mappedLabels.indexOf('Other Info')
+            };
+            if (headerWarn) {
+                if (colMap.mobile === -1) {
+                    headerWarn.classList.remove('d-none');
+                    headerWarn.innerHTML = '<i class="bi bi-exclamation-octagon-fill me-1"></i> <strong>Missing Mobile Column:</strong> Could not detect a Mobile/Phone header. Please check your CSV header or toggle off "CSV has header" for positional order.';
+                } else {
+                    headerWarn.classList.add('d-none');
+                    headerWarn.innerHTML = '';
+                }
+            }
+            if (previewHead) {
+                const mkPill = (label, idx) => idx >= 0
+                    ? '<div class="uc-col-map-pill is-mapped">Mapped: ' + escapeHtml(headerRow[idx]) + '</div>'
+                    : (label === 'Mobile'
+                        ? '<div class="uc-col-map-pill is-missing">Missing!</div>'
+                        : '<div class="uc-col-map-pill is-unmapped">Unmapped</div>');
+                previewHead.innerHTML = `<tr>
+                    <th class="uc-sticky-col-1" style="width:38px;">#</th>
+                    <th class="uc-sticky-col-2">Name ${mkPill('Name', colMap.name)}</th>
+                    <th>Mobile (Raw) ${mkPill('Mobile', colMap.mobile)}</th>
+                    <th>Normalized</th>
+                    <th>Status</th>
+                    <th>Company ${mkPill('Company', colMap.company)}</th>
+                    <th>Package ${mkPill('Package', colMap.package)}</th>
+                    <th>Other ${mkPill('Other Info', colMap.other)}</th>
+                </tr>`;
+            }
         } else {
             headerRow = ['Name','Mobile','Company','Package','Other Info'];
             dataRows = rows.slice(0, Math.min(rows.length, 10));
+            if (headerWarn) {
+                headerWarn.classList.remove('d-none');
+                headerWarn.style.background = 'var(--uc-blue-light)';
+                headerWarn.style.color = '#1E40AF';
+                headerWarn.innerHTML = '<i class="bi bi-info-circle-fill me-1"></i> Positional mode: Col 1=Name, 2=Mobile, 3=Company, 4=Package, 5=Other Info.';
+            }
         }
 
         const totalDataRows = hasHeaderCheckbox.checked ? Math.max(0, rows.length - 1) : rows.length;
@@ -2180,10 +3109,14 @@ function handlePreview(file) {
 
         previewBody.innerHTML = '';
         let invalidCount = 0;
+        let validCount = 0;
         for (let i = 0; i < dataRows.length; i++) {
             const r = dataRows[i];
-            const name = r[0] || '';
-            const raw = r[1] || '';
+            const name = colMap.name >= 0 ? (r[colMap.name] || '') : '';
+            const raw = colMap.mobile >= 0 ? (r[colMap.mobile] || '') : '';
+            const company = colMap.company >= 0 ? (r[colMap.company] || '') : '';
+            const pkg = colMap.package >= 0 ? (r[colMap.package] || '') : '';
+            const other = colMap.other >= 0 ? (r[colMap.other] || '') : '';
             let digits = (raw.match(/\d/g) || []).join('');
             if (digits.length === 12 && digits.startsWith('91')) {
                 digits = digits.slice(2);
@@ -2194,21 +3127,33 @@ function handlePreview(file) {
             }
             const norm = digits;
             const valid = /^[6-9]\d{9}$/.test(norm);
+            const wasChanged = valid && norm !== raw.trim();
             if (!valid) invalidCount++;
+            else validCount++;
             const tr = document.createElement('tr');
-            if (!valid) {
-                tr.style.backgroundColor = '#FFF5F5';
-            }
-            tr.innerHTML = `<td class="text-muted fw-semibold">${i + 1}</td>
-                            <td class="fw-medium">${escapeHtml(name) || '<span class="text-muted">--</span>'}</td>
+            tr.setAttribute('data-pv-status', valid ? 'valid' : 'invalid');
+            if (!valid) tr.className = 'uc-preview-row-invalid';
+            const normHtml = norm
+                ? (wasChanged ? `<span class="uc-norm-changed">${escapeHtml(norm)}</span>` : `<code>${escapeHtml(norm)}</code>`)
+                : '<span class="text-muted">--</span>';
+            tr.innerHTML = `<td class="uc-sticky-col-1 text-muted fw-semibold">${i + 1}</td>
+                            <td class="uc-sticky-col-2 fw-medium">${escapeHtml(name) || '<span class="text-muted">--</span>'}</td>
                             <td><code>${escapeHtml(raw)}</code></td>
-                            <td><code>${escapeHtml(norm) || '<span class="text-muted">--</span>'}</code></td>
+                            <td>${normHtml}</td>
                             <td>${valid ? '<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-lg me-1"></i>Valid</span>' : '<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-x-lg me-1"></i>Invalid</span>'}</td>
-                            <td>${escapeHtml(r[2] || '') || '<span class="text-muted">--</span>'}</td>
-                            <td>${escapeHtml(r[3] || '') || '<span class="text-muted">--</span>'}</td>
-                            <td>${escapeHtml(r[4] || '') || '<span class="text-muted">--</span>'}</td>`;
+                            <td>${escapeHtml(company) || '<span class="text-muted">--</span>'}</td>
+                            <td>${escapeHtml(pkg) || '<span class="text-muted">--</span>'}</td>
+                            <td>${escapeHtml(other) || '<span class="text-muted">--</span>'}</td>`;
             previewBody.appendChild(tr);
         }
+        if (document.getElementById('pvCountAll')) document.getElementById('pvCountAll').textContent = dataRows.length;
+        if (document.getElementById('pvCountValid')) document.getElementById('pvCountValid').textContent = validCount;
+        if (document.getElementById('pvCountInvalid')) document.getElementById('pvCountInvalid').textContent = invalidCount;
+        activePreviewFilter = 'all';
+        document.querySelectorAll('[data-preview-filter]').forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-preview-filter') === 'all');
+        });
+        applyPreviewRowFilter();
         previewArea.style.display = 'block';
         previewMeta.innerHTML = `<i class="bi bi-check-circle text-success me-1"></i> Showing first <strong>${dataRows.length}</strong> of <strong>${totalDataRows.toLocaleString()}</strong> rows &bull; Invalid mobiles in preview: <strong>${invalidCount}</strong> &bull; Headers: <code>${escapeHtml(headerRow.join(', '))}</code>`;
 
@@ -2299,7 +3244,11 @@ function showNotification(title, message, type = 'success') {
 }
 
 $(document).on('click', '.close-modal-btn', function() {
+    document.getElementById('uploadModalDialog')?.classList.remove('modal-lg');
     bootstrap.Modal.getInstance(document.getElementById('uploadProgressModal'))?.hide();
+    if (this.id === 'uploadAnotherBtn') {
+        document.getElementById('resetUploadBtn')?.click();
+    }
 });
 
 function updateUploadProgress(percent, message) {
@@ -2350,6 +3299,9 @@ document.getElementById('uploadForm').addEventListener('submit', function(e) {
     const resultDiv = $('#uploadResult');
 
     modal.show();
+    isUploadRunning = true;
+    uploadStartTime = Date.now();
+    document.getElementById('uploadModalDialog')?.classList.remove('modal-lg');
     setModalClosable(false);
     progressBar.css('width', '0%').removeClass('bg-success bg-danger').addClass('bg-primary');
     percentText.text('0%');
@@ -2391,6 +3343,7 @@ document.getElementById('uploadForm').addEventListener('submit', function(e) {
                 if (raw.indexOf('login') !== -1 || raw.indexOf('index') !== -1 && raw.charAt(0) === '<') {
                     friendly = 'Your session may have expired. Please refresh the page and log in again.';
                 }
+                isUploadRunning = false;
                 progressBar.addClass('bg-danger');
                 messageText.text('Upload failed');
                 resultDiv.show().addClass('alert-danger').html('<strong>Error:</strong> ' + escapeUploadHtml(friendly) + '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
@@ -2410,6 +3363,7 @@ document.getElementById('uploadForm').addEventListener('submit', function(e) {
                 }
             } else {
                 const errText = extractUploadError(resp, xhr.status !== 200 ? ('Server error (HTTP ' + xhr.status + ').') : 'Upload failed');
+                isUploadRunning = false;
                 progressBar.addClass('bg-danger');
                 messageText.text('Upload failed');
                 resultDiv.show().addClass('alert-danger').html('<strong>Error:</strong> ' + escapeUploadHtml(errText) + '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
@@ -2421,6 +3375,7 @@ document.getElementById('uploadForm').addEventListener('submit', function(e) {
     };
 
     xhr.onerror = function() {
+        isUploadRunning = false;
         progressBar.addClass('bg-danger');
         messageText.text('Network error');
         resultDiv.show().addClass('alert-danger').html('<strong>Error:</strong> Network error during upload.<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
@@ -2437,23 +3392,70 @@ let currentTaskId = null;
 const MAX_BATCH_RETRIES = 3;
 
 function reviewUploadDuplicates(taskId, rows) {
-    const result = $('#uploadResult').show().removeClass('alert-success alert-danger').addClass('alert-warning').empty();
-    $('#uploadMessage').text('Review Temporary duplicates');
-    result.append($('<p>').text('Choose which duplicate numbers to save in Temporary. Unchecked duplicates will be skipped.'));
-    const list = $('<div class="overflow-auto mb-3" style="max-height: 20rem">').appendTo(result);
+    const dlg = document.getElementById('uploadModalDialog');
+    if (dlg) dlg.classList.add('modal-lg');
+    const result = $('#uploadResult').show().removeClass('alert-success alert-danger alert-warning').addClass('p-0 border-0 bg-transparent').empty();
+    $('#uploadMessage').text(rows.length + ' duplicate number(s) need your decision before continuing.');
+
+    const toolbar = $('<div class="uc-review-toolbar">').appendTo(result);
+    const search = $('<input type="search" class="form-control form-control-sm" style="max-width:210px;" placeholder="Search mobile number...">').appendTo(toolbar);
+    const bulkBtns = $('<div class="d-flex flex-wrap gap-1">').appendTo(toolbar);
+    const selAllBtn = $('<button type="button" class="btn btn-outline-primary btn-sm fs-xs">Select All</button>').appendTo(bulkBtns);
+    const deselAllBtn = $('<button type="button" class="btn btn-outline-secondary btn-sm fs-xs">Deselect All</button>').appendTo(bulkBtns);
+    const multiBtn = $('<button type="button" class="btn btn-outline-warning btn-sm fs-xs">Multi-in-CSV Only</button>').appendTo(bulkBtns);
+
+    const counterPill = $('<div class="fs-xs mb-2 fw-semibold text-secondary">').appendTo(result);
+    const wrap = $('<div class="uc-review-table-wrap mb-3">').appendTo(result);
+    const table = $('<table class="uc-review-table">').appendTo(wrap);
+    $('<thead><tr><th style="width:36px;"></th><th>Mobile</th><th>Temporary</th><th>Main</th><th>In CSV</th><th>Action</th></tr></thead>').appendTo(table);
+    const tbody = $('<tbody>').appendTo(table);
+
     const choices = new Map();
+    const rowEls = [];
     rows.forEach(row => {
         const checkbox = $('<input type="checkbox" class="form-check-input">');
         choices.set(row.mobile, checkbox);
-        const label = $('<label class="d-flex gap-2 py-1">').append(checkbox);
-        label.append($('<span>').text(row.mobile + ' — Temporary: ' + row.temporary + ', Main: ' + row.main + ', incoming: ' + row.incoming));
-        list.append(label);
+        const actionBadge = $('<span class="badge bg-secondary-subtle text-secondary">Skip</span>');
+        const tr = $('<tr>').appendTo(tbody);
+        $('<td>').append(checkbox).appendTo(tr);
+        $('<td>').append($('<code class="fw-semibold">').text(row.mobile)).appendTo(tr);
+        $('<td>').append($('<span class="badge ' + (row.temporary ? 'badge-info' : 'bg-light text-muted border') + '">').text(row.temporary + (row.temporary === 1 ? ' row' : ' rows'))).appendTo(tr);
+        $('<td>').append($('<span class="badge ' + (row.main ? 'badge-info' : 'bg-light text-muted border') + '">').text(row.main + (row.main === 1 ? ' row' : ' rows'))).appendTo(tr);
+        $('<td>').append($('<span class="badge ' + (row.incoming > 1 ? 'badge-warning' : 'bg-light text-muted border') + '">').text(row.incoming + 'x')).appendTo(tr);
+        $('<td>').append(actionBadge).appendTo(tr);
+        checkbox.on('change', updateCounts);
+        rowEls.push({ tr, mobile: String(row.mobile), incoming: Number(row.incoming || 1), checkbox, actionBadge });
     });
-    $('<button type="button" class="btn btn-primary btn-sm">Continue import</button>').appendTo(result).on('click', () => {
+
+    const footer = $('<div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">').appendTo(result);
+    const cancelBtn = $('<button type="button" class="btn btn-outline-secondary btn-sm close-modal-btn">Cancel Import</button>').appendTo(footer);
+    const contBtn = $('<button type="button" class="btn btn-primary btn-sm px-3">Continue Import</button>').appendTo(footer);
+
+    function updateCounts() {
+        let sel = 0;
+        rowEls.forEach(item => {
+            const on = item.checkbox.prop('checked');
+            if (on) sel++;
+            item.actionBadge.attr('class', 'badge ' + (on ? 'badge-success' : 'bg-secondary-subtle text-secondary')).text(on ? 'Save' : 'Skip');
+        });
+        counterPill.text(sel + ' selected to save in Temporary • ' + (rowEls.length - sel) + ' will be skipped');
+        contBtn.text('Continue Import (' + sel + ' selected)');
+    }
+    search.on('input', function () {
+        const q = String(this.value || '').trim();
+        rowEls.forEach(item => item.tr.toggle(!q || item.mobile.includes(q)));
+    });
+    selAllBtn.on('click', () => { rowEls.forEach(i => i.checkbox.prop('checked', true)); updateCounts(); });
+    deselAllBtn.on('click', () => { rowEls.forEach(i => i.checkbox.prop('checked', false)); updateCounts(); });
+    multiBtn.on('click', () => { rowEls.forEach(i => i.checkbox.prop('checked', i.incoming > 1)); updateCounts(); });
+    cancelBtn.on('click', () => { isUploadRunning = false; dlg?.classList.remove('modal-lg'); });
+    contBtn.on('click', () => {
         const decisions = Object.fromEntries(Array.from(choices, ([phone, field]) => [phone, field.prop('checked')]));
+        dlg?.classList.remove('modal-lg');
         result.hide().empty();
         processUploadBatch(taskId, 0, decisions);
     });
+    updateCounts();
 }
 
 function processUploadBatch(task_id, retryCount = 0, decisions = null) {
@@ -2486,22 +3488,58 @@ function processUploadBatch(task_id, retryCount = 0, decisions = null) {
             if (resp.status === 'review') {
                 reviewUploadDuplicates(task_id, resp.review);
             } else if (resp.status === 'complete') {
+                isUploadRunning = false;
+                document.getElementById('uploadModalDialog')?.classList.remove('modal-lg');
+                const elapsedSec = uploadStartTime ? Math.max(1, Math.round((Date.now() - uploadStartTime) / 1000)) : 1;
+                const proc = Number(resp.stats?.rows_processed || resp.processed || 0);
+                const rate = proc > 0 ? Math.round(proc / elapsedSec) : 0;
+                const etaEl = document.getElementById('summaryEtaText');
+                if (etaEl) etaEl.textContent = proc > 0 ? (proc.toLocaleString() + ' rows in ' + elapsedSec + 's (~' + rate + '/s)') : '';
                 progressBar.css('width', '100%').removeClass('bg-primary bg-danger').addClass('bg-success');
                 percentText.text('100%');
-                messageText.text('Import complete!');
-                resultDiv.show().removeClass('alert-danger alert-warning').addClass('alert-success').html('<strong>Success!</strong> ' + (resp.message || 'Import completed') + '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
+                messageText.text('Import complete' + (proc > 0 ? (' — ' + proc.toLocaleString() + ' rows processed in ' + elapsedSec + 's (~' + rate + ' rows/s)') : '!'));
+                const s = resp.stats || {};
+                const mainIns = Number(s.main_inserted || 0);
+                const tempIns = Number(s.temporary_inserted || 0);
+                const skipped = Number(s.duplicates || 0) + Number(s.dnd_skipped || 0);
+                const invalid = Number(s.invalid || 0);
+                const approvedDups = Number(s.approved_duplicates || 0);
+                const completeHtml = (dryRun.checked
+                    ? '<div class="alert alert-info py-2 px-3 fs-xs mb-2 rounded-3"><strong>Dry-Run Complete!</strong> ' + escapeHtml(resp.message || '') + '</div>'
+                    : '<div class="uc-complete-grid">'
+                        + '<div class="uc-complete-stat stat-main"><div class="uc-complete-stat-label">Main Inserted</div><div class="uc-complete-stat-val">' + mainIns.toLocaleString() + '</div></div>'
+                        + '<div class="uc-complete-stat stat-temp"><div class="uc-complete-stat-label">Temp Inserted</div><div class="uc-complete-stat-val">' + tempIns.toLocaleString() + '</div></div>'
+                        + '<div class="uc-complete-stat stat-skip"><div class="uc-complete-stat-label">Skipped / DND</div><div class="uc-complete-stat-val">' + skipped.toLocaleString() + '</div></div>'
+                        + '<div class="uc-complete-stat stat-inv"><div class="uc-complete-stat-label">Invalid</div><div class="uc-complete-stat-val">' + invalid.toLocaleString() + '</div></div>'
+                      + '</div>'
+                      + (approvedDups > 0 ? '<div class="fs-xs text-muted mt-2"><i class="bi bi-info-circle text-primary me-1"></i>' + approvedDups + ' approved duplicate number(s) saved to Temporary Staging.</div>' : ''))
+                    + '<div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top">'
+                        + '<a class="btn btn-primary btn-sm" href="' + escapeHtml(STAGING_DB_URL) + '"><i class="bi bi-shield-check me-1"></i>Open Staging DB</a>'
+                        + '<a class="btn btn-outline-primary btn-sm" href="' + escapeHtml(MAIN_DB_URL) + '"><i class="bi bi-database me-1"></i>Open Main DB</a>'
+                        + '<button type="button" class="btn btn-outline-secondary btn-sm ms-auto close-modal-btn" id="uploadAnotherBtn">Upload Another</button>'
+                      + '</div>';
+                resultDiv.show().removeClass('alert-danger alert-warning alert-success').addClass('p-0 border-0 bg-transparent').html(completeHtml);
                 setModalClosable(true);
                 setStep(5);
                 updateSummaryProgress(100, resp.message || 'Import completed successfully!');
                 showNotification('Upload Complete', resp.message || 'Import completed', 'success');
             } else if (resp.status === 'error') {
+                isUploadRunning = false;
+                document.getElementById('uploadModalDialog')?.classList.remove('modal-lg');
                 progressBar.addClass('bg-danger');
                 messageText.text('Upload failed');
-                resultDiv.show().removeClass('alert-success alert-warning').addClass('alert-danger').html('<strong>Error:</strong> ' + (resp.message || resp.error || 'Unknown error') + '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
+                resultDiv.show().removeClass('alert-success alert-warning').addClass('alert-danger').html('<strong>Error:</strong> ' + escapeHtml(resp.message || resp.error || 'Unknown error') + '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
                 setModalClosable(true);
                 updateSummaryProgress(resp.percent || 0, 'Import halted: ' + (resp.message || resp.error));
                 showNotification('Error', resp.message || resp.error || 'Unknown error', 'danger');
             } else {
+                const etaEl = document.getElementById('summaryEtaText');
+                if (etaEl && uploadStartTime && resp.processed > 0 && resp.total > 0) {
+                    const elapsed = Math.max(0.5, (Date.now() - uploadStartTime) / 1000);
+                    const rate = resp.processed / elapsed;
+                    const rem = Math.max(0, Math.round((resp.total - resp.processed) / Math.max(1, rate)));
+                    etaEl.textContent = '~' + Math.round(rate) + ' rows/s • ~' + rem + 's left';
+                }
                 progressBar.css('width', resp.percent + '%').removeClass('bg-success bg-danger').addClass('bg-primary');
                 percentText.text(resp.percent + '%');
                 messageText.text(resp.message || 'Processing records...');
@@ -2540,6 +3578,7 @@ function processUploadBatch(task_id, retryCount = 0, decisions = null) {
                 }
             } catch (e) {}
 
+            isUploadRunning = false;
             progressBar.addClass('bg-danger');
             messageText.text('Import paused: ' + errMsg);
             resultDiv.show().removeClass('alert-success').addClass('alert-danger').html(

@@ -87,6 +87,9 @@ The remaining workspace tests cover login and daily schema repair and nullable c
 ## Completed Fix (2026-12-16): Add-lead activity log no longer aborts create
 - Creating a lead from the sheet modal failed with `mysqli_stmt_bind_param(): Argument #1 ($statement) must be of type mysqli_stmt, false given` when the activity-log insert could not be prepared. `logActivity()` now skips a failed prepare instead of throwing, and the lead is committed before the log is written.
 
+## Completed Fix (2026-12-23): Upload CSV full visual & UX refresh (Option C)
+- `modules/database/upload_data.php` (presentation/JS only; no backend PHP, SQL, CSRF, consent, batching, or duplicate-decision payload changes): added `[data-bs-theme="dark"]` color token overrides for the page and modals, compact single-line mobile stepper, Dry-Run Simulation visual mode and dynamic CTA label, context banners for all 3 target databases, smart CSV preview with client-side header-mapping pills, `All`/`Valid`/`Invalid` filter chips, normalization diffs, and sticky `#`/`Name` columns, stacked outcome distribution bar with metric pulses and live ETA/throughput, filterable/searchable/copyable/exportable activity logs, wider `modal-lg` duplicate review table with search and bulk actions, 4-stat post-import completion view with direct Staging/Main DB links, clickable readiness strip with inline CTA hint, full-page drag-and-drop overlay, `beforeunload` guard while uploading, and Cold Storage & Archive moved into a collapsed full-width bottom bar.
+
 ## Completed Fix (2026-12-09): Upload CSV page UX refresh
 - `modules/database/upload_data.php`: Sticky import summary column on desktop, fixed step-4 completion bug, readiness checklist before import, mobile sticky **Start Import** bar, quick links to Staging/Main/single-number pages, keyboard-accessible dropzone and destination cards, toast-based validation feedback, example CSV layout moved into Instructions (removed duplicate card).
 
