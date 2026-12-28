@@ -207,7 +207,7 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId): str
             LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT, MAINDATABASE_UPLOAD_DATETIME)
             SELECT CUST_NAME, ?, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO, CALL_DIALED_STATUS,
             CALL_DIALED_TELECALLER, LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT, NOW()
-            FROM $temp WHERE $temp.ID = ? ON DUPLICATE KEY UPDATE ID = $main.ID", 'si', [$mobile, $temporaryId]);
+            FROM $temp WHERE $temp.ID = ? ON DUPLICATE KEY UPDATE ID = ID", 'si', [$mobile, $temporaryId]);
         $created = (int)($insert->insert_id > 0);
         $mainId = (int)stagingQuery($link, "SELECT ID FROM $main WHERE MAINDATABASE_MOBILE = ? FOR UPDATE",
             's', [$mobile])->get_result()->fetch_assoc()['ID'];
@@ -237,7 +237,7 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId): str
         return $created ? 'created' : 'linked';
     } catch (Throwable $e) {
         $link->rollback();
-        error_log('Temporary contact transfer: ' . $e->getMessage());
+        error_log(sprintf('Temporary contact transfer failed (temporary_id=%d, user_id=%d, mobile=%s, db=%s, errno=%d): %s', $temporaryId, $userId, (string)($mobile ?? ''), (string)($link->query('SELECT DATABASE()')->fetch_row()[0] ?? ''), (int)$e->getCode(), $e->getMessage()));
         return 'failed';
     } finally {
         stagingUnlock($link, $lock);
