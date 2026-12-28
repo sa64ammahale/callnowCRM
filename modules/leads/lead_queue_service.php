@@ -694,8 +694,10 @@ function createLeadFromPayload(mysqli $link, array $payload, int $actorId, strin
             mysqli_stmt_execute($stmtMainUpd);
             mysqli_stmt_close($stmtMainUpd);
         } elseif (stagingCounts($link, $cleanMobile)['temporary']) {
-            mysqli_rollback($link);
-            return ['ok' => false, 'code' => 409, 'message' => 'This number is in Temporary. Convert it from its calling record or transfer it to Main first.'];
+            // Leads may be created directly from Temporary calling contacts.
+            // Keep cust_id NULL until the contact is transferred to Main; the
+            // lead's normalized MOBILE remains the stable matching key.
+            $custId = 0;
         } else {
             $stmtMainIns = mysqli_prepare(
                 $link,
