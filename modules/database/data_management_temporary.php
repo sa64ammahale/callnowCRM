@@ -161,6 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $tempTable = tn('TBL_TEMP');
         $transferId = $_POST['transfer_id'] ?? '';
         $counts = array_fill_keys(['created', 'linked', 'deferred', 'failed', 'missing'], 0);
+        $transferErrors = [];
         if ($action === 'transfer_selected') {
             $ids = $_POST['ids'] ?? [];
             $ids = is_array($ids) ? array_values(array_unique(array_filter(array_map('intval', $ids)))) : [];
@@ -175,7 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $transferId = bin2hex(random_bytes(16));
             $_SESSION['contact_transfer'] = [
                 'id' => $transferId, 'upper_id' => (int)$bounds['upper_id'], 'total' => (int)$bounds['total'],
-                'cursor' => 0, 'processed' => 0, 'counts' => $counts,
+                'cursor' => 0, 'processed' => 0, 'counts' => $counts, 'errors' => [],
                 'database' => $link->query('SELECT DATABASE()')->fetch_row()[0],
             ];
             respond_json(['transfer_id' => $transferId, 'total' => (int)$bounds['total'], 'status' => 'started']);
@@ -189,14 +190,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 'ii', [$progress['cursor'], $progress['upper_id']])->get_result();
             $ids = array_column($result->fetch_all(MYSQLI_ASSOC), 'ID');
             $counts = $progress['counts'];
+            $transferErrors = $progress['errors'] ?? [];
         }
 
         foreach ($ids as $id) {
-            $counts[transferStagedContact($link, (int)$id, $current_user_id)]++;
+            $detail = null;
+            try {
+                $outcome = transferStagedContact($link, (int)$id, $current_user_id, $detail);
+            } catch (Throwable $e) {
+                $outcome = 'failed';
+                $detail = [
+                    'temporary_id' => (int)$id,
+                    'database' => (string)($link->query('SELECT DATABASE()')->fetch_row()[0] ?? ''),
+                    'error_code' => (int)$e->getCode(),
+                    'error_type' => get_class($e),
+                    'message' => $e->getMessage(),
+                ];
+                error_log('Temporary contact transfer failed before transaction (temporary_id=' . (int)$id . '): ' . $e->getMessage());
+            }
+            $counts[$outcome]++;
+            if ($outcome === 'failed' && $detail) {
+                $transferErrors[] = $detail;
+            }
         }
 
         $message = "New Main: {$counts['created']} | History linked: {$counts['linked']} | Deferred: {$counts['deferred']} | Failed: {$counts['failed']} | Missing: {$counts['missing']}";
-        $result = ['success' => true, 'affected' => $counts['created'] + $counts['linked'], 'message' => $message] + $counts;
+        $result = ['success' => true, 'affected' => $counts['created'] + $counts['linked'], 'message' => $message,
+            'errors' => $transferErrors] + $counts;
         if ($action === 'transfer_selected') {
             logActivity($link, $current_user_id, 'TRANSFER', $message, '', $tempTable);
             respond_json($result);
@@ -211,6 +231,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $progress['cursor'] = (int)end($ids);
         $progress['processed'] += count($ids);
         $progress['counts'] = $counts;
+        $progress['errors'] = $transferErrors;
         $_SESSION['contact_transfer'] = $progress;
         respond_json(['status' => 'running', 'percent' => min(99, (int)round(100 * $progress['processed'] / $progress['total'])),
             'message' => $message]);
