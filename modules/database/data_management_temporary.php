@@ -511,6 +511,10 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <div id="notifIcon" class="mb-2" style="font-size:2rem;"></div>
                 <h6 id="notifTitle" class="fw-bold mb-1"></h6>
                 <p id="notifMessage" class="text-muted fs-xs mb-3"></p>
+                <details id="notifTransferDebug" class="text-start border rounded p-2 mb-3" style="display:none">
+                    <summary class="small fw-semibold text-danger" style="cursor:pointer">Technical error details (admin)</summary>
+                    <div id="notifTransferDebugContent" class="mt-2 small text-break"></div>
+                </details>
                 <button type="button" class="btn btn-primary btn-sm px-4" data-bs-dismiss="modal">OK</button>
             </div>
         </div>
@@ -741,7 +745,23 @@ $(document).ready(function() {
 
     $('#tempTable tbody').on('change', 'input[type="checkbox"]', updateSelectedCount);
 
-    function showNotification(title, message, type = 'success') {
+    function renderTransferDiagnostics(errors) {
+        if (!Array.isArray(errors) || !errors.length) return '';
+        const items = errors.map(function(err) {
+            return '<div class="border-top pt-2 mt-2">' +
+                '<div><strong>Temporary ID:</strong> ' + escapeHtml(err.temporary_id) + '</div>' +
+                '<div><strong>Database:</strong> ' + escapeHtml(err.database) + '</div>' +
+                '<div><strong>Error code:</strong> ' + escapeHtml(err.error_code) + '</div>' +
+                '<div><strong>Error type:</strong> ' + escapeHtml(err.error_type) + '</div>' +
+                '<div><strong>Description:</strong><pre class="bg-light rounded p-2 mt-1 mb-0 text-wrap">' + escapeHtml(err.message) + '</pre></div>' +
+                '</div>';
+        }).join('');
+        return '<details class="text-start border rounded p-2 mt-2">' +
+            '<summary class="small fw-semibold text-danger" style="cursor:pointer">Technical error details (' + errors.length + ')</summary>' +
+            '<div class="mt-2 small text-break">' + items + '</div></details>';
+    }
+
+    function showNotification(title, message, type = 'success', errors = []) {
         const iconMap = {
             success: '<i class="bi bi-check-circle-fill text-success"></i>',
             danger: '<i class="bi bi-x-circle-fill text-danger"></i>',
@@ -752,6 +772,14 @@ $(document).ready(function() {
         $('#notifIcon').html(icon);
         $('#notifTitle').text(title);
         $('#notifMessage').text(message || '');
+        const debug = $('#notifTransferDebug');
+        if (Array.isArray(errors) && errors.length) {
+            $('#notifTransferDebugContent').html(renderTransferDiagnostics(errors));
+            debug.show();
+        } else {
+            $('#notifTransferDebugContent').empty();
+            debug.hide();
+        }
         new bootstrap.Modal(document.getElementById('notificationModal')).show();
     }
 
@@ -864,7 +892,7 @@ $(document).ready(function() {
         const ids = getSelectedIds();
         $.post(location.href, { action:'transfer_selected', ids: ids, csrf_token: CSRF_TOKEN }, function(resp){
             if (resp.success) {
-                showNotification('Transfer result', resp.message, resp.failed || resp.deferred ? 'warning' : 'success');
+                showNotification('Transfer result', resp.message, resp.failed || resp.deferred ? 'warning' : 'success', resp.errors || []);
                 table.ajax.reload();
                 $('#selectAll').prop('checked', false);
                 updateSelectedCount();
@@ -929,7 +957,8 @@ $(document).ready(function() {
                         percentText.text('100%');
                         messageText.text('Transfer complete!');
                         resultDiv.show().addClass('alert-success').html(
-                            '<strong>Success!</strong> ' + (resp.result?.message || 'All records transferred.') +
+                            '<strong>Transfer finished.</strong> ' + escapeHtml(resp.result?.message || 'All records processed.') +
+                            renderTransferDiagnostics(resp.result?.errors || []) +
                             '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>'
                         );
                         btn.prop('disabled', false).html(originalText);
