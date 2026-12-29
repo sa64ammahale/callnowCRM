@@ -475,6 +475,9 @@ date_default_timezone_set('Asia/Kolkata');
                 if (!isset($existingCols['client_call_id'])) {
                     mysqli_query($link, "ALTER TABLE " . tn('TBL_CALL_LOGS') . " ADD COLUMN client_call_id VARCHAR(128) NULL, ADD COLUMN request_hash CHAR(64) NULL, ADD UNIQUE KEY uniq_user_client_call (user_id, client_call_id)");
                 }
+                if (!isset($existingCols['updated_at'])) {
+                    @mysqli_query($link, "ALTER TABLE " . tn('TBL_CALL_LOGS') . " ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+                }
             }
 
             // Ensure users table has profile_photo and current_calling_db

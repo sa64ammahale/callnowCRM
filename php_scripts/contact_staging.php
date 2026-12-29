@@ -173,6 +173,17 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId, ?arr
 {
     $temp = tn('TBL_TEMP');
     $main = tn('TBL_MAIN');
+    $calls = tn('TBL_CALL_LOGS');
+    static $callsHasUpdatedAt = [];
+    $dbKey = (string)($link->query('SELECT DATABASE()')->fetch_row()[0] ?? '');
+    if (!array_key_exists($dbKey, $callsHasUpdatedAt)) {
+        $colCheck = $link->query("SHOW COLUMNS FROM $calls LIKE 'updated_at'");
+        $callsHasUpdatedAt[$dbKey] = $colCheck && $colCheck->num_rows > 0;
+        if ($colCheck instanceof mysqli_result) {
+            $colCheck->close();
+        }
+    }
+    $preserveUpdatedAt = $callsHasUpdatedAt[$dbKey] ? ', updated_at = updated_at' : '';
     $phoneRow = stagingQuery($link, "SELECT CUST_MOBILE FROM $temp WHERE ID = ?", 'i', [$temporaryId])
         ->get_result()->fetch_assoc();
     $mobile = normalize_indian_phone($phoneRow['CUST_MOBILE'] ?? null);
@@ -229,8 +240,8 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId, ?arr
                 AND ((c.source = 'TEMP' AND c.record_id = ?) OR (h.source_call_id IS NULL AND h.client_contact_id = ?))",
                 'iii', [$mainId, $temporaryId, $temporaryId])->close();
         }
-        stagingQuery($link, "UPDATE $calls SET record_id = ?, client_contact_id = ?, source = 'MAIN',
-            updated_at = updated_at WHERE source = 'TEMP' AND record_id = ?",
+        stagingQuery($link, "UPDATE $calls SET record_id = ?, client_contact_id = ?, source = 'MAIN'$preserveUpdatedAt
+            WHERE source = 'TEMP' AND record_id = ?",
             'iii', [$mainId, $mainId, $temporaryId])->close();
         stagingQuery($link, 'INSERT INTO temporary_contact_transfers
             (temporary_id, main_id, transferred_by, created_main) VALUES (?, ?, ?, ?)',
