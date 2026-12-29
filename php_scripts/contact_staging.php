@@ -169,7 +169,7 @@ function stagingImportContact(mysqli $link, array $contact, string $target, ?boo
     }
 }
 
-function transferStagedContact(mysqli $link, int $temporaryId, int $userId): string
+function transferStagedContact(mysqli $link, int $temporaryId, int $userId, ?array &$errorDetails = null): string
 {
     $temp = tn('TBL_TEMP');
     $main = tn('TBL_MAIN');
@@ -240,7 +240,22 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId): str
         return $created ? 'created' : 'linked';
     } catch (Throwable $e) {
         $link->rollback();
-        error_log('Temporary contact transfer: ' . $e->getMessage());
+        $databaseName = '';
+        try {
+            $databaseResult = $link->query('SELECT DATABASE()');
+            $databaseName = (string)($databaseResult ? ($databaseResult->fetch_row()[0] ?? '') : '');
+        } catch (Throwable $ignored) {
+            $databaseName = 'unavailable';
+        }
+        $errorDetails = [
+            'temporary_id' => $temporaryId,
+            'database' => $databaseName,
+            'error_code' => (int)$e->getCode(),
+            'error_type' => get_class($e),
+            'message' => $e->getMessage(),
+        ];
+        error_log(sprintf('Temporary contact transfer failed (temporary_id=%d, user_id=%d, db=%s, errno=%d, type=%s): %s',
+            $temporaryId, $userId, $databaseName, (int)$e->getCode(), get_class($e), $e->getMessage()));
         return 'failed';
     } finally {
         stagingUnlock($link, $lock);

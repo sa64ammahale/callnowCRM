@@ -1629,8 +1629,11 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $source = strtoupper(trim($input['source'] ?? 'MAIN'));
         $source = in_array($source, ['TEMP', 'TEMPORARY'], true) ? 'TEMP' : 'MAIN';
         $contactCounts = stagingCounts($link, $mobile);
+        // Mobile clients may send the legacy default source=MAIN even when the
+        // selected calling record is still in Temporary. Resolve the actual
+        // source server-side; the TEMP branch below still enforces record ownership.
         if ($source === 'MAIN' && !$contactCounts['main'] && $contactCounts['temporary']) {
-            apiError(409, 'This number is in Temporary. Use its calling record or transfer it to Main first.');
+            $source = 'TEMP';
         }
 
         $dndSql = "SELECT ID, 'MAIN' as src FROM " . tn('TBL_MAIN') . " 

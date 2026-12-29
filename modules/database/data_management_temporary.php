@@ -161,6 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $tempTable = tn('TBL_TEMP');
         $transferId = $_POST['transfer_id'] ?? '';
         $counts = array_fill_keys(['created', 'linked', 'deferred', 'failed', 'missing'], 0);
+        $transferErrors = [];
         if ($action === 'transfer_selected') {
             $ids = $_POST['ids'] ?? [];
             $ids = is_array($ids) ? array_values(array_unique(array_filter(array_map('intval', $ids)))) : [];
@@ -175,7 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $transferId = bin2hex(random_bytes(16));
             $_SESSION['contact_transfer'] = [
                 'id' => $transferId, 'upper_id' => (int)$bounds['upper_id'], 'total' => (int)$bounds['total'],
-                'cursor' => 0, 'processed' => 0, 'counts' => $counts,
+                'cursor' => 0, 'processed' => 0, 'counts' => $counts, 'errors' => [],
                 'database' => $link->query('SELECT DATABASE()')->fetch_row()[0],
             ];
             respond_json(['transfer_id' => $transferId, 'total' => (int)$bounds['total'], 'status' => 'started']);
@@ -189,14 +190,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 'ii', [$progress['cursor'], $progress['upper_id']])->get_result();
             $ids = array_column($result->fetch_all(MYSQLI_ASSOC), 'ID');
             $counts = $progress['counts'];
+            $transferErrors = $progress['errors'] ?? [];
         }
 
         foreach ($ids as $id) {
-            $counts[transferStagedContact($link, (int)$id, $current_user_id)]++;
+            $detail = null;
+            try {
+                $outcome = transferStagedContact($link, (int)$id, $current_user_id, $detail);
+            } catch (Throwable $e) {
+                $outcome = 'failed';
+                $detail = [
+                    'temporary_id' => (int)$id,
+                    'database' => (string)($link->query('SELECT DATABASE()')->fetch_row()[0] ?? ''),
+                    'error_code' => (int)$e->getCode(),
+                    'error_type' => get_class($e),
+                    'message' => $e->getMessage(),
+                ];
+                error_log('Temporary contact transfer failed before transaction (temporary_id=' . (int)$id . '): ' . $e->getMessage());
+            }
+            $counts[$outcome]++;
+            if ($outcome === 'failed' && $detail) {
+                $transferErrors[] = $detail;
+            }
         }
 
         $message = "New Main: {$counts['created']} | History linked: {$counts['linked']} | Deferred: {$counts['deferred']} | Failed: {$counts['failed']} | Missing: {$counts['missing']}";
-        $result = ['success' => true, 'affected' => $counts['created'] + $counts['linked'], 'message' => $message] + $counts;
+        $result = ['success' => true, 'affected' => $counts['created'] + $counts['linked'], 'message' => $message,
+            'errors' => $transferErrors] + $counts;
         if ($action === 'transfer_selected') {
             logActivity($link, $current_user_id, 'TRANSFER', $message, '', $tempTable);
             respond_json($result);
@@ -211,6 +231,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $progress['cursor'] = (int)end($ids);
         $progress['processed'] += count($ids);
         $progress['counts'] = $counts;
+        $progress['errors'] = $transferErrors;
         $_SESSION['contact_transfer'] = $progress;
         respond_json(['status' => 'running', 'percent' => min(99, (int)round(100 * $progress['processed'] / $progress['total'])),
             'message' => $message]);
@@ -490,6 +511,10 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <div id="notifIcon" class="mb-2" style="font-size:2rem;"></div>
                 <h6 id="notifTitle" class="fw-bold mb-1"></h6>
                 <p id="notifMessage" class="text-muted fs-xs mb-3"></p>
+                <details id="notifTransferDebug" class="text-start border rounded p-2 mb-3" style="display:none">
+                    <summary class="small fw-semibold text-danger" style="cursor:pointer">Technical error details (admin)</summary>
+                    <div id="notifTransferDebugContent" class="mt-2 small text-break"></div>
+                </details>
                 <button type="button" class="btn btn-primary btn-sm px-4" data-bs-dismiss="modal">OK</button>
             </div>
         </div>
@@ -720,7 +745,23 @@ $(document).ready(function() {
 
     $('#tempTable tbody').on('change', 'input[type="checkbox"]', updateSelectedCount);
 
-    function showNotification(title, message, type = 'success') {
+    function renderTransferDiagnostics(errors) {
+        if (!Array.isArray(errors) || !errors.length) return '';
+        const items = errors.map(function(err) {
+            return '<div class="border-top pt-2 mt-2">' +
+                '<div><strong>Temporary ID:</strong> ' + escapeHtml(err.temporary_id) + '</div>' +
+                '<div><strong>Database:</strong> ' + escapeHtml(err.database) + '</div>' +
+                '<div><strong>Error code:</strong> ' + escapeHtml(err.error_code) + '</div>' +
+                '<div><strong>Error type:</strong> ' + escapeHtml(err.error_type) + '</div>' +
+                '<div><strong>Description:</strong><pre class="bg-light rounded p-2 mt-1 mb-0 text-wrap">' + escapeHtml(err.message) + '</pre></div>' +
+                '</div>';
+        }).join('');
+        return '<details class="text-start border rounded p-2 mt-2">' +
+            '<summary class="small fw-semibold text-danger" style="cursor:pointer">Technical error details (' + errors.length + ')</summary>' +
+            '<div class="mt-2 small text-break">' + items + '</div></details>';
+    }
+
+    function showNotification(title, message, type = 'success', errors = []) {
         const iconMap = {
             success: '<i class="bi bi-check-circle-fill text-success"></i>',
             danger: '<i class="bi bi-x-circle-fill text-danger"></i>',
@@ -731,6 +772,14 @@ $(document).ready(function() {
         $('#notifIcon').html(icon);
         $('#notifTitle').text(title);
         $('#notifMessage').text(message || '');
+        const debug = $('#notifTransferDebug');
+        if (Array.isArray(errors) && errors.length) {
+            $('#notifTransferDebugContent').html(renderTransferDiagnostics(errors));
+            debug.show();
+        } else {
+            $('#notifTransferDebugContent').empty();
+            debug.hide();
+        }
         new bootstrap.Modal(document.getElementById('notificationModal')).show();
     }
 
@@ -843,7 +892,7 @@ $(document).ready(function() {
         const ids = getSelectedIds();
         $.post(location.href, { action:'transfer_selected', ids: ids, csrf_token: CSRF_TOKEN }, function(resp){
             if (resp.success) {
-                showNotification('Transfer result', resp.message, resp.failed || resp.deferred ? 'warning' : 'success');
+                showNotification('Transfer result', resp.message, resp.failed || resp.deferred ? 'warning' : 'success', resp.errors || []);
                 table.ajax.reload();
                 $('#selectAll').prop('checked', false);
                 updateSelectedCount();
@@ -908,7 +957,8 @@ $(document).ready(function() {
                         percentText.text('100%');
                         messageText.text('Transfer complete!');
                         resultDiv.show().addClass('alert-success').html(
-                            '<strong>Success!</strong> ' + (resp.result?.message || 'All records transferred.') +
+                            '<strong>Transfer finished.</strong> ' + escapeHtml(resp.result?.message || 'All records processed.') +
+                            renderTransferDiagnostics(resp.result?.errors || []) +
                             '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>'
                         );
                         btn.prop('disabled', false).html(originalText);
