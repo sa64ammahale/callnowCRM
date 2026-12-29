@@ -1026,8 +1026,9 @@ function callingPhoneExpression(mysqli $link, string $table, string $alias, stri
 
 function callingHasUnusedNumbers(mysqli $link, ?string $phone = null): bool
 {
+    $blocked = $phone === null ? callingBlockedUnusedPhones($link, null, null) : null;
     foreach (['TEMP', 'MAIN'] as $source) {
-        if (queryUnusedCallingNumbers($link, $source, 1, $phone) !== []) {
+        if (queryUnusedCallingNumbers($link, $source, 1, $phone, null, [], $blocked) !== []) {
             return true;
         }
     }
@@ -1252,14 +1253,14 @@ function callingBlockedUnusedPhones(mysqli $link, ?string $phone = null, ?int $c
     return $blocked;
 }
 
-function queryUnusedCallingNumbers(mysqli $link, string $source, int $limit, ?string $phone = null, ?int $caller = null, array $excludedPhones = []): array
+function queryUnusedCallingNumbers(mysqli $link, string $source, int $limit, ?string $phone = null, ?int $caller = null, array $excludedPhones = [], ?array $preloadedBlocked = null): array
 {
     if ($limit <= 0) {
         return [];
     }
     [$table, $mobile, $status, $uploaded] = callingContactSource($source);
     $number = callingPhoneExpression($link, $table, 'c', $mobile);
-    $blocked = callingBlockedUnusedPhones($link, $phone, $caller);
+    $blocked = $preloadedBlocked ?? callingBlockedUnusedPhones($link, $phone, $caller);
     foreach ($excludedPhones as $ep) {
         $norm = normalize_indian_phone($ep);
         if ($norm !== null) {
@@ -1401,10 +1402,11 @@ function queryWaterfallP1(mysqli $link, int $userId, int $limit, array $excluded
 function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excludedPhones): array
 {
     $candidates = [];
+    $blocked = callingBlockedUnusedPhones($link, null, $userId);
     foreach (['TEMP', 'MAIN'] as $source) {
         while (count($candidates) < $limit) {
             $needed = $limit - count($candidates);
-            $rows = queryUnusedCallingNumbers($link, $source, $needed, null, $userId, $excludedPhones);
+            $rows = queryUnusedCallingNumbers($link, $source, $needed, null, $userId, $excludedPhones, $blocked);
             foreach ($rows as $row) {
                 $phone = $row['phone_number_10'];
                 if (in_array($phone, $excludedPhones, true)) continue;
@@ -1432,45 +1434,93 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
     return queryCallingRetries($link, $userId, $limit, $excludedPhones, 'P3');
 }
 
+function callingRetryBlockedPhones(mysqli $link, int $userId): array
+{
+    $blocked = [];
+    $dnd = tn('TBL_DND_REGISTRY');
+    $leads = tn('TBL_LEADS');
+    $main = tn('TBL_MAIN');
+
+    $addPhone = static function (?string $raw) use (&$blocked): void {
+        $norm = normalize_indian_phone($raw);
+        if ($norm !== null) {
+            $blocked[$norm] = true;
+        }
+    };
+
+    $res = $link->query("SELECT phone_number FROM $dnd");
+    if ($res) {
+        while ($r = $res->fetch_row()) {
+            $addPhone($r[0] ?? null);
+        }
+        $res->close();
+    }
+
+    $res = $link->query("SELECT ld.MOBILE, mx.MAINDATABASE_MOBILE FROM $leads ld LEFT JOIN $main mx ON mx.ID = ld.cust_id");
+    if ($res) {
+        while ($r = $res->fetch_row()) {
+            $addPhone($r[0] ?? null);
+            $addPhone($r[1] ?? null);
+        }
+        $res->close();
+    }
+
+    $stmt = $link->prepare("SELECT DISTINCT phone_number_10 FROM lead_reservations WHERE
+        state IN ('RESERVED', 'DIALING')
+        OR (state = 'COMPLETED' AND completed_at >= NOW() - INTERVAL 4 HOUR)
+        OR (telecaller_id = ? AND (reserved_at >= NOW() - INTERVAL 24 HOUR
+        OR dialing_started_at > NOW() - INTERVAL 48 HOUR
+        OR (state = 'SKIPPED' AND reserved_at >= NOW() - INTERVAL 90 DAY)))");
+    if ($stmt) {
+        foreach (callingQueryRows($stmt, 'i', [$userId]) as $r) {
+            $addPhone($r['phone_number_10'] ?? null);
+        }
+    }
+
+    return $blocked;
+}
+
 function queryCallingRetries(mysqli $link, int $userId, int $limit, array $excludedPhones, string $tier): array
 {
     $candidates = [];
     $pageSize = max(150, $limit * 10);
     $followups = tn('TBL_LEAD_FOLLOWUPS');
-    $dnd = tn('TBL_DND_REGISTRY');
+    $blocked = callingRetryBlockedPhones($link, $userId);
+    foreach ($excludedPhones as $ep) {
+        $norm = normalize_indian_phone($ep);
+        if ($norm !== null) {
+            $blocked[$norm] = true;
+        }
+    }
+
     foreach (['TEMP', 'MAIN'] as $source) {
         [$table, $mobile, $status] = callingContactSource($source);
-        $number = callingPhoneExpression($link, $table, 'c', $mobile);
         $eligible = $tier === 'P2'
             ? "c.LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 90 DAY
                 AND c.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 4 HOUR
                 AND c.$status IN ('Ringing', 'Busy', 'Switch Off', 'Not Reachable', 'Call Later', 'Callback / Busy', 'Callback/ Busy')"
             : "c.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 90 DAY
                 AND (c.$status IS NULL OR c.$status NOT IN ('Lead', 'Interested', 'Enquiry', 'Sanctioned', 'Disbursed', 'Login', 'Do Not Call', 'DND', 'Wrong Number', 'Not Interested', 'Lost', 'Rejected'))";
-        $converted = crmConvertedPhoneSql($number);
-        $sql = "SELECT c.ID, c.LAST_DIALED_DATE_TIME, $number AS phone_number_10 FROM $table c
+        $sql = "SELECT c.ID, c.LAST_DIALED_DATE_TIME, c.$mobile AS raw_mobile FROM $table c
             WHERE $eligible
             AND (c.LAST_DIALED_DATE_TIME, c.ID) > (?, ?)
-            AND $number REGEXP '^[6-9][0-9]{9}$'
             AND (c.BATCH_ASSIGNED_AT IS NULL OR c.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
             AND NOT EXISTS (SELECT 1 FROM $followups f WHERE f.status = 'OPEN' AND f.client_contact_id = c.ID AND f.contact_source = '$source')
-            AND NOT EXISTS (SELECT 1 FROM $dnd d WHERE d.phone_number COLLATE utf8mb4_general_ci = $number COLLATE utf8mb4_general_ci)
-            AND NOT EXISTS (SELECT 1 FROM lead_reservations r WHERE r.phone_number_10 = $number AND (
-                r.state IN ('RESERVED', 'DIALING') OR (r.telecaller_id = ? AND (r.reserved_at >= NOW() - INTERVAL 24 HOUR
-                OR r.dialing_started_at > NOW() - INTERVAL 48 HOUR OR (r.state = 'SKIPPED' AND r.reserved_at >= NOW() - INTERVAL 90 DAY)))
-            ))
-            AND $converted
             ORDER BY c.LAST_DIALED_DATE_TIME, c.ID LIMIT ?";
         $lastDialed = '1000-01-01 00:00:00';
         $lastId = 0;
         do {
-            $rows = callingQueryRows($link->prepare($sql), 'siii', [$lastDialed, $lastId, $userId, $pageSize]);
+            $stmt = $link->prepare($sql);
+            if (!$stmt) {
+                break;
+            }
+            $rows = callingQueryRows($stmt, 'sii', [$lastDialed, $lastId, $pageSize]);
             foreach ($rows as $row) {
                 $lastDialed = $row['LAST_DIALED_DATE_TIME'];
                 $lastId = (int)$row['ID'];
-                $phone = $row['phone_number_10'];
-                if (in_array($phone, $excludedPhones, true)) continue;
-                $excludedPhones[] = $phone;
+                $phone = normalize_indian_phone($row['raw_mobile'] ?? null);
+                if ($phone === null || isset($blocked[$phone])) continue;
+                $blocked[$phone] = true;
                 if (isPhoneReservedOrDnd($link, $phone, $userId) || !callingRetryAllowed($link, $phone, $userId)) continue;
                 $candidates[] = [
                     'source' => $source,
