@@ -2826,7 +2826,7 @@ $lsUnit = static function (array $summary, string $key): string {
             renderExpandField('Company', esc(row.company_name || '—')) +
             renderExpandField('Location', esc(row.login_location || '—')) +
             renderExpandField('Login date', esc(row.login_date || '—')) +
-            renderExpandField('Sheet date', esc(row.sheet_date || '—')) +
+            renderExpandField('Entry Added Date', esc(row.sheet_date || '—')) +
             '</dl>';
 
         var colB = '<dl class="ls-expand-col">' +

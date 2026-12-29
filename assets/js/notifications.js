@@ -46,7 +46,7 @@
             return link;
         }
         node.className = 'notice-entry' + (item.read ? '' : ' is-unread');
-        const icons = {followup:'calendar-event', lead:'briefcase', profile:'person', announcement:'megaphone', performance:'bar-chart', database:'database'};
+        const icons = {followup:'calendar-event', lead:'briefcase', profile:'person', announcement:'megaphone', performance:'bar-chart', database:'database', calling_inventory:'database'};
         const glyph = element('span','','notice-icon');
         glyph.append(element('i','','bi bi-'+(icons[item.category] || 'bell')));
         glyph.setAttribute('aria-hidden','true');

@@ -10,7 +10,10 @@ include __DIR__.'/php_scripts/header.php';
     <div class="notice-panel"><div class="notice-toolbar">
     <select id="noticeView" class="form-select w-auto" aria-label="Inbox view"><option value="">Inbox</option><option value="unread">Unread</option><option value="archived">Archived</option></select>
     <select id="noticeCategory" class="form-select w-auto" aria-label="Category"><option value="">All categories</option>
-    <?php foreach (['profile'=>'Profile','lead'=>'Leads','followup'=>'Follow-ups','announcement'=>'Announcements','performance'=>'Performance','database'=>'Calling database'] as $key=>$label): if ($key==='database' && (!(isAdmin() || isSuperAdmin()) || !can('manage_database'))) continue; ?>
+    <?php foreach (['profile'=>'Profile','lead'=>'Leads','followup'=>'Follow-ups','announcement'=>'Announcements','performance'=>'Performance','calling_inventory'=>'Unused calling data','database'=>'Calling database'] as $key=>$label):
+        if ($key === 'database' && (!(isAdmin() || isSuperAdmin()) || !can('manage_database'))) continue;
+        if ($key === 'calling_inventory' && !in_array(USER_ROLE, ['Manager', 'Admin', 'Super Admin'], true)) continue;
+    ?>
     <option value="<?= $key ?>"><?= $label ?></option><?php endforeach; ?></select>
     <button id="noticeReadAll" class="btn btn-link ms-auto">Mark all as read</button></div>
     <div id="noticeList" class="list-group list-group-flush" aria-live="polite"></div>

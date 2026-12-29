@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../../php_scripts/api_auth.php';
 require_once __DIR__ . '/../../../php_scripts/engagement_engine.php';
+require_once __DIR__ . '/../../../php_scripts/lead_distribution_engine.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -130,11 +131,7 @@ if (!in_array($rawSource, ['MAIN', 'TEMP', 'TEMPORARY'], true)) {
 $source = ($rawSource === 'TEMPORARY' || $rawSource === 'TEMP') ? 'TEMP' : 'MAIN';
 $rawCallStatus = trim($input['call_status']);
 if ($rawCallStatus === '') apiError(400, 'Call status is required');
-$rawStatusLow = strtolower($rawCallStatus);
-$isDnd = in_array($rawStatusLow, ['dnd', 'do not call', 'dnc', 'dnd number', 'do not disturb', 'do_not_call', 'do_not_disturb', 'not_connected_dnd'])
-    || str_contains($rawStatusLow, 'dnd')
-    || str_contains($rawStatusLow, 'disturb')
-    || str_contains($rawStatusLow, 'not call');
+$isDnd = isDndCallStatus($rawCallStatus);
 $callStatus = $isDnd ? 'Do Not Call' : $rawCallStatus;
 
 $callDuration = isset($input['call_duration']) ? (int)$input['call_duration'] : (isset($input['duration_seconds']) ? (int)$input['duration_seconds'] : 0);
@@ -185,9 +182,13 @@ if ($saved = $replay()) apiSuccess($saved);
 if ($source === 'TEMP') {
     ensureContactStagingSchema($link);
 }
+if (!acquireTenantAllocLock($link)) {
+    apiError(503, 'Server busy saving calls. Please retry.');
+}
+$notifyCallingExhaustion = false;
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-$link->begin_transaction();
 try {
+$link->begin_transaction();
 
 // Verify record exists and get customer phone number
 if ($source === 'TEMP') {
@@ -225,6 +226,8 @@ if (!$record) {
 $targetMobile = (string)($source === 'TEMP' ? ($record['CUST_MOBILE'] ?? '') : ($record['MAINDATABASE_MOBILE'] ?? ''));
 $cleanTargetMobile = preg_replace('/\D/', '', $targetMobile);
 if (strlen($cleanTargetMobile) > 10) $cleanTargetMobile = substr($cleanTargetMobile, -10);
+$wasUnused = $lateTemporaryId === null && !$isDnd && (normalize_indian_phone($cleanTargetMobile) !== null)
+    && callingHasUnusedNumbers($link, $cleanTargetMobile);
 
 if ($cleanTargetMobile !== '') {
     $qDndCheck = $link->prepare("SELECT id FROM " . tn('TBL_DND_REGISTRY') . " WHERE phone_number = ? LIMIT 1");
@@ -429,9 +432,9 @@ if (empty($bucketUuid)) {
 $matchedResId = null;
 
 if (!empty($reservationToken)) {
-    $qRes = $link->prepare("SELECT id, batch_uuid FROM lead_reservations WHERE reservation_token = ? LIMIT 1");
+    $qRes = $link->prepare("SELECT id, batch_uuid FROM lead_reservations WHERE reservation_token = ? AND telecaller_id = ? AND phone_number_10 = ? LIMIT 1");
     if ($qRes) {
-        $qRes->bind_param('s', $reservationToken);
+        $qRes->bind_param('sis', $reservationToken, $userId, $cleanTargetMobile);
         $qRes->execute();
         $rRow = $qRes->get_result()->fetch_assoc();
         $qRes->close();
@@ -441,9 +444,9 @@ if (!empty($reservationToken)) {
         }
     }
 } elseif (!empty($bucketUuid)) {
-    $qRes = $link->prepare("SELECT id FROM lead_reservations WHERE batch_uuid = ? AND lead_id = ? AND source = ? LIMIT 1");
+    $qRes = $link->prepare("SELECT id FROM lead_reservations WHERE batch_uuid = ? AND lead_id = ? AND source = ? AND telecaller_id = ? LIMIT 1");
     if ($qRes) {
-        $qRes->bind_param('sis', $bucketUuid, $recordId, $source);
+        $qRes->bind_param('sisi', $bucketUuid, $recordId, $source, $userId);
         $qRes->execute();
         $rRow = $qRes->get_result()->fetch_assoc();
         $qRes->close();
@@ -454,14 +457,12 @@ if (!empty($reservationToken)) {
 }
 
 if ($matchedResId !== null) {
-    $upRes = $link->prepare("UPDATE lead_reservations SET state = 'COMPLETED', completed_at = NOW(), call_log_id = ?, client_call_id = ? WHERE id = ?");
-    if ($upRes) {
-        $upRes->bind_param('isi', $logId, $clientCallId, $matchedResId);
-        $upRes->execute();
-        $upRes->close();
-    }
+    completeCallingReservation($link, $matchedResId, $userId, $logId, $clientCallId);
 }
 
+if ($wasUnused) {
+    $notifyCallingExhaustion = queueCallingExhaustionAlert($link, 'log:' . $logId);
+}
 $link->commit();
 } catch (Throwable $e) {
     $link->rollback();
@@ -469,6 +470,11 @@ $link->commit();
     error_log('Call submission failed: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     $errMsg = (defined('APP_DEBUG') && APP_DEBUG) ? ('Unable to save call result: ' . $e->getMessage()) : 'Unable to save call result';
     apiError(500, $errMsg);
+} finally {
+    releaseTenantAllocLock($link);
+}
+if ($notifyCallingExhaustion) {
+    publishCallingExhaustionAlerts($link);
 }
 
 // Calculate real-time telecaller engagement & XP awards
