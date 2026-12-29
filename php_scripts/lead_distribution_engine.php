@@ -1138,31 +1138,143 @@ function callingSavedBatchPayload(mysqli $link, array $rows, int $userId): array
     return $payload;
 }
 
-function queryUnusedCallingNumbers(mysqli $link, string $source, int $limit, ?string $phone = null, ?int $caller = null, array $excludedPhones = []): array
+function callingBlockedUnusedPhones(mysqli $link, ?string $phone = null, ?int $caller = null): array
 {
-    [$table, $mobile, $status, $uploaded] = callingContactSource($source);
-    $number = callingPhoneExpression($link, $table, 'c', $mobile);
+    $blocked = [];
     $dnd = tn('TBL_DND_REGISTRY');
+    $leads = tn('TBL_LEADS');
+    $main = tn('TBL_MAIN');
     $followups = tn('TBL_LEAD_FOLLOWUPS');
     $calls = tn('TBL_CALL_LOGS');
+
+    $addPhone = static function (?string $raw) use (&$blocked): void {
+        $norm = normalize_indian_phone($raw);
+        if ($norm !== null) {
+            $blocked[$norm] = true;
+        }
+    };
+
+    if ($phone !== null) {
+        $stmt = $link->prepare("SELECT 1 FROM $dnd WHERE phone_number = ? LIMIT 1");
+        if ($stmt && callingQueryRows($stmt, 's', [$phone]) !== []) {
+            return [$phone => true];
+        }
+        $stmt = $link->prepare("SELECT 1 FROM $leads ld
+            LEFT JOIN $main mx ON mx.ID = ld.cust_id
+            WHERE (ld.MOBILE IS NOT NULL AND TRIM(ld.MOBILE) <> '' AND RIGHT(REGEXP_REPLACE(ld.MOBILE, '[^0-9]', ''), 10) = ?)
+               OR (mx.MAINDATABASE_MOBILE IS NOT NULL AND TRIM(mx.MAINDATABASE_MOBILE) <> '' AND RIGHT(REGEXP_REPLACE(mx.MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ?)
+            LIMIT 1");
+        if ($stmt && callingQueryRows($stmt, 'ss', [$phone, $phone]) !== []) {
+            return [$phone => true];
+        }
+        if ($caller === null) {
+            $stmt = $link->prepare("SELECT 1 FROM lead_reservations WHERE phone_number_10 = ? AND (dialing_started_at IS NOT NULL OR state = 'COMPLETED') LIMIT 1");
+            if ($stmt && callingQueryRows($stmt, 's', [$phone]) !== []) {
+                return [$phone => true];
+            }
+        } else {
+            $stmt = $link->prepare("SELECT 1 FROM lead_reservations WHERE phone_number_10 = ? AND (
+                dialing_started_at IS NOT NULL OR state IN ('COMPLETED', 'RESERVED', 'DIALING')
+                OR (telecaller_id = ? AND (reserved_at >= NOW() - INTERVAL 24 HOUR
+                OR (state = 'SKIPPED' AND reserved_at >= NOW() - INTERVAL 90 DAY)))
+            ) LIMIT 1");
+            if ($stmt && callingQueryRows($stmt, 'si', [$phone, $caller]) !== []) {
+                return [$phone => true];
+            }
+        }
+        foreach (['TEMP', 'MAIN'] as $otherSource) {
+            [$otherTable, $otherMobile] = callingContactSource($otherSource);
+            $otherNumber = callingPhoneExpression($link, $otherTable, 'o', $otherMobile);
+            $stmt = $link->prepare("SELECT 1 FROM $otherTable o WHERE $otherNumber = ? AND (
+                o.LAST_DIALED_DATE_TIME IS NOT NULL OR o.CALL_COUNT > 0
+                OR EXISTS (SELECT 1 FROM $calls cl WHERE cl.record_id = o.ID AND cl.source = '$otherSource')
+                OR EXISTS (SELECT 1 FROM $followups f WHERE f.client_contact_id = o.ID AND f.contact_source = '$otherSource' AND f.status = 'OPEN')
+            ) LIMIT 1");
+            if ($stmt && callingQueryRows($stmt, 's', [$phone]) !== []) {
+                return [$phone => true];
+            }
+        }
+        return [];
+    }
+
+    $res = $link->query("SELECT phone_number FROM $dnd");
+    if ($res) {
+        while ($r = $res->fetch_row()) {
+            $addPhone($r[0] ?? null);
+        }
+        $res->close();
+    }
+
+    $res = $link->query("SELECT ld.MOBILE, mx.MAINDATABASE_MOBILE FROM $leads ld LEFT JOIN $main mx ON mx.ID = ld.cust_id");
+    if ($res) {
+        while ($r = $res->fetch_row()) {
+            $addPhone($r[0] ?? null);
+            $addPhone($r[1] ?? null);
+        }
+        $res->close();
+    }
+
+    if ($caller === null) {
+        $res = $link->query("SELECT DISTINCT phone_number_10 FROM lead_reservations WHERE dialing_started_at IS NOT NULL OR state = 'COMPLETED'");
+        if ($res) {
+            while ($r = $res->fetch_row()) {
+                $addPhone($r[0] ?? null);
+            }
+            $res->close();
+        }
+    } else {
+        $stmt = $link->prepare("SELECT DISTINCT phone_number_10 FROM lead_reservations WHERE
+            dialing_started_at IS NOT NULL OR state IN ('COMPLETED', 'RESERVED', 'DIALING')
+            OR (telecaller_id = ? AND (reserved_at >= NOW() - INTERVAL 24 HOUR
+            OR (state = 'SKIPPED' AND reserved_at >= NOW() - INTERVAL 90 DAY)))");
+        if ($stmt) {
+            foreach (callingQueryRows($stmt, 'i', [$caller]) as $r) {
+                $addPhone($r['phone_number_10'] ?? null);
+            }
+        }
+    }
+
+    foreach (['TEMP', 'MAIN'] as $otherSource) {
+        [$otherTable, $otherMobile] = callingContactSource($otherSource);
+        $otherNumber = callingPhoneExpression($link, $otherTable, 'o', $otherMobile);
+        $res = $link->query("SELECT $otherNumber AS phone FROM $otherTable o WHERE
+            o.LAST_DIALED_DATE_TIME IS NOT NULL OR o.CALL_COUNT > 0
+            OR EXISTS (SELECT 1 FROM $calls cl WHERE cl.record_id = o.ID AND cl.source = '$otherSource')
+            OR EXISTS (SELECT 1 FROM $followups f WHERE f.client_contact_id = o.ID AND f.contact_source = '$otherSource' AND f.status = 'OPEN')");
+        if ($res) {
+            while ($r = $res->fetch_row()) {
+                $addPhone($r[0] ?? null);
+            }
+            $res->close();
+        }
+    }
+
+    return $blocked;
+}
+
+function queryUnusedCallingNumbers(mysqli $link, string $source, int $limit, ?string $phone = null, ?int $caller = null, array $excludedPhones = []): array
+{
+    if ($limit <= 0) {
+        return [];
+    }
+    [$table, $mobile, $status, $uploaded] = callingContactSource($source);
+    $number = callingPhoneExpression($link, $table, 'c', $mobile);
+    $blocked = callingBlockedUnusedPhones($link, $phone, $caller);
+    foreach ($excludedPhones as $ep) {
+        $norm = normalize_indian_phone($ep);
+        if ($norm !== null) {
+            $blocked[$norm] = true;
+        }
+    }
+    if ($phone !== null && isset($blocked[$phone])) {
+        return [];
+    }
+
     $where = [
         "(c.$status IS NULL OR c.$status IN ('', 'Not Called', 'Pending'))",
         'c.LAST_DIALED_DATE_TIME IS NULL',
         'COALESCE(c.CALL_COUNT, 0) = 0',
-        "$number REGEXP '^[6-9][0-9]{9}$'",
-        "NOT EXISTS (SELECT 1 FROM $dnd d WHERE d.phone_number COLLATE utf8mb4_general_ci = $number COLLATE utf8mb4_general_ci)",
-        crmConvertedPhoneSql($number),
-        "NOT EXISTS (SELECT 1 FROM lead_reservations r WHERE r.phone_number_10 = $number AND (r.dialing_started_at IS NOT NULL OR r.state = 'COMPLETED'))",
     ];
-    foreach (['TEMP', 'MAIN'] as $otherSource) {
-        [$otherTable, $otherMobile] = callingContactSource($otherSource);
-        $otherNumber = callingPhoneExpression($link, $otherTable, 'o', $otherMobile);
-        $where[] = "NOT EXISTS (SELECT 1 FROM $otherTable o WHERE $otherNumber = $number AND (
-            o.LAST_DIALED_DATE_TIME IS NOT NULL OR o.CALL_COUNT > 0
-            OR EXISTS (SELECT 1 FROM $calls cl WHERE cl.record_id = o.ID AND cl.source = '$otherSource')
-            OR EXISTS (SELECT 1 FROM $followups f WHERE f.client_contact_id = o.ID AND f.contact_source = '$otherSource' AND f.status = 'OPEN')
-        ))";
-    }
     $types = '';
     $params = [];
     if ($phone !== null) {
@@ -1172,26 +1284,42 @@ function queryUnusedCallingNumbers(mysqli $link, string $source, int $limit, ?st
     }
     if ($caller !== null) {
         $where[] = "(c.BATCH_ASSIGNED_AT IS NULL OR c.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)";
-        $where[] = "NOT EXISTS (SELECT 1 FROM lead_reservations r WHERE r.phone_number_10 = $number AND (
-            r.state IN ('RESERVED', 'DIALING') OR (r.telecaller_id = ? AND (r.reserved_at >= NOW() - INTERVAL 24 HOUR
-            OR (r.state = 'SKIPPED' AND r.reserved_at >= NOW() - INTERVAL 90 DAY)))
-        ))";
-        $types .= 'i';
-        $params[] = $caller;
-    }
-    if ($excludedPhones !== []) {
-        $placeholders = implode(', ', array_fill(0, count($excludedPhones), '?'));
-        $where[] = "$number NOT IN ($placeholders)";
-        $types .= str_repeat('s', count($excludedPhones));
-        array_push($params, ...$excludedPhones);
     }
     $whereSql = implode(' AND ', $where);
     $order = $caller === null ? '' : "ORDER BY c.$uploaded, c.ID";
-    $stmt = $link->prepare("SELECT c.ID AS lead_id, $number AS phone_number_10 FROM $table c
-        WHERE $whereSql $order LIMIT ?");
-    $types .= 'i';
-    $params[] = $limit;
-    return callingQueryRows($stmt, $types, $params);
+    $results = [];
+    $offset = 0;
+    $chunkSize = $phone !== null ? $limit : max(100, min(1000, $limit * 10));
+
+    while (count($results) < $limit) {
+        $sql = "SELECT c.ID AS lead_id, c.$mobile AS raw_mobile FROM $table c WHERE $whereSql $order LIMIT ? OFFSET ?";
+        $stmt = $link->prepare($sql);
+        if (!$stmt) {
+            break;
+        }
+        $rows = callingQueryRows($stmt, $types . 'ii', array_merge($params, [$chunkSize, $offset]));
+        if ($rows === []) {
+            break;
+        }
+        foreach ($rows as $row) {
+            $p = normalize_indian_phone($row['raw_mobile'] ?? null);
+            if ($p === null || isset($blocked[$p])) {
+                continue;
+            }
+            $results[] = [
+                'lead_id' => (int)$row['lead_id'],
+                'phone_number_10' => $p,
+            ];
+            if (count($results) >= $limit) {
+                break;
+            }
+        }
+        if (count($rows) < $chunkSize) {
+            break;
+        }
+        $offset += $chunkSize;
+    }
+    return $results;
 }
 
 function callingQueryRows(mysqli_stmt $stmt, string $types, array $params): array
