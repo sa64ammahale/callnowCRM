@@ -305,21 +305,45 @@ if (isset($_GET['export'])) {
         ];
     } elseif ($activeTab === 'connectors' && $canSeeConnectorReport) {
         $summaryRows = [];
+        $totFiles = $totOpen = $totQueue = $totSanctioned = $totDisbursed = $totRejected = 0;
+        $totDisbAmt = $totAmt = 0.0;
         foreach ($connectorReport['connectors'] as $connectorRow) {
+            $totFiles += (int)$connectorRow['files'];
+            $totOpen += (int)$connectorRow['open'];
+            $totQueue += (int)$connectorRow['queue'];
+            $totSanctioned += (int)($connectorRow['sanctioned'] ?? 0);
+            $totDisbursed += (int)$connectorRow['disbursed'];
+            $totRejected += (int)$connectorRow['rejected'];
+            $totDisbAmt += (float)($connectorRow['disbursed_amount'] ?? 0);
+            $totAmt += (float)($connectorRow['total_amount'] ?? 0);
             $summaryRows[] = [
                 $connectorRow['name'],
                 (string)(int)$connectorRow['files'],
                 (string)(int)$connectorRow['open'],
                 (string)(int)$connectorRow['queue'],
+                (string)(int)($connectorRow['sanctioned'] ?? 0),
                 (string)(int)$connectorRow['disbursed'],
                 formatLeadInrExact((float)($connectorRow['disbursed_amount'] ?? 0)),
                 formatLeadInrExact((float)($connectorRow['total_amount'] ?? 0)),
                 (string)(int)$connectorRow['rejected'],
             ];
         }
+        if ($summaryRows !== []) {
+            $summaryRows[] = [
+                'Grand Total',
+                (string)$totFiles,
+                (string)$totOpen,
+                (string)$totQueue,
+                (string)$totSanctioned,
+                (string)$totDisbursed,
+                formatLeadInrExact($totDisbAmt),
+                formatLeadInrExact($totAmt),
+                (string)$totRejected,
+            ];
+        }
         $exportTables[] = [
             'title' => 'Connector Summary',
-            'headers' => ['Connector', 'Files', 'In progress', 'Login queue', 'Disbursed', 'Disbursed ₹', 'Total ₹', 'Rejected'],
+            'headers' => ['Connector', 'Files', 'In progress', 'Login queue', 'Sanctioned', 'Disbursed', 'Disbursed ₹', 'Total ₹', 'Rejected'],
             'rows' => $summaryRows,
         ];
     }
@@ -1668,9 +1692,26 @@ include __DIR__ . '/../../php_scripts/header.php';
 </div>
 
 <?php if ($canSeeConnectorReport): ?>
+<?php
+    $connTotFiles = $connTotOpen = $connTotQueue = $connTotSanctioned = $connTotDisbursed = $connTotRejected = 0;
+    $connTotDisbAmt = $connTotAmt = 0.0;
+    foreach ($connectorReport['connectors'] as $cr) {
+        $connTotFiles += (int)$cr['files'];
+        $connTotOpen += (int)$cr['open'];
+        $connTotQueue += (int)$cr['queue'];
+        $connTotSanctioned += (int)($cr['sanctioned'] ?? 0);
+        $connTotDisbursed += (int)$cr['disbursed'];
+        $connTotRejected += (int)$cr['rejected'];
+        $connTotDisbAmt += (float)($cr['disbursed_amount'] ?? 0);
+        $connTotAmt += (float)($cr['total_amount'] ?? 0);
+    }
+?>
 <div class="lr-tab-pane <?= $activeTab === 'connectors' ? '' : 'd-none' ?>" id="lrPane_connectors">
     <div class="card shadow-sm mb-3">
-        <div class="card-header bg-white py-2 px-3 border-bottom fw-semibold">Connector summary</div>
+        <div class="card-header bg-white py-2 px-3 border-bottom fw-semibold d-flex justify-content-between align-items-center">
+            <span>Connector summary</span>
+            <span class="text-muted small"><?= htmlspecialchars((string)$leadDateFilter['label'], ENT_QUOTES, 'UTF-8') ?></span>
+        </div>
         <div class="card-body p-0">
             <?php if ($connectorReport['connectors'] === []): ?>
                 <div class="text-center text-muted py-5">No connectors yet.</div>
@@ -1683,6 +1724,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <th class="text-end">Files</th>
                                 <th class="text-end">In progress</th>
                                 <th class="text-end">Login queue</th>
+                                <th class="text-end">Sanctioned</th>
                                 <th class="text-end">Disbursed</th>
                                 <th class="text-end">Disbursed ₹</th>
                                 <th class="text-end">Total ₹</th>
@@ -1696,6 +1738,7 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <td class="text-end"><?= number_format((int)$connectorRow['files']) ?></td>
                                 <td class="text-end"><?= number_format((int)$connectorRow['open']) ?></td>
                                 <td class="text-end"><?= number_format((int)$connectorRow['queue']) ?></td>
+                                <td class="text-end text-primary"><?= number_format((int)($connectorRow['sanctioned'] ?? 0)) ?></td>
                                 <td class="text-end text-success"><?= number_format((int)$connectorRow['disbursed']) ?></td>
                                 <td class="text-end text-success fw-semibold" data-order="<?= (float)($connectorRow['disbursed_amount'] ?? 0) ?>"><?= htmlspecialchars(formatLeadInrExact((float)($connectorRow['disbursed_amount'] ?? 0)), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="text-end fw-semibold" data-order="<?= (float)($connectorRow['total_amount'] ?? 0) ?>"><?= htmlspecialchars(formatLeadInrExact((float)($connectorRow['total_amount'] ?? 0)), ENT_QUOTES, 'UTF-8') ?></td>
@@ -1703,6 +1746,19 @@ include __DIR__ . '/../../php_scripts/header.php';
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
+                        <tfoot>
+                            <tr class="table-light fw-bold">
+                                <td>Grand Total</td>
+                                <td class="text-end"><?= number_format($connTotFiles) ?></td>
+                                <td class="text-end"><?= number_format($connTotOpen) ?></td>
+                                <td class="text-end"><?= number_format($connTotQueue) ?></td>
+                                <td class="text-end text-primary"><?= number_format($connTotSanctioned) ?></td>
+                                <td class="text-end text-success"><?= number_format($connTotDisbursed) ?></td>
+                                <td class="text-end text-success"><?= htmlspecialchars(formatLeadInrExact($connTotDisbAmt), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="text-end"><?= htmlspecialchars(formatLeadInrExact($connTotAmt), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="text-end text-danger"><?= number_format($connTotRejected) ?></td>
+                            </tr>
+                        </tfoot>
                     </table>
                 </div>
             <?php endif; ?>

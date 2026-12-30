@@ -522,30 +522,39 @@ function fetchConnectorLeadReport(mysqli $link, array $filters, ?array $onlyConn
             'files' => 0,
             'open' => 0,
             'queue' => 0,
+            'sanctioned' => 0,
             'disbursed' => 0,
             'rejected' => 0,
             'total_amount' => 0.0,
+            'sanctioned_amount' => 0.0,
             'disbursed_amount' => 0.0,
         ];
     }
     $dateCfg = getLeadDateFilterConfig((string)($filters['range'] ?? 'this_month'), (string)($filters['from'] ?? ''), (string)($filters['to'] ?? ''), 'l');
     $where = ['l.connector_user_id IS NOT NULL', 'l.connector_user_id <> 0'];
+    $types = '';
+    $values = [];
     if ($allowed !== null) {
         $where[] = 'l.connector_user_id IN (' . implode(',', $allowed) . ')';
     }
     if (!empty($dateCfg['sql']) && $dateCfg['sql'] !== '1=1') {
         $where[] = $dateCfg['sql'];
     }
-    $amtExpr = "CAST(COALESCE(NULLIF(REPLACE(l.loan_amount, ',', ''), ''), '0') AS DECIMAL(18,2))";
-    $sql = "SELECT l.lead_id, l.connector_user_id, l.NAME, l.MOBILE, l.lead_stage_new, l.login_case_status, l.connector_payout_percent, {$amtExpr} AS loan_amount_num, u.NAME AS connector_name
-            FROM " . tn('TBL_LEADS') . ' l
-            INNER JOIN ' . tn('TBL_USERS') . ' u ON u.ID = l.connector_user_id
-            WHERE ' . implode(' AND ', $where) . '
-            ORDER BY u.NAME, l.lead_id DESC';
-    $res = mysqli_query($link, $sql);
+    if (function_exists('appendLeadMultiFilterClauses')) {
+        appendLeadMultiFilterClauses($where, $types, $values, $filters);
+    }
+    $amtExpr = "CAST(COALESCE(NULLIF(REGEXP_REPLACE(COALESCE(l.loan_amount, ''), '[^0-9.]', ''), ''), '0') AS DECIMAL(18,2))";
+    $sql = "SELECT l.lead_id, l.connector_user_id, l.NAME, l.MOBILE, l.lead_stage_new, l.lead_status_new, l.login_case_status, l.connector_payout_percent, {$amtExpr} AS loan_amount_num, u.NAME AS connector_name
+            FROM " . tn('TBL_LEADS') . " l
+            INNER JOIN " . tn('TBL_USERS') . " u ON u.ID = l.connector_user_id
+            LEFT JOIN " . tn('TBL_USERS') . " asg ON asg.ID = l.assigned_to
+            LEFT JOIN " . tn('TBL_TEAMS') . " t ON t.ID = COALESCE(NULLIF(l.team_id, 0), asg.TEAM_ID)
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY u.NAME, l.lead_id DESC";
+    $rows = executePreparedLeadSheetQuery($link, $sql, $types, $values);
     $leads = [];
     $stageLabels = function_exists('connectorStageOptions') ? connectorStageOptions() : [];
-    while ($res && ($row = mysqli_fetch_assoc($res))) {
+    foreach ($rows as $row) {
         $cid = (int)$row['connector_user_id'];
         if (!isset($byId[$cid])) {
             $byId[$cid] = [
@@ -554,25 +563,38 @@ function fetchConnectorLeadReport(mysqli $link, array $filters, ?array $onlyConn
                 'files' => 0,
                 'open' => 0,
                 'queue' => 0,
+                'sanctioned' => 0,
                 'disbursed' => 0,
                 'rejected' => 0,
                 'total_amount' => 0.0,
+                'sanctioned_amount' => 0.0,
                 'disbursed_amount' => 0.0,
             ];
         }
         $key = function_exists('connectorLeadStageKey') ? connectorLeadStageKey($row) : strtoupper((string)($row['lead_stage_new'] ?? 'NEW'));
+        $caseStatus = strtoupper(trim((string)($row['login_case_status'] ?? '')));
+        $newStatus = strtoupper(trim((string)($row['lead_status_new'] ?? '')));
+        $salesStage = strtoupper(trim((string)($row['lead_stage_new'] ?? '')));
+        $isDisbursed = ($caseStatus === 'DISBURSED' || $newStatus === 'DISBURSED');
+        $isSanctioned = ($caseStatus === 'SANCTIONED' || $newStatus === 'SANCTIONED');
+        $isRejected = ($caseStatus === 'REJECT' || $salesStage === 'REJECT' || $newStatus === 'REJECT');
         $amt = (float)($row['loan_amount_num'] ?? 0);
+
         $byId[$cid]['files']++;
         $byId[$cid]['total_amount'] += $amt;
-        if ($key === 'DISBURSED') {
+        if ($isDisbursed) {
             $byId[$cid]['disbursed']++;
             $byId[$cid]['disbursed_amount'] += $amt;
-        } elseif ($key === 'REJECT') {
+        } elseif ($isRejected) {
             $byId[$cid]['rejected']++;
         } else {
             $byId[$cid]['open']++;
             if ($key === 'LOGIN_QUEUE') {
                 $byId[$cid]['queue']++;
+            }
+            if ($isSanctioned) {
+                $byId[$cid]['sanctioned']++;
+                $byId[$cid]['sanctioned_amount'] += $amt;
             }
         }
         $leads[] = [
@@ -586,7 +608,9 @@ function fetchConnectorLeadReport(mysqli $link, array $filters, ?array $onlyConn
     }
     $connectors = array_values($byId);
     usort($connectors, static function (array $a, array $b): int {
-        return strcasecmp((string)$a['name'], (string)$b['name']);
+        return $b['disbursed_amount'] <=> $a['disbursed_amount']
+            ?: $b['total_amount'] <=> $a['total_amount']
+            ?: strcasecmp((string)$a['name'], (string)$b['name']);
     });
     return ['connectors' => $connectors, 'leads' => $leads];
 }
