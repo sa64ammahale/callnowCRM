@@ -312,35 +312,15 @@ if (isset($_GET['export'])) {
                 (string)(int)$connectorRow['open'],
                 (string)(int)$connectorRow['queue'],
                 (string)(int)$connectorRow['disbursed'],
+                formatLeadInrExact((float)($connectorRow['disbursed_amount'] ?? 0)),
+                formatLeadInrExact((float)($connectorRow['total_amount'] ?? 0)),
                 (string)(int)$connectorRow['rejected'],
             ];
         }
         $exportTables[] = [
             'title' => 'Connector Summary',
-            'headers' => ['Connector', 'Files', 'In progress', 'Login queue', 'Disbursed', 'Rejected'],
+            'headers' => ['Connector', 'Files', 'In progress', 'Login queue', 'Disbursed', 'Disbursed ₹', 'Total ₹', 'Rejected'],
             'rows' => $summaryRows,
-        ];
-        $leadRows = [];
-        foreach ($connectorReport['leads'] as $leadRow) {
-            $line = [
-                $leadRow['connector_name'],
-                $leadRow['name'],
-                $leadRow['mobile'],
-                $leadRow['stage'],
-            ];
-            if ($canSeeConnectorPayout) {
-                $line[] = $leadRow['payout'];
-            }
-            $leadRows[] = $line;
-        }
-        $leadHeaders = ['Connector', 'Customer', 'Mobile', 'Stage'];
-        if ($canSeeConnectorPayout) {
-            $leadHeaders[] = 'Payout %';
-        }
-        $exportTables[] = [
-            'title' => 'Connector Leads',
-            'headers' => $leadHeaders,
-            'rows' => $leadRows,
         ];
     }
 
@@ -1704,6 +1684,8 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <th class="text-end">In progress</th>
                                 <th class="text-end">Login queue</th>
                                 <th class="text-end">Disbursed</th>
+                                <th class="text-end">Disbursed ₹</th>
+                                <th class="text-end">Total ₹</th>
                                 <th class="text-end">Rejected</th>
                             </tr>
                         </thead>
@@ -1715,47 +1697,9 @@ include __DIR__ . '/../../php_scripts/header.php';
                                 <td class="text-end"><?= number_format((int)$connectorRow['open']) ?></td>
                                 <td class="text-end"><?= number_format((int)$connectorRow['queue']) ?></td>
                                 <td class="text-end text-success"><?= number_format((int)$connectorRow['disbursed']) ?></td>
+                                <td class="text-end text-success fw-semibold" data-order="<?= (float)($connectorRow['disbursed_amount'] ?? 0) ?>"><?= htmlspecialchars(formatLeadInrExact((float)($connectorRow['disbursed_amount'] ?? 0)), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="text-end fw-semibold" data-order="<?= (float)($connectorRow['total_amount'] ?? 0) ?>"><?= htmlspecialchars(formatLeadInrExact((float)($connectorRow['total_amount'] ?? 0)), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="text-end text-danger"><?= number_format((int)$connectorRow['rejected']) ?></td>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php endif; ?>
-        </div>
-    </div>
-    <div class="card shadow-sm">
-        <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
-            <span class="fw-semibold">Connector leads</span>
-            <?php if ($canSeeConnectorPayout): ?>
-            <span class="text-muted small">Payout percent is stored on each lead. No payable amount is calculated.</span>
-            <?php endif; ?>
-        </div>
-        <div class="card-body p-0">
-            <?php if ($connectorReport['leads'] === []): ?>
-                <div class="text-center text-muted py-5">No connector leads in this period.</div>
-            <?php else: ?>
-                <div class="table-responsive">
-                    <table class="table crm-table align-middle mb-0">
-                        <thead>
-                            <tr>
-                                <th>Connector</th>
-                                <th>Customer</th>
-                                <th>Mobile</th>
-                                <th>Stage</th>
-                                <?php if ($canSeeConnectorPayout): ?><th class="text-end">Payout %</th><?php endif; ?>
-                            </tr>
-                        </thead>
-                        <tbody>
-                        <?php foreach ($connectorReport['leads'] as $leadRow): ?>
-                            <tr>
-                                <td><?= htmlspecialchars((string)$leadRow['connector_name'], ENT_QUOTES, 'UTF-8') ?></td>
-                                <td>
-                                    <a href="<?= htmlspecialchars(url('modules/leads/lead_editor.php?id=' . (int)$leadRow['lead_id']), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string)$leadRow['name'], ENT_QUOTES, 'UTF-8') ?></a>
-                                </td>
-                                <td><?= htmlspecialchars((string)$leadRow['mobile'], ENT_QUOTES, 'UTF-8') ?></td>
-                                <td><?= htmlspecialchars((string)$leadRow['stage'], ENT_QUOTES, 'UTF-8') ?></td>
-                                <?php if ($canSeeConnectorPayout): ?><td class="text-end"><?= htmlspecialchars((string)$leadRow['payout'], ENT_QUOTES, 'UTF-8') ?></td><?php endif; ?>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>

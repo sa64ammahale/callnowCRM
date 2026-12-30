@@ -524,6 +524,8 @@ function fetchConnectorLeadReport(mysqli $link, array $filters, ?array $onlyConn
             'queue' => 0,
             'disbursed' => 0,
             'rejected' => 0,
+            'total_amount' => 0.0,
+            'disbursed_amount' => 0.0,
         ];
     }
     $dateCfg = getLeadDateFilterConfig((string)($filters['range'] ?? 'this_month'), (string)($filters['from'] ?? ''), (string)($filters['to'] ?? ''), 'l');
@@ -534,8 +536,9 @@ function fetchConnectorLeadReport(mysqli $link, array $filters, ?array $onlyConn
     if (!empty($dateCfg['sql']) && $dateCfg['sql'] !== '1=1') {
         $where[] = $dateCfg['sql'];
     }
-    $sql = 'SELECT l.lead_id, l.connector_user_id, l.NAME, l.MOBILE, l.lead_stage_new, l.login_case_status, l.connector_payout_percent, u.NAME AS connector_name
-            FROM ' . tn('TBL_LEADS') . ' l
+    $amtExpr = "CAST(COALESCE(NULLIF(REPLACE(l.loan_amount, ',', ''), ''), '0') AS DECIMAL(18,2))";
+    $sql = "SELECT l.lead_id, l.connector_user_id, l.NAME, l.MOBILE, l.lead_stage_new, l.login_case_status, l.connector_payout_percent, {$amtExpr} AS loan_amount_num, u.NAME AS connector_name
+            FROM " . tn('TBL_LEADS') . ' l
             INNER JOIN ' . tn('TBL_USERS') . ' u ON u.ID = l.connector_user_id
             WHERE ' . implode(' AND ', $where) . '
             ORDER BY u.NAME, l.lead_id DESC';
@@ -553,12 +556,17 @@ function fetchConnectorLeadReport(mysqli $link, array $filters, ?array $onlyConn
                 'queue' => 0,
                 'disbursed' => 0,
                 'rejected' => 0,
+                'total_amount' => 0.0,
+                'disbursed_amount' => 0.0,
             ];
         }
         $key = function_exists('connectorLeadStageKey') ? connectorLeadStageKey($row) : strtoupper((string)($row['lead_stage_new'] ?? 'NEW'));
+        $amt = (float)($row['loan_amount_num'] ?? 0);
         $byId[$cid]['files']++;
+        $byId[$cid]['total_amount'] += $amt;
         if ($key === 'DISBURSED') {
             $byId[$cid]['disbursed']++;
+            $byId[$cid]['disbursed_amount'] += $amt;
         } elseif ($key === 'REJECT') {
             $byId[$cid]['rejected']++;
         } else {
