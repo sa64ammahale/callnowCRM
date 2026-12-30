@@ -661,16 +661,11 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
 
 } elseif ($relativePath === '/calls/sync' || $relativePath === '/calls/sync/') {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') apiError(405, 'Method not allowed');
-    $input = apiReadJson(['calls']);
+    $input = apiReadJson();
     $calls = isset($input['calls']) && is_array($input['calls']) ? $input['calls'] : [];
     $results = [];
-    $notifyCallingExhaustion = false;
 
     foreach ($calls as $callItem) {
-        if (!is_array($callItem)) {
-            $results[] = ['client_call_id' => '', 'status' => 'ERROR', 'log_id' => null, 'replayed' => false, 'reconciliation' => 'FAILED'];
-            continue;
-        }
         $clientCallId = trim((string)($callItem['client_call_id'] ?? ''));
         $recId = (int)($callItem['record_id'] ?? ($callItem['lead_id'] ?? 0));
         $src = strtoupper(trim((string)($callItem['source'] ?? 'TEMP'))) === 'TEMP' ? 'TEMP' : 'MAIN';
@@ -703,19 +698,9 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $timingTier = ($dur === 0) ? 'NOT_CONNECTED' : (($dur <= 20) ? 'CONNECTED_SHORT' : 'CONNECTED_CONVERSATION');
         $reqHash = hash('sha256', json_encode($callItem, JSON_UNESCAPED_UNICODE));
 
-        if (!acquireTenantAllocLock($link)) {
-            $results[] = ['client_call_id' => $clientCallId, 'status' => 'ERROR', 'log_id' => null, 'replayed' => false, 'reconciliation' => 'FAILED'];
-            continue;
-        }
-        $reportMode = (new mysqli_driver())->report_mode;
-        try {
-            mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-            $link->begin_transaction();
-            $phone = normalize_indian_phone(fetchLeadPhone($link, $src, $recId));
-            $wasUnused = $phone !== null && !isDndCallStatus($status) && callingHasUnusedNumbers($link, $phone);
-            $logClientId = $clientCallId === '' ? null : $clientCallId;
-            $insLog = $link->prepare("INSERT INTO " . tn('TBL_CALL_LOGS') . " (record_id, client_contact_id, source, user_id, call_status, call_duration, total_duration, timing_classification, notes, call_time, client_call_id, request_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
-            $insLog->bind_param('iisisiisssss', $recId, $recId, $src, $userId, $status, $dur, $dur, $timingTier, $notes, $callTime, $logClientId, $reqHash);
+        $insLog = $link->prepare("INSERT INTO " . tn('TBL_CALL_LOGS') . " (record_id, client_contact_id, source, user_id, call_status, call_duration, total_duration, timing_classification, notes, call_time, client_call_id, request_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
+        if ($insLog) {
+            $insLog->bind_param('iisisissssss', $recId, $recId, $src, $userId, $status, $dur, $dur, $timingTier, $notes, $callTime, $clientCallId, $reqHash);
             $insLog->execute();
             $newLogId = (int)$insLog->insert_id;
             $insLog->close();
@@ -723,16 +708,13 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             synchronizeMobileCallResult($link, $recId, $src, $userId, $status, $dur);
 
             if (!empty($resToken)) {
-                $stmt = $link->prepare('SELECT id FROM lead_reservations WHERE reservation_token = ? AND telecaller_id = ? AND source = ? AND lead_id = ?');
-                $reservation = callingQueryRows($stmt, 'sisi', [$resToken, $userId, $src, $recId])[0] ?? null;
-                if ($reservation) {
-                    completeCallingReservation($link, (int)$reservation['id'], $userId, $newLogId, $logClientId);
+                $upR = $link->prepare("UPDATE lead_reservations SET state = 'COMPLETED', completed_at = NOW(), call_log_id = ?, client_call_id = ? WHERE reservation_token = ?");
+                if ($upR) {
+                    $upR->bind_param('iss', $newLogId, $clientCallId, $resToken);
+                    $upR->execute();
+                    $upR->close();
                 }
             }
-
-            $exhausted = $wasUnused && queueCallingExhaustionAlert($link, 'log:' . $newLogId);
-            $link->commit();
-            $notifyCallingExhaustion = $notifyCallingExhaustion || $exhausted;
 
             $results[] = [
                 'client_call_id' => $clientCallId,
@@ -741,17 +723,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 'replayed' => false,
                 'reconciliation' => 'STATUS_UPDATED'
             ];
-        } catch (Throwable $e) {
-            $link->rollback();
-            if ((int)$e->getCode() === 1062 && $clientCallId !== '') {
-                $stmt = $link->prepare('SELECT id FROM ' . tn('TBL_CALL_LOGS') . ' WHERE user_id = ? AND client_call_id = ?');
-                $saved = callingQueryRows($stmt, 'is', [$userId, $clientCallId])[0] ?? null;
-                if ($saved) {
-                    $results[] = ['client_call_id' => $clientCallId, 'status' => 'SAVED', 'log_id' => (int)$saved['id'], 'replayed' => true, 'reconciliation' => 'STATUS_SUPERSEDED'];
-                    continue;
-                }
-            }
-            error_log('Offline call sync: ' . $e->getMessage());
+        } else {
             $results[] = [
                 'client_call_id' => $clientCallId,
                 'status' => 'ERROR',
@@ -759,14 +731,7 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
                 'replayed' => false,
                 'reconciliation' => 'FAILED'
             ];
-        } finally {
-            mysqli_report($reportMode);
-            releaseTenantAllocLock($link);
         }
-    }
-
-    if ($notifyCallingExhaustion) {
-        publishCallingExhaustionAlerts($link);
     }
 
     apiSuccess([
@@ -1629,11 +1594,8 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
         $source = strtoupper(trim($input['source'] ?? 'MAIN'));
         $source = in_array($source, ['TEMP', 'TEMPORARY'], true) ? 'TEMP' : 'MAIN';
         $contactCounts = stagingCounts($link, $mobile);
-        // Mobile clients may send the legacy default source=MAIN even when the
-        // selected calling record is still in Temporary. Resolve the actual
-        // source server-side; the TEMP branch below still enforces record ownership.
         if ($source === 'MAIN' && !$contactCounts['main'] && $contactCounts['temporary']) {
-            $source = 'TEMP';
+            apiError(409, 'This number is in Temporary. Use its calling record or transfer it to Main first.');
         }
 
         $dndSql = "SELECT ID, 'MAIN' as src FROM " . tn('TBL_MAIN') . " 

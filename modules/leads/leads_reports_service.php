@@ -2,7 +2,6 @@
 
 require_once __DIR__ . '/lead_common.php';
 require_once __DIR__ . '/lead_sheet_service.php';
-require_once __DIR__ . '/../../php_scripts/connector_engine.php';
 
 function canUseLeadsReportDsa(): bool
 {
@@ -498,18 +497,21 @@ function fetchLeadsReportPivot(mysqli $link, string $rowAxis, array $filters = [
 
 function fetchConnectorLeadReport(mysqli $link, array $filters, ?array $onlyConnectorIds = null): array
 {
+    if (function_exists('ensureConnectorSchema')) {
+        ensureConnectorSchema($link);
+    }
     $allowed = null;
     if ($onlyConnectorIds !== null) {
         $allowed = array_values(array_unique(array_filter(array_map('intval', $onlyConnectorIds), static function (int $id): bool {
             return $id > 0;
         })));
         if ($allowed === []) {
-            return [];
+            return ['connectors' => [], 'leads' => []];
         }
     }
     $byId = [];
-    $emptyMetrics = array_fill_keys(['files', 'open', 'queue', 'disbursed', 'rejected'], ['count' => 0, 'amount' => 0.0]);
-    foreach (listConnectorAccounts($link) as $account) {
+    $accounts = function_exists('listConnectorAccounts') ? listConnectorAccounts($link) : [];
+    foreach ($accounts as $account) {
         $id = (int)$account['user_id'];
         if ($allowed !== null && !in_array($id, $allowed, true)) {
             continue;
@@ -517,61 +519,66 @@ function fetchConnectorLeadReport(mysqli $link, array $filters, ?array $onlyConn
         $byId[$id] = [
             'user_id' => $id,
             'name' => (string)$account['NAME'],
-            'metrics' => $emptyMetrics,
+            'files' => 0,
+            'open' => 0,
+            'queue' => 0,
+            'disbursed' => 0,
+            'rejected' => 0,
         ];
     }
     $dateCfg = getLeadDateFilterConfig((string)($filters['range'] ?? 'this_month'), (string)($filters['from'] ?? ''), (string)($filters['to'] ?? ''), 'l');
     $where = ['l.connector_user_id IS NOT NULL', 'l.connector_user_id <> 0'];
-    $types = '';
-    $values = [];
     if ($allowed !== null) {
-        $placeholders = implode(', ', array_fill(0, count($allowed), '?'));
-        $where[] = "l.connector_user_id IN ({$placeholders})";
-        $types = str_repeat('i', count($allowed));
-        $values = $allowed;
+        $where[] = 'l.connector_user_id IN (' . implode(',', $allowed) . ')';
     }
-    if ($dateCfg['startDate'] !== null) {
-        $where[] = $dateCfg['column'] . ' >= ?';
-        $types .= 's';
-        $values[] = $dateCfg['startDate'];
+    if (!empty($dateCfg['sql']) && $dateCfg['sql'] !== '1=1') {
+        $where[] = $dateCfg['sql'];
     }
-    if ($dateCfg['endDate'] !== null) {
-        $where[] = $dateCfg['column'] . ' <= ?';
-        $types .= 's';
-        $values[] = $dateCfg['endDate'];
-    }
-    $amountExpr = leadLoanAmountExpr('l');
-    $leadsTable = tn('TBL_LEADS');
-    $usersTable = tn('TBL_USERS');
-    $whereSql = implode(' AND ', $where);
-    $sql = "SELECT l.connector_user_id, u.NAME AS connector_name, l.lead_stage_new, l.login_case_status,
-                   COUNT(*) AS file_count, SUM({$amountExpr}) AS loan_amount
-            FROM {$leadsTable} l
-            INNER JOIN {$usersTable} u ON u.ID = l.connector_user_id
-            WHERE {$whereSql}
-            GROUP BY l.connector_user_id, u.NAME, l.lead_stage_new, l.login_case_status";
-    foreach (executePreparedLeadSheetQuery($link, $sql, $types, $values) as $row) {
+    $sql = 'SELECT l.lead_id, l.connector_user_id, l.NAME, l.MOBILE, l.lead_stage_new, l.login_case_status, l.connector_payout_percent, u.NAME AS connector_name
+            FROM ' . tn('TBL_LEADS') . ' l
+            INNER JOIN ' . tn('TBL_USERS') . ' u ON u.ID = l.connector_user_id
+            WHERE ' . implode(' AND ', $where) . '
+            ORDER BY u.NAME, l.lead_id DESC';
+    $res = mysqli_query($link, $sql);
+    $leads = [];
+    $stageLabels = function_exists('connectorStageOptions') ? connectorStageOptions() : [];
+    while ($res && ($row = mysqli_fetch_assoc($res))) {
         $cid = (int)$row['connector_user_id'];
-        $byId[$cid] ??= [
-            'user_id' => $cid,
-            'name' => (string)$row['connector_name'],
-            'metrics' => $emptyMetrics,
-        ];
-        $key = connectorLeadStageKey($row);
-        $metrics = match ($key) {
-            'DISBURSED' => ['files', 'disbursed'],
-            'REJECT' => ['files', 'rejected'],
-            'LOGIN_QUEUE' => ['files', 'open', 'queue'],
-            default => ['files', 'open'],
-        };
-        foreach ($metrics as $metric) {
-            $byId[$cid]['metrics'][$metric]['count'] += (int)$row['file_count'];
-            $byId[$cid]['metrics'][$metric]['amount'] += (float)$row['loan_amount'];
+        if (!isset($byId[$cid])) {
+            $byId[$cid] = [
+                'user_id' => $cid,
+                'name' => (string)$row['connector_name'],
+                'files' => 0,
+                'open' => 0,
+                'queue' => 0,
+                'disbursed' => 0,
+                'rejected' => 0,
+            ];
         }
+        $key = function_exists('connectorLeadStageKey') ? connectorLeadStageKey($row) : strtoupper((string)($row['lead_stage_new'] ?? 'NEW'));
+        $byId[$cid]['files']++;
+        if ($key === 'DISBURSED') {
+            $byId[$cid]['disbursed']++;
+        } elseif ($key === 'REJECT') {
+            $byId[$cid]['rejected']++;
+        } else {
+            $byId[$cid]['open']++;
+            if ($key === 'LOGIN_QUEUE') {
+                $byId[$cid]['queue']++;
+            }
+        }
+        $leads[] = [
+            'lead_id' => (int)$row['lead_id'],
+            'connector_name' => (string)$row['connector_name'],
+            'name' => (string)($row['NAME'] ?? ''),
+            'mobile' => (string)($row['MOBILE'] ?? ''),
+            'stage' => (string)($stageLabels[$key] ?? $key),
+            'payout' => number_format((float)($row['connector_payout_percent'] ?? 0), 2),
+        ];
     }
     $connectors = array_values($byId);
     usort($connectors, static function (array $a, array $b): int {
         return strcasecmp((string)$a['name'], (string)$b['name']);
     });
-    return $connectors;
+    return ['connectors' => $connectors, 'leads' => $leads];
 }

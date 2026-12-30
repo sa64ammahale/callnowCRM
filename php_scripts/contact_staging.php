@@ -169,21 +169,10 @@ function stagingImportContact(mysqli $link, array $contact, string $target, ?boo
     }
 }
 
-function transferStagedContact(mysqli $link, int $temporaryId, int $userId, ?array &$errorDetails = null): string
+function transferStagedContact(mysqli $link, int $temporaryId, int $userId): string
 {
     $temp = tn('TBL_TEMP');
     $main = tn('TBL_MAIN');
-    $calls = tn('TBL_CALL_LOGS');
-    static $callsHasUpdatedAt = [];
-    $dbKey = (string)($link->query('SELECT DATABASE()')->fetch_row()[0] ?? '');
-    if (!array_key_exists($dbKey, $callsHasUpdatedAt)) {
-        $colCheck = $link->query("SHOW COLUMNS FROM $calls LIKE 'updated_at'");
-        $callsHasUpdatedAt[$dbKey] = $colCheck && $colCheck->num_rows > 0;
-        if ($colCheck instanceof mysqli_result) {
-            $colCheck->close();
-        }
-    }
-    $preserveUpdatedAt = $callsHasUpdatedAt[$dbKey] ? ', updated_at = updated_at' : '';
     $phoneRow = stagingQuery($link, "SELECT CUST_MOBILE FROM $temp WHERE ID = ?", 'i', [$temporaryId])
         ->get_result()->fetch_assoc();
     $mobile = normalize_indian_phone($phoneRow['CUST_MOBILE'] ?? null);
@@ -193,9 +182,7 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId, ?arr
     $lock = stagingLock($link, $mobile ?? "transfer:$temporaryId");
     try {
         $link->begin_transaction();
-        $row = stagingQuery($link, "SELECT CUST_MOBILE, CUST_NAME, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO,
-            CALL_DIALED_STATUS, CALL_DIALED_TELECALLER, LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT
-            FROM $temp WHERE ID = ? FOR UPDATE", 'i', [$temporaryId])
+        $row = stagingQuery($link, "SELECT CUST_MOBILE FROM $temp WHERE ID = ? FOR UPDATE", 'i', [$temporaryId])
             ->get_result()->fetch_assoc();
         if (!$row) {
             $previous = stagingQuery($link, 'SELECT created_main FROM temporary_contact_transfers WHERE temporary_id = ?',
@@ -218,10 +205,9 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId, ?arr
             (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_PACKAGE,
             MAINDATABASE_OTHER_INFO, MAINDATABASE_CALL_DIALED_STATUS, MAINDATABASE_CALL_DIALED_USER,
             LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT, MAINDATABASE_UPLOAD_DATETIME)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE ID = ID",
-            'ssssssissi', [$row['CUST_NAME'], $mobile, $row['CUST_COMPANY'], $row['CUST_PACKAGE'],
-                $row['CUST_OTHER_INFO'], $row['CALL_DIALED_STATUS'], $row['CALL_DIALED_TELECALLER'],
-                $row['LAST_DIALED_DATE_TIME'], $row['LAST_CONNECTED_PERIOD'], $row['CALL_COUNT']]);
+            SELECT CUST_NAME, ?, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO, CALL_DIALED_STATUS,
+            CALL_DIALED_TELECALLER, LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT, NOW()
+            FROM $temp WHERE $temp.ID = ? ON DUPLICATE KEY UPDATE ID = $main.ID", 'si', [$mobile, $temporaryId]);
         $created = (int)($insert->insert_id > 0);
         $mainId = (int)stagingQuery($link, "SELECT ID FROM $main WHERE MAINDATABASE_MOBILE = ? FOR UPDATE",
             's', [$mobile])->get_result()->fetch_assoc()['ID'];
@@ -240,8 +226,8 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId, ?arr
                 AND ((c.source = 'TEMP' AND c.record_id = ?) OR (h.source_call_id IS NULL AND h.client_contact_id = ?))",
                 'iii', [$mainId, $temporaryId, $temporaryId])->close();
         }
-        stagingQuery($link, "UPDATE $calls SET record_id = ?, client_contact_id = ?, source = 'MAIN'$preserveUpdatedAt
-            WHERE source = 'TEMP' AND record_id = ?",
+        stagingQuery($link, "UPDATE $calls SET record_id = ?, client_contact_id = ?, source = 'MAIN',
+            updated_at = updated_at WHERE source = 'TEMP' AND record_id = ?",
             'iii', [$mainId, $mainId, $temporaryId])->close();
         stagingQuery($link, 'INSERT INTO temporary_contact_transfers
             (temporary_id, main_id, transferred_by, created_main) VALUES (?, ?, ?, ?)',
@@ -251,22 +237,7 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId, ?arr
         return $created ? 'created' : 'linked';
     } catch (Throwable $e) {
         $link->rollback();
-        $databaseName = '';
-        try {
-            $databaseResult = $link->query('SELECT DATABASE()');
-            $databaseName = (string)($databaseResult ? ($databaseResult->fetch_row()[0] ?? '') : '');
-        } catch (Throwable $ignored) {
-            $databaseName = 'unavailable';
-        }
-        $errorDetails = [
-            'temporary_id' => $temporaryId,
-            'database' => $databaseName,
-            'error_code' => (int)$e->getCode(),
-            'error_type' => get_class($e),
-            'message' => $e->getMessage(),
-        ];
-        error_log(sprintf('Temporary contact transfer failed (temporary_id=%d, user_id=%d, db=%s, errno=%d, type=%s): %s',
-            $temporaryId, $userId, $databaseName, (int)$e->getCode(), get_class($e), $e->getMessage()));
+        error_log('Temporary contact transfer: ' . $e->getMessage());
         return 'failed';
     } finally {
         stagingUnlock($link, $lock);

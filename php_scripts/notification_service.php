@@ -33,23 +33,6 @@ function noticePut(mysqli $db, int $user, string $key, string $category, int $su
     noticeQuery($db, "INSERT INTO crm_notifications (user_id,event_key,category,subject_id,title,body,urgent) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE title=VALUES(title),body=VALUES(body),category=VALUES(category)",'ississi',[$user,$key,$category,$subject,$title,$body,(int)$urgent]);
 }
 
-function noticeDeliverCallingExhaustion(mysqli $db): void
-{
-    $settings = tn('TBL_APP_SETTINGS');
-    $events = noticeRows($db, "SELECT setting_key FROM $settings WHERE setting_key LIKE ? ORDER BY id LIMIT 100", 's', ['fresh-calls-exhausted:%']);
-    if ($events === []) return;
-
-    $recipients = noticeRows($db, "SELECT ID FROM users WHERE STATUS = 'Active' AND ROLE IN ('Manager', 'Admin', 'Super Admin')");
-    foreach ($events as $event) {
-        $key = $event['setting_key'];
-        foreach ($recipients as $recipient) {
-            noticePut($db, (int)$recipient['ID'], $key, 'calling_inventory', 0, 'Unused calling data exhausted',
-                'The last eligible unused number in Temporary and Main has been dialed. The calling queue can now assign eligible retries.');
-        }
-        noticeQuery($db, "DELETE FROM $settings WHERE setting_key = ?", 's', [$key])->close();
-    }
-}
-
 function noticeScope(mysqli $db, array $user): array {
     return getAuthorizedUserIds($db,(int)$user['ID'],$user['ROLE'],(int)$user['TEAM_ID']);
 }
@@ -144,9 +127,6 @@ function noticeVisible(mysqli $db, array $user, array &$n): bool {
         $a = noticeRows($db,"SELECT * FROM crm_announcements WHERE id=? AND status='published' AND (expires_at IS NULL OR expires_at>NOW())",'i',[$n['subject_id']])[0] ?? null;
         return $a && noticeAudience($db,$a,$user);
     }
-    if ($n['category'] === 'calling_inventory') {
-        return in_array($user['ROLE'], ['Manager', 'Admin', 'Super Admin'], true);
-    }
     if ($n['category']==='database' || $n['category']==='performance') {
         if ($n['category']==='database' && !noticeDatabaseAllowed($db,$user)) return false;
         if ($n['category']==='performance' && !noticeCan($db,$user,'view_reports')) return false;
@@ -199,7 +179,6 @@ function noticeInbox(mysqli $db, int $id, array $input): array {
     if (!empty($input['action'])) return noticeUpdate($db, $user, (string)$input['action'], (int)($input['id'] ?? 0));
 
     noticeDrainEvents($db);
-    noticeDeliverCallingExhaustion($db);
     noticePersonal($db, $user);
     $view = (string)($input['view'] ?? '');
     $category = (string)($input['category'] ?? '');

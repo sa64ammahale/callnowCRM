@@ -7,7 +7,6 @@
 ## Temporary import and Main transfer
 - Admin and Super Admin can review duplicate Temporary numbers during CSV upload and Add Single Number. Temporary keeps approved duplicate rows under independent IDs. Main keeps one normalized mobile per tenant. Both Databases checks both tables and asks before writing an overlapping number to Temporary. Direct Main skips a number already in Temporary and directs the uploader to transfer.
 - Transfer Selected and Transfer All use the same transactional service. Existing Main details are preserved. Call, conversion, and follow-up references move to Main before the staged row is removed. Active reservations defer transfer, and transferred IDs remain usable for late call results with the original reservation.
-- The transfer reads the locked Temporary row and inserts its values into Main. Duplicate handling runs against Main alone, which avoids SQL error 1052 when both tables have an `ID` column.
 - A Temporary Android call can create a CRM lead without creating a Main contact. Call History and Lead Activity show the conversion event for the call that created it. The Main edit dialog links to the contact's Call History.
 - Staging schema repair removes the Temporary single-column unique mobile indexes and creates a regular mobile index, a transfer reference table, and per-row CSV import receipts. Main retains its unique mobile index.
 - Isolated MariaDB checks covered CSV and single-number confirmation, both destinations, role checks, two Android callers, partial and bulk transfers, reservation deferral, rollback and late calls, duplicate prevention under concurrent requests, and upgrading a legacy Temporary unique index.
@@ -21,7 +20,6 @@
 - Sales Leads and the Login Entry Sheet show those leads to Admin and Super Admin, to the connector, to people who hold that connector's seat, and to the user the lead is assigned to or who created it. Company reports, the leads dashboard, calling, and company activity stay limited to company leads. The Connector role can open both sheets. Opening the editor uses the same ownership check, including a Back Office user assigned to the lead.
 - Admin and Super Admin add and edit connector logins from Connector accounts. Those accounts are stored in `connector_users`, have no team, and the officer seat lists every active officer. The company user form does not create connectors.
 - Admin and Super Admin keep full connector access. Back Office can manage the same Connectors section: accounts, add, edit, and every connector report. A Manager, Supervisor, or Officer still sees only the connector report for a seat they hold. The payout percent stays hidden from everyone except Admin and Super Admin.
-- Connector reports show per-connector file counts and stored loan amount totals in INR for the selected period. The page and CSV/Excel exports show only the connector summary. Login queue is included in the In progress totals.
 - Connector mobile numbers stay hidden on the accounts directory and the edit form until View is clicked. Viewing a number is stored as PHONE_VIEW and includes that mobile number. Adding and editing a connector are also stored, including the mobile number.
 
 ## India DPDP core controls
@@ -60,12 +58,7 @@ The remaining workspace tests cover login and daily schema repair and nullable c
 ## Web and Android notifications
 - The navbar bell and Workspace Notifications use one tenant inbox. Lead triggers enqueue successful stage and assignment changes. Profile and follow-up reminders are reconciled on authenticated reads. Urgent announcements support acknowledgement and defer-until-tomorrow.
 - Android uses the bearer-authenticated telecaller/notifications and telecaller/notifications/action endpoints while foregrounded. Web and mobile share read, archive and acknowledgement state.
-- When the last eligible unused phone across Temporary and Main is first dialed, active Managers, Admins and Super Admins each receive one inbox alert. Adding eligible unused numbers starts a new cycle and the next depletion triggers another alert. The worker and notification inbox retry pending delivery.
 - Web and API login, notification access, and the scheduled worker automatically check each tenant against `database/notifications.sql` and restore missing notification tables, columns, indexes and lead triggers. Concurrent repairs use a database-specific advisory lock. Configure `php scripts/notification_worker.php COMPANY_CODE` every five minutes per active tenant for scheduled alerts. The optional `--install` flag runs schema repair alone. The job evaluates full-day dial and lead targets after 18:00 IST. Exhaustion requires both poor performance and no callable numbers, and is restricted to Admins with database access. The local Incredit worker uses Windows Task Scheduler.
-
-## Fresh calling data and retries
-- Promised contact callbacks retain priority when due. Ordinary allocations use eligible unused phones from Temporary then Main. The engine can issue a short fresh batch and holds ordinary retries while eligible unused phones still exist, including numbers reserved for a first call.
-- Ordinary retries require 48 hours since the same caller last dialed and fewer than three attempts in the past 30 days by all callers, keyed by normalized phone across both databases. A linked reservation and its call log count as one attempt. Promised callbacks can dial when due and count toward later ordinary retry eligibility. Saving the result closes the scheduled task unless it was rescheduled in the meantime.
 
 
 ## Login Queue visibility
