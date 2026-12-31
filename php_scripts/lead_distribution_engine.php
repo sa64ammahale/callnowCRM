@@ -281,26 +281,6 @@ function startCallLock(mysqli $link, int $userId, string $reservationToken, int 
     $up->execute();
     $up->close();
 
-    $resolvedLeadId = (int)($res['lead_id'] ?? $leadId);
-    $resolvedSource = strtoupper(trim((string)($res['source'] ?? $source))) === 'TEMP' ? 'TEMP' : 'MAIN';
-
-    if ($resolvedSource === 'TEMP') {
-        $upT = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = 'Ringing', LAST_DIALED_DATE_TIME = NOW(), CALL_DIALED_TELECALLER = ?, CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1 WHERE ID = ?");
-        if ($upT) {
-            $upT->bind_param('ii', $userId, $resolvedLeadId);
-            $upT->execute();
-            $upT->close();
-        }
-    } else {
-        $upM = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = 'Ringing', LAST_DIALED_DATE_TIME = NOW(), MAINDATABASE_CALL_DIAL_TIME = NOW(), MAINDATABASE_CALL_DIALED_USER = ?, CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1 WHERE ID = ?");
-        if ($upM) {
-            $upM->bind_param('ii', $userId, $resolvedLeadId);
-            $upM->execute();
-            $upM->close();
-        }
-    }
-
-
     return [
         'success' => true,
         'call_lock_token' => $callLockToken,
@@ -1039,6 +1019,147 @@ function queryWaterfallP1(mysqli $link, int $userId, int $limit, array $excluded
     return $candidates;
 }
 
+function cnRetryUnansweredStatuses(): array {
+    return ['ringing', 'busy', 'switch off', 'not reachable'];
+}
+
+function getPhoneCallLogHistory(mysqli $link, string $cleanPhone, int $days = 90): array {
+    if ($cleanPhone === '') {
+        return [];
+    }
+
+    $tempIds = [];
+    $qTemp = $link->prepare("SELECT ID FROM " . tn('TBL_TEMP') . " WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ?");
+    if ($qTemp) {
+        $qTemp->bind_param('s', $cleanPhone);
+        $qTemp->execute();
+        $resT = $qTemp->get_result();
+        while ($row = $resT->fetch_row()) {
+            $tempIds[] = (int)$row[0];
+        }
+        $qTemp->close();
+    }
+
+    $mainIds = [];
+    $qMain = $link->prepare("SELECT ID FROM " . tn('TBL_MAIN') . " WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ?");
+    if ($qMain) {
+        $qMain->bind_param('s', $cleanPhone);
+        $qMain->execute();
+        $resM = $qMain->get_result();
+        while ($row = $resM->fetch_row()) {
+            $mainIds[] = (int)$row[0];
+        }
+        $qMain->close();
+    }
+
+    $conditions = [];
+    $types = 'i';
+    $params = [$days];
+
+    if (!empty($tempIds)) {
+        $ph = implode(',', array_fill(0, count($tempIds), '?'));
+        $conditions[] = "(source = 'TEMP' AND record_id IN ($ph))";
+        $types .= str_repeat('i', count($tempIds));
+        $params = array_merge($params, $tempIds);
+    }
+    if (!empty($mainIds)) {
+        $ph = implode(',', array_fill(0, count($mainIds), '?'));
+        $conditions[] = "(source = 'MAIN' AND record_id IN ($ph))";
+        $types .= str_repeat('i', count($mainIds));
+        $params = array_merge($params, $mainIds);
+    }
+
+    if (empty($conditions)) {
+        return [];
+    }
+
+    $sql = "SELECT user_id, call_status, call_duration, COALESCE(call_time, created_at) AS attempt_at
+            FROM " . tn('TBL_CALL_LOGS') . "
+            WHERE COALESCE(call_time, created_at) >= NOW() - INTERVAL ? DAY
+              AND (" . implode(' OR ', $conditions) . ")
+            ORDER BY COALESCE(call_time, created_at) DESC, id DESC";
+    $stmt = $link->prepare($sql);
+    if (!$stmt) {
+        return [];
+    }
+    $stmt->bind_param($types, ...$params);
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+
+    return $rows;
+}
+
+function isPhoneEligibleForRetry(mysqli $link, string $cleanPhone, int $currentUserId, string $tier = 'P2'): bool {
+    if ($tier === 'P1') {
+        return true;
+    }
+
+    $history = getPhoneCallLogHistory($link, $cleanPhone, 90);
+    if (empty($history)) {
+        return true;
+    }
+
+    $now = time();
+    $twelveHoursAgo = $now - 43200;
+    $fortyEightHoursAgo = $now - 172800;
+
+    $latestAnyTs = strtotime((string)($history[0]['attempt_at'] ?? ''));
+    if ($latestAnyTs !== false && $latestAnyTs >= $twelveHoursAgo) {
+        return false;
+    }
+
+    if ($tier !== 'P2') {
+        return true;
+    }
+
+    $unansweredStatuses = cnRetryUnansweredStatuses();
+    $unanswered = [];
+    $unansweredLast48h = 0;
+    $previousCallers = [];
+    $latestUnansweredTs = null;
+
+    foreach ($history as $row) {
+        $status = strtolower(trim((string)($row['call_status'] ?? '')));
+        $duration = (int)($row['call_duration'] ?? 0);
+        if ($duration === 0 && in_array($status, $unansweredStatuses, true)) {
+            $unanswered[] = $row;
+            $ts = strtotime((string)($row['attempt_at'] ?? ''));
+            if ($ts !== false) {
+                if ($latestUnansweredTs === null || $ts > $latestUnansweredTs) {
+                    $latestUnansweredTs = $ts;
+                }
+                if ($ts >= $fortyEightHoursAgo) {
+                    $unansweredLast48h++;
+                }
+            }
+            $uid = (int)($row['user_id'] ?? 0);
+            if ($uid > 0) {
+                $previousCallers[$uid] = true;
+            }
+        }
+    }
+
+    if (count($unanswered) >= 6) {
+        return false;
+    }
+
+    if ($unansweredLast48h >= 3) {
+        return false;
+    }
+
+    if (count($unanswered) >= 3) {
+        if ($latestUnansweredTs !== null && $latestUnansweredTs > $fortyEightHoursAgo) {
+            return false;
+        }
+        if ($currentUserId > 0 && isset($previousCallers[$currentUserId])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excludedPhones): array {
     $candidates = [];
     $fetchLimit = max(150, $limit * 10);
@@ -1053,7 +1174,7 @@ function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excluded
           AND NOT EXISTS (
               SELECT 1 FROM lead_reservations lr 
               WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)
-                AND (lr.state IN ('RESERVED', 'DIALING') OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 4 HOUR OR lr.completed_at >= NOW() - INTERVAL 4 HOUR)) OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY))))
+                AND (lr.state IN ('RESERVED', 'DIALING') OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR)) OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY))))
           )
           AND NOT EXISTS (
               SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
@@ -1102,7 +1223,7 @@ function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excluded
               AND NOT EXISTS (
                   SELECT 1 FROM lead_reservations lr 
                   WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)
-                    AND (lr.state IN ('RESERVED', 'DIALING') OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 4 HOUR OR lr.completed_at >= NOW() - INTERVAL 4 HOUR)) OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY))))
+                    AND (lr.state IN ('RESERVED', 'DIALING') OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR)) OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY))))
               )
               AND NOT EXISTS (
                   SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
@@ -1144,23 +1265,23 @@ function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excluded
 
 function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excludedPhones): array {
     $candidates = [];
-    $fetchLimit = max(150, $limit * 10);
+    $fetchLimit = max(200, $limit * 15);
 
     $hasTempCallCount = hasLeadEngineColumn($link, tn('TBL_TEMP'), 'CALL_COUNT');
-    $callCountClause = $hasTempCallCount ? " AND t.CALL_COUNT BETWEEN 1 AND 4" : "";
+    $callCountClause = $hasTempCallCount ? " AND t.CALL_COUNT >= 1" : "";
     $sqlTemp = "SELECT t.ID, t.CUST_MOBILE FROM " . tn('TBL_TEMP') . " t
         WHERE t.LAST_DIALED_DATE_TIME IS NOT NULL
           AND t.LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 90 DAY
-          AND t.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 4 HOUR" . $callCountClause . "
+          AND t.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 12 HOUR" . $callCountClause . "
           AND t.CALL_DIALED_STATUS IN ('Ringing', 'Busy', 'Switch Off', 'Not Reachable', 'Call Later', 'Callback / Busy')
           AND (t.BATCH_ASSIGNED_AT IS NULL OR t.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
-          AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = t.ID)
+          AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = t.ID AND f.contact_source = 'TEMP')
           AND NOT EXISTS (
               SELECT 1 FROM lead_reservations lr
               WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)
                 AND (
                     lr.state IN ('RESERVED', 'DIALING')
-                    OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 4 HOUR OR lr.completed_at >= NOW() - INTERVAL 4 HOUR))
+                    OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR))
                     OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
                 )
           )
@@ -1188,6 +1309,7 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
         if (!$cleanPhone) continue;
         if (in_array($cleanPhone, $excludedPhones, true)) continue;
         if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
+        if (!isPhoneEligibleForRetry($link, $cleanPhone, $userId, 'P2')) continue;
 
         $candidates[] = [
             'source' => 'TEMP',
@@ -1200,22 +1322,22 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
 
     if (count($candidates) < $limit) {
         $needed = $limit - count($candidates);
-        $fetchLimitM = max(150, $needed * 10);
+        $fetchLimitM = max(200, $needed * 15);
         $hasMainCallCount = hasLeadEngineColumn($link, tn('TBL_MAIN'), 'CALL_COUNT');
-        $callCountClauseM = $hasMainCallCount ? " AND m.CALL_COUNT BETWEEN 1 AND 4" : "";
+        $callCountClauseM = $hasMainCallCount ? " AND m.CALL_COUNT >= 1" : "";
         $sqlMain = "SELECT m.ID, m.MAINDATABASE_MOBILE FROM " . tn('TBL_MAIN') . " m
             WHERE m.LAST_DIALED_DATE_TIME IS NOT NULL
               AND m.LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 90 DAY
-              AND m.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 4 HOUR" . $callCountClauseM . "
+              AND m.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 12 HOUR" . $callCountClauseM . "
               AND m.MAINDATABASE_CALL_DIALED_STATUS IN ('Ringing', 'Busy', 'Switch Off', 'Not Reachable', 'Call Later', 'Callback / Busy')
               AND (m.BATCH_ASSIGNED_AT IS NULL OR m.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
-              AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = m.ID)
+              AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = m.ID AND f.contact_source = 'MAIN')
               AND NOT EXISTS (
                   SELECT 1 FROM lead_reservations lr
                   WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)
                     AND (
                         lr.state IN ('RESERVED', 'DIALING')
-                        OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 4 HOUR OR lr.completed_at >= NOW() - INTERVAL 4 HOUR))
+                        OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR))
                         OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
                     )
               )
@@ -1243,6 +1365,7 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
             if (!$cleanPhone) continue;
             if (in_array($cleanPhone, $excludedPhones, true)) continue;
             if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
+            if (!isPhoneEligibleForRetry($link, $cleanPhone, $userId, 'P2')) continue;
 
             $candidates[] = [
                 'source' => 'MAIN',
@@ -1266,13 +1389,13 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
           AND t.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 90 DAY
           AND (t.CALL_DIALED_STATUS IS NULL OR t.CALL_DIALED_STATUS NOT IN ('Lead', 'Interested', 'Enquiry', 'Sanctioned', 'Disbursed', 'Login', 'Do Not Call', 'DND', 'Wrong Number', 'Not Interested', 'Lost', 'Rejected'))
           AND (t.BATCH_ASSIGNED_AT IS NULL OR t.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
-          AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = t.ID)
+          AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = t.ID AND f.contact_source = 'TEMP')
           AND NOT EXISTS (
               SELECT 1 FROM lead_reservations lr
               WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)
                 AND (
                     lr.state IN ('RESERVED', 'DIALING')
-                    OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 4 HOUR OR lr.completed_at >= NOW() - INTERVAL 4 HOUR))
+                    OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR))
                     OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
                 )
           )
@@ -1300,6 +1423,7 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
         if (!$cleanPhone) continue;
         if (in_array($cleanPhone, $excludedPhones, true)) continue;
         if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
+        if (!isPhoneEligibleForRetry($link, $cleanPhone, $userId, 'P3')) continue;
 
         $candidates[] = [
             'source' => 'TEMP',
@@ -1318,13 +1442,13 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
               AND m.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 90 DAY
               AND (m.MAINDATABASE_CALL_DIALED_STATUS IS NULL OR m.MAINDATABASE_CALL_DIALED_STATUS NOT IN ('Lead', 'Interested', 'Enquiry', 'Sanctioned', 'Disbursed', 'Login', 'Do Not Call', 'DND', 'Wrong Number', 'Not Interested', 'Lost', 'Rejected'))
               AND (m.BATCH_ASSIGNED_AT IS NULL OR m.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
-              AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = m.ID)
+              AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = m.ID AND f.contact_source = 'MAIN')
               AND NOT EXISTS (
                   SELECT 1 FROM lead_reservations lr
                   WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)
                     AND (
                         lr.state IN ('RESERVED', 'DIALING')
-                        OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 4 HOUR OR lr.completed_at >= NOW() - INTERVAL 4 HOUR))
+                        OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR))
                         OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
                     )
               )
@@ -1352,6 +1476,7 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
             if (!$cleanPhone) continue;
             if (in_array($cleanPhone, $excludedPhones, true)) continue;
             if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
+            if (!isPhoneEligibleForRetry($link, $cleanPhone, $userId, 'P3')) continue;
 
             $candidates[] = [
                 'source' => 'MAIN',
@@ -1401,7 +1526,7 @@ function isPhoneReservedOrDnd(mysqli $link, string $cleanPhone, int $currentUser
         if ($isReserved) return true;
     }
 
-    $resRecentQ = $link->prepare("SELECT id FROM lead_reservations WHERE phone_number_10 COLLATE utf8mb4_general_ci = ? AND state IN ('COMPLETED', 'DIALING') AND (dialing_started_at >= NOW() - INTERVAL 4 HOUR OR completed_at >= NOW() - INTERVAL 4 HOUR) LIMIT 1");
+    $resRecentQ = $link->prepare("SELECT id FROM lead_reservations WHERE phone_number_10 COLLATE utf8mb4_general_ci = ? AND state IN ('COMPLETED', 'DIALING') AND (dialing_started_at >= NOW() - INTERVAL 12 HOUR OR completed_at >= NOW() - INTERVAL 12 HOUR) LIMIT 1");
     if ($resRecentQ) {
         $resRecentQ->bind_param('s', $cleanPhone);
         $resRecentQ->execute();
@@ -1410,7 +1535,7 @@ function isPhoneReservedOrDnd(mysqli $link, string $cleanPhone, int $currentUser
         if ($isRecentlyDialedRes) return true;
     }
 
-    $mainDialQ = $link->prepare("SELECT ID FROM " . tn('TBL_MAIN') . " WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ? AND LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 4 HOUR LIMIT 1");
+    $mainDialQ = $link->prepare("SELECT ID FROM " . tn('TBL_MAIN') . " WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ? AND LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 12 HOUR LIMIT 1");
     if ($mainDialQ) {
         $mainDialQ->bind_param('s', $cleanPhone);
         $mainDialQ->execute();
@@ -1419,7 +1544,7 @@ function isPhoneReservedOrDnd(mysqli $link, string $cleanPhone, int $currentUser
         if ($isMainDialed) return true;
     }
 
-    $tempDialQ = $link->prepare("SELECT ID FROM " . tn('TBL_TEMP') . " WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ? AND LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 4 HOUR LIMIT 1");
+    $tempDialQ = $link->prepare("SELECT ID FROM " . tn('TBL_TEMP') . " WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ? AND LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 12 HOUR LIMIT 1");
     if ($tempDialQ) {
         $tempDialQ->bind_param('s', $cleanPhone);
         $tempDialQ->execute();

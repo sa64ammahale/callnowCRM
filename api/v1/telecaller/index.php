@@ -383,10 +383,10 @@ function synchronizeMobileCallResult(mysqli $link, int $recordId, string $source
     $connected = $duration > 0 ? 1 : 0;
 
     if ($source === 'TEMP') {
-        $primary = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = ?, CALL_DIALED_TELECALLER = ?, LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, BATCH_ASSIGNED_AT = NULL WHERE ID = ?");
+        $primary = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET CALL_DIALED_STATUS = ?, CALL_DIALED_TELECALLER = ?, LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1, BATCH_ASSIGNED_AT = NULL WHERE ID = ?");
         $primary->bind_param('siii', $status, $userId, $connected, $recordId);
     } else {
-        $primary = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = ?, MAINDATABASE_CALL_DIALED_USER = ?, MAINDATABASE_CALL_DIAL_TIME = NOW(), LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, BATCH_ASSIGNED_AT = NULL WHERE ID = ?");
+        $primary = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET MAINDATABASE_CALL_DIALED_STATUS = ?, MAINDATABASE_CALL_DIALED_USER = ?, MAINDATABASE_CALL_DIAL_TIME = NOW(), LAST_DIALED_DATE_TIME = NOW(), LAST_CONNECTED_PERIOD = CASE WHEN ? = 1 THEN NOW() ELSE LAST_CONNECTED_PERIOD END, CALL_COUNT = COALESCE(CALL_COUNT, 0) + 1, BATCH_ASSIGNED_AT = NULL WHERE ID = ?");
         $primary->bind_param('siii', $status, $userId, $connected, $recordId);
     }
     if ($primary) {
