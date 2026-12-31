@@ -1090,12 +1090,191 @@ function getPhoneCallLogHistory(mysqli $link, string $cleanPhone, int $days = 90
     return $rows;
 }
 
-function isPhoneEligibleForRetry(mysqli $link, string $cleanPhone, int $currentUserId, string $tier = 'P2'): bool {
+function batchLoadPhoneCallLogHistory(mysqli $link, array $cleanPhones, int $days = 90): array {
+    $uniquePhones = [];
+    foreach ($cleanPhones as $p) {
+        $p = trim((string)$p);
+        if ($p !== '') {
+            $uniquePhones[$p] = true;
+        }
+    }
+    if (empty($uniquePhones)) {
+        return [];
+    }
+
+    $phones = array_keys($uniquePhones);
+    $historyByPhone = [];
+    foreach ($phones as $p) {
+        $historyByPhone[$p] = [];
+    }
+
+    $placeholders = implode(',', array_fill(0, count($phones), '?'));
+    $phoneTypes = str_repeat('s', count($phones));
+
+    $tempIdToPhone = [];
+    $qTemp = $link->prepare("SELECT ID, RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) AS phone10 FROM " . tn('TBL_TEMP') . " WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) IN ($placeholders)");
+    if ($qTemp) {
+        $qTemp->bind_param($phoneTypes, ...$phones);
+        $qTemp->execute();
+        $resT = $qTemp->get_result();
+        while ($row = $resT->fetch_assoc()) {
+            $tid = (int)$row['ID'];
+            $ph = (string)$row['phone10'];
+            if ($tid > 0 && isset($historyByPhone[$ph])) {
+                $tempIdToPhone[$tid] = $ph;
+            }
+        }
+        $qTemp->close();
+    }
+
+    $mainIdToPhone = [];
+    $qMain = $link->prepare("SELECT ID, RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) AS phone10 FROM " . tn('TBL_MAIN') . " WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) IN ($placeholders)");
+    if ($qMain) {
+        $qMain->bind_param($phoneTypes, ...$phones);
+        $qMain->execute();
+        $resM = $qMain->get_result();
+        while ($row = $resM->fetch_assoc()) {
+            $mid = (int)$row['ID'];
+            $ph = (string)$row['phone10'];
+            if ($mid > 0 && isset($historyByPhone[$ph])) {
+                $mainIdToPhone[$mid] = $ph;
+            }
+        }
+        $qMain->close();
+    }
+
+    $conditions = [];
+    $types = 'i';
+    $params = [$days];
+
+    if (!empty($tempIdToPhone)) {
+        $tempIds = array_keys($tempIdToPhone);
+        $phT = implode(',', array_fill(0, count($tempIds), '?'));
+        $conditions[] = "(source = 'TEMP' AND record_id IN ($phT))";
+        $types .= str_repeat('i', count($tempIds));
+        $params = array_merge($params, $tempIds);
+    }
+    if (!empty($mainIdToPhone)) {
+        $mainIds = array_keys($mainIdToPhone);
+        $phM = implode(',', array_fill(0, count($mainIds), '?'));
+        $conditions[] = "(source = 'MAIN' AND record_id IN ($phM))";
+        $types .= str_repeat('i', count($mainIds));
+        $params = array_merge($params, $mainIds);
+    }
+
+    if (empty($conditions)) {
+        return $historyByPhone;
+    }
+
+    $sql = "SELECT source, record_id, user_id, call_status, call_duration, COALESCE(call_time, created_at) AS attempt_at
+            FROM " . tn('TBL_CALL_LOGS') . "
+            WHERE COALESCE(call_time, created_at) >= NOW() - INTERVAL ? DAY
+              AND (" . implode(' OR ', $conditions) . ")
+            ORDER BY COALESCE(call_time, created_at) DESC, id DESC";
+    $stmt = $link->prepare($sql);
+    if (!$stmt) {
+        return $historyByPhone;
+    }
+    $stmt->bind_param($types, ...$params);
+    $stmt->execute();
+    $resLogs = $stmt->get_result();
+    while ($row = $resLogs->fetch_assoc()) {
+        $rid = (int)$row['record_id'];
+        $ph = ($row['source'] === 'TEMP') ? ($tempIdToPhone[$rid] ?? '') : ($mainIdToPhone[$rid] ?? '');
+        if ($ph !== '' && isset($historyByPhone[$ph])) {
+            $historyByPhone[$ph][] = [
+                'user_id' => $row['user_id'],
+                'call_status' => $row['call_status'],
+                'call_duration' => $row['call_duration'],
+                'attempt_at' => $row['attempt_at']
+            ];
+        }
+    }
+    $stmt->close();
+
+    return $historyByPhone;
+}
+
+function batchCheckPhonesUnavailable(mysqli $link, array $cleanPhones, int $currentUserId): array {
+    $uniquePhones = [];
+    foreach ($cleanPhones as $p) {
+        $p = trim((string)$p);
+        if ($p !== '') {
+            $uniquePhones[$p] = true;
+        }
+    }
+    if (empty($uniquePhones)) {
+        return [];
+    }
+
+    $phones = array_keys($uniquePhones);
+    $placeholders = implode(',', array_fill(0, count($phones), '?'));
+    $phoneTypes = str_repeat('s', count($phones));
+    $unavailable = [];
+
+    $dndQ = $link->prepare("SELECT DISTINCT phone_number COLLATE utf8mb4_general_ci AS phone10 FROM " . tn('TBL_DND_REGISTRY') . " WHERE phone_number COLLATE utf8mb4_general_ci IN ($placeholders)");
+    if ($dndQ) {
+        $dndQ->bind_param($phoneTypes, ...$phones);
+        $dndQ->execute();
+        $res = $dndQ->get_result();
+        while ($row = $res->fetch_row()) {
+            $unavailable[(string)$row[0]] = true;
+        }
+        $dndQ->close();
+    }
+
+    $resConds = "(state IN ('RESERVED', 'DIALING') AND (state = 'DIALING' OR expires_at > NOW()))"
+        . " OR (state IN ('COMPLETED', 'DIALING') AND (dialing_started_at >= NOW() - INTERVAL 12 HOUR OR completed_at >= NOW() - INTERVAL 12 HOUR))";
+    $resTypes = $phoneTypes;
+    $resParams = $phones;
+    if ($currentUserId > 0) {
+        $resConds .= " OR (telecaller_id = ? AND state = 'SKIPPED' AND reserved_at >= NOW() - INTERVAL 90 DAY)"
+            . " OR (telecaller_id = ? AND reserved_at >= NOW() - INTERVAL 24 HOUR)";
+        $resTypes .= 'ii';
+        $resParams[] = $currentUserId;
+        $resParams[] = $currentUserId;
+    }
+    $resQ = $link->prepare("SELECT DISTINCT phone_number_10 COLLATE utf8mb4_general_ci AS phone10 FROM lead_reservations WHERE phone_number_10 COLLATE utf8mb4_general_ci IN ($placeholders) AND ($resConds)");
+    if ($resQ) {
+        $resQ->bind_param($resTypes, ...$resParams);
+        $resQ->execute();
+        $res = $resQ->get_result();
+        while ($row = $res->fetch_row()) {
+            $unavailable[(string)$row[0]] = true;
+        }
+        $resQ->close();
+    }
+
+    $mainQ = $link->prepare("SELECT DISTINCT RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) AS phone10 FROM " . tn('TBL_MAIN') . " WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) IN ($placeholders) AND ((LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 12 HOUR) OR (BATCH_ASSIGNED_AT IS NOT NULL AND BATCH_ASSIGNED_AT > NOW() - INTERVAL 120 MINUTE))");
+    if ($mainQ) {
+        $mainQ->bind_param($phoneTypes, ...$phones);
+        $mainQ->execute();
+        $res = $mainQ->get_result();
+        while ($row = $res->fetch_row()) {
+            $unavailable[(string)$row[0]] = true;
+        }
+        $mainQ->close();
+    }
+
+    $tempQ = $link->prepare("SELECT DISTINCT RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) AS phone10 FROM " . tn('TBL_TEMP') . " WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) IN ($placeholders) AND ((LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 12 HOUR) OR (BATCH_ASSIGNED_AT IS NOT NULL AND BATCH_ASSIGNED_AT > NOW() - INTERVAL 120 MINUTE))");
+    if ($tempQ) {
+        $tempQ->bind_param($phoneTypes, ...$phones);
+        $tempQ->execute();
+        $res = $tempQ->get_result();
+        while ($row = $res->fetch_row()) {
+            $unavailable[(string)$row[0]] = true;
+        }
+        $tempQ->close();
+    }
+
+    return $unavailable;
+}
+
+function isPhoneEligibleFromHistory(array $history, int $currentUserId, string $tier = 'P2'): bool {
     if ($tier === 'P1') {
         return true;
     }
 
-    $history = getPhoneCallLogHistory($link, $cleanPhone, 90);
     if (empty($history)) {
         return true;
     }
@@ -1169,6 +1348,15 @@ function isPhoneEligibleForRetry(mysqli $link, string $cleanPhone, int $currentU
     return true;
 }
 
+function isPhoneEligibleForRetry(mysqli $link, string $cleanPhone, int $currentUserId, string $tier = 'P2'): bool {
+    if ($tier === 'P1') {
+        return true;
+    }
+
+    $history = getPhoneCallLogHistory($link, $cleanPhone, 90);
+    return isPhoneEligibleFromHistory($history, $currentUserId, $tier);
+}
+
 function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excludedPhones): array {
     $candidates = [];
     $fetchLimit = max(150, $limit * 10);
@@ -1203,16 +1391,22 @@ function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excluded
         $tRows = [];
     }
 
+    $tNormalized = [];
     foreach ($tRows as $r) {
-        if (count($candidates) >= $limit) break;
         $cleanPhone = normalize_indian_phone((string)$r['CUST_MOBILE'], true);
-        if (!$cleanPhone) continue;
+        if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
+        $tNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
+    }
+    $tUnavailable = batchCheckPhonesUnavailable($link, array_column($tNormalized, 'phone'), $userId);
+    foreach ($tNormalized as $item) {
+        if (count($candidates) >= $limit) break;
+        $cleanPhone = $item['phone'];
         if (in_array($cleanPhone, $excludedPhones, true)) continue;
-        if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
+        if (!empty($tUnavailable[$cleanPhone])) continue;
 
         $candidates[] = [
             'source' => 'TEMP',
-            'lead_id' => (int)$r['ID'],
+            'lead_id' => $item['id'],
             'phone_number_10' => $cleanPhone,
             'priority_tier' => 'P0'
         ];
@@ -1252,16 +1446,22 @@ function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excluded
             $mRows = [];
         }
 
+        $mNormalized = [];
         foreach ($mRows as $r) {
-            if (count($candidates) >= $limit) break;
             $cleanPhone = normalize_indian_phone((string)$r['MAINDATABASE_MOBILE'], true);
-            if (!$cleanPhone) continue;
+            if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
+            $mNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
+        }
+        $mUnavailable = batchCheckPhonesUnavailable($link, array_column($mNormalized, 'phone'), $userId);
+        foreach ($mNormalized as $item) {
+            if (count($candidates) >= $limit) break;
+            $cleanPhone = $item['phone'];
             if (in_array($cleanPhone, $excludedPhones, true)) continue;
-            if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
+            if (!empty($mUnavailable[$cleanPhone])) continue;
 
             $candidates[] = [
                 'source' => 'MAIN',
-                'lead_id' => (int)$r['ID'],
+                'lead_id' => $item['id'],
                 'phone_number_10' => $cleanPhone,
                 'priority_tier' => 'P0'
             ];
@@ -1274,7 +1474,7 @@ function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excluded
 
 function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excludedPhones): array {
     $candidates = [];
-    $fetchLimit = max(200, $limit * 15);
+    $fetchLimit = max(150, $limit * 10);
 
     $hasTempCallCount = hasLeadEngineColumn($link, tn('TBL_TEMP'), 'CALL_COUNT');
     $callCountClause = $hasTempCallCount ? " AND t.CALL_COUNT >= 1" : "";
@@ -1312,17 +1512,30 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
         $tRows = [];
     }
 
+    $tNormalized = [];
     foreach ($tRows as $r) {
-        if (count($candidates) >= $limit) break;
         $cleanPhone = normalize_indian_phone((string)$r['CUST_MOBILE'], true);
-        if (!$cleanPhone) continue;
+        if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
+        $tNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
+    }
+    $tUnavailable = batchCheckPhonesUnavailable($link, array_column($tNormalized, 'phone'), $userId);
+    $tAvailablePhones = [];
+    foreach ($tNormalized as $item) {
+        if (empty($tUnavailable[$item['phone']])) {
+            $tAvailablePhones[] = $item['phone'];
+        }
+    }
+    $tHistories = batchLoadPhoneCallLogHistory($link, $tAvailablePhones, 90);
+    foreach ($tNormalized as $item) {
+        if (count($candidates) >= $limit) break;
+        $cleanPhone = $item['phone'];
         if (in_array($cleanPhone, $excludedPhones, true)) continue;
-        if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
-        if (!isPhoneEligibleForRetry($link, $cleanPhone, $userId, 'P2')) continue;
+        if (!empty($tUnavailable[$cleanPhone])) continue;
+        if (!isPhoneEligibleFromHistory($tHistories[$cleanPhone] ?? [], $userId, 'P2')) continue;
 
         $candidates[] = [
             'source' => 'TEMP',
-            'lead_id' => (int)$r['ID'],
+            'lead_id' => $item['id'],
             'phone_number_10' => $cleanPhone,
             'priority_tier' => 'P2'
         ];
@@ -1331,7 +1544,7 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
 
     if (count($candidates) < $limit) {
         $needed = $limit - count($candidates);
-        $fetchLimitM = max(200, $needed * 15);
+        $fetchLimitM = max(150, $needed * 10);
         $hasMainCallCount = hasLeadEngineColumn($link, tn('TBL_MAIN'), 'CALL_COUNT');
         $callCountClauseM = $hasMainCallCount ? " AND m.CALL_COUNT >= 1" : "";
         $sqlMain = "SELECT m.ID, m.MAINDATABASE_MOBILE FROM " . tn('TBL_MAIN') . " m
@@ -1368,17 +1581,30 @@ function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excluded
             $mRows = [];
         }
 
+        $mNormalized = [];
         foreach ($mRows as $r) {
-            if (count($candidates) >= $limit) break;
             $cleanPhone = normalize_indian_phone((string)$r['MAINDATABASE_MOBILE'], true);
-            if (!$cleanPhone) continue;
+            if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
+            $mNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
+        }
+        $mUnavailable = batchCheckPhonesUnavailable($link, array_column($mNormalized, 'phone'), $userId);
+        $mAvailablePhones = [];
+        foreach ($mNormalized as $item) {
+            if (empty($mUnavailable[$item['phone']])) {
+                $mAvailablePhones[] = $item['phone'];
+            }
+        }
+        $mHistories = batchLoadPhoneCallLogHistory($link, $mAvailablePhones, 90);
+        foreach ($mNormalized as $item) {
+            if (count($candidates) >= $limit) break;
+            $cleanPhone = $item['phone'];
             if (in_array($cleanPhone, $excludedPhones, true)) continue;
-            if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
-            if (!isPhoneEligibleForRetry($link, $cleanPhone, $userId, 'P2')) continue;
+            if (!empty($mUnavailable[$cleanPhone])) continue;
+            if (!isPhoneEligibleFromHistory($mHistories[$cleanPhone] ?? [], $userId, 'P2')) continue;
 
             $candidates[] = [
                 'source' => 'MAIN',
-                'lead_id' => (int)$r['ID'],
+                'lead_id' => $item['id'],
                 'phone_number_10' => $cleanPhone,
                 'priority_tier' => 'P2'
             ];
@@ -1426,17 +1652,30 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
         $tRows = [];
     }
 
+    $tNormalized = [];
     foreach ($tRows as $r) {
-        if (count($candidates) >= $limit) break;
         $cleanPhone = normalize_indian_phone((string)$r['CUST_MOBILE'], true);
-        if (!$cleanPhone) continue;
+        if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
+        $tNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
+    }
+    $tUnavailable = batchCheckPhonesUnavailable($link, array_column($tNormalized, 'phone'), $userId);
+    $tAvailablePhones = [];
+    foreach ($tNormalized as $item) {
+        if (empty($tUnavailable[$item['phone']])) {
+            $tAvailablePhones[] = $item['phone'];
+        }
+    }
+    $tHistories = batchLoadPhoneCallLogHistory($link, $tAvailablePhones, 90);
+    foreach ($tNormalized as $item) {
+        if (count($candidates) >= $limit) break;
+        $cleanPhone = $item['phone'];
         if (in_array($cleanPhone, $excludedPhones, true)) continue;
-        if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
-        if (!isPhoneEligibleForRetry($link, $cleanPhone, $userId, 'P3')) continue;
+        if (!empty($tUnavailable[$cleanPhone])) continue;
+        if (!isPhoneEligibleFromHistory($tHistories[$cleanPhone] ?? [], $userId, 'P3')) continue;
 
         $candidates[] = [
             'source' => 'TEMP',
-            'lead_id' => (int)$r['ID'],
+            'lead_id' => $item['id'],
             'phone_number_10' => $cleanPhone,
             'priority_tier' => 'P3'
         ];
@@ -1479,17 +1718,30 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
             $mRows = [];
         }
 
+        $mNormalized = [];
         foreach ($mRows as $r) {
-            if (count($candidates) >= $limit) break;
             $cleanPhone = normalize_indian_phone((string)$r['MAINDATABASE_MOBILE'], true);
-            if (!$cleanPhone) continue;
+            if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
+            $mNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
+        }
+        $mUnavailable = batchCheckPhonesUnavailable($link, array_column($mNormalized, 'phone'), $userId);
+        $mAvailablePhones = [];
+        foreach ($mNormalized as $item) {
+            if (empty($mUnavailable[$item['phone']])) {
+                $mAvailablePhones[] = $item['phone'];
+            }
+        }
+        $mHistories = batchLoadPhoneCallLogHistory($link, $mAvailablePhones, 90);
+        foreach ($mNormalized as $item) {
+            if (count($candidates) >= $limit) break;
+            $cleanPhone = $item['phone'];
             if (in_array($cleanPhone, $excludedPhones, true)) continue;
-            if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
-            if (!isPhoneEligibleForRetry($link, $cleanPhone, $userId, 'P3')) continue;
+            if (!empty($mUnavailable[$cleanPhone])) continue;
+            if (!isPhoneEligibleFromHistory($mHistories[$cleanPhone] ?? [], $userId, 'P3')) continue;
 
             $candidates[] = [
                 'source' => 'MAIN',
-                'lead_id' => (int)$r['ID'],
+                'lead_id' => $item['id'],
                 'phone_number_10' => $cleanPhone,
                 'priority_tier' => 'P3'
             ];
