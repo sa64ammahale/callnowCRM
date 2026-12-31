@@ -85,11 +85,32 @@ try {
 
     $p3 = '9998800003';
     $id3 = $insertTemp($link, $p3, 'Ringing', 3, date('Y-m-d H:i:s', time() - 50 * 3600));
-    $insertLog($link, $id3, 'TEMP', $officerA, 'Ringing', 50, 0);
-    $insertLog($link, $id3, 'TEMP', $officerA, 'Ringing', 64, 0);
-    $insertLog($link, $id3, 'TEMP', $officerA, 'Not Reachable', 78, 0);
-    retry_test_assert(!isPhoneEligibleForRetry($link, $p3, $officerA, 'P2'), 'After 48h post-3-attempts, Officer A must remain excluded', $link);
-    retry_test_assert(isPhoneEligibleForRetry($link, $p3, $officerB, 'P2'), 'After 48h post-3-attempts, Officer B must be eligible', $link);
+    $prevMonthStart = strtotime(date('Y-m-01 00:00:00'));
+    $insertLogAt = static function (mysqli $link, int $recordId, string $source, int $userId, string $status, string $when, int $duration = 0): void {
+        $sql = "INSERT INTO " . tn('TBL_CALL_LOGS') . " (record_id, client_contact_id, source, user_id, call_status, call_duration, total_duration, call_time, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        $stmt = $link->prepare($sql);
+        if (!$stmt) {
+            throw new RuntimeException('Prepare logAt failed: ' . $link->error);
+        }
+        $stmt->bind_param('iisisiiss', $recordId, $recordId, $source, $userId, $status, $duration, $duration, $when, $when);
+        $stmt->execute();
+        $stmt->close();
+    };
+    $insertLogAt($link, $id3, 'TEMP', $officerA, 'Ringing', date('Y-m-d H:i:s', $prevMonthStart - 5 * 86400), 0);
+    $insertLogAt($link, $id3, 'TEMP', $officerA, 'Ringing', date('Y-m-d H:i:s', $prevMonthStart - 4 * 86400), 0);
+    $insertLogAt($link, $id3, 'TEMP', $officerA, 'Not Reachable', date('Y-m-d H:i:s', $prevMonthStart - 3 * 86400), 0);
+    retry_test_assert(!isPhoneEligibleForRetry($link, $p3, $officerA, 'P2'), 'Prev-month 3 unanswered: Officer A must remain excluded', $link);
+    retry_test_assert(isPhoneEligibleForRetry($link, $p3, $officerB, 'P2'), 'Prev-month 3 unanswered >48h ago: Officer B must be eligible in new month', $link);
+
+    $p3m = '9998800009';
+    $id3m = $insertTemp($link, $p3m, 'Ringing', 3, date('Y-m-d H:i:s', time() - 72 * 3600));
+    $insertLogAt($link, $id3m, 'TEMP', $officerA, 'Ringing', date('Y-m-01 09:00:00'), 0);
+    $insertLogAt($link, $id3m, 'TEMP', $officerA, 'Busy', date('Y-m-02 09:00:00'), 0);
+    $insertLogAt($link, $id3m, 'TEMP', $officerA, 'Switch Off', date('Y-m-03 09:00:00'), 0);
+    retry_test_assert(!isPhoneEligibleForRetry($link, $p3m, $officerB, 'P2'), '3 unanswered in current calendar month must block Officer B in P2', $link);
+    retry_test_assert(!isPhoneEligibleForRetry($link, $p3m, $officerB, 'P3'), '3 unanswered in current calendar month must block Officer B in P3 too', $link);
+    retry_test_assert(isPhoneEligibleForRetry($link, $p3m, $officerA, 'P1'), 'P1 must stay exempt from current-month cap', $link);
 
     $p4 = '9998800004';
     $id4 = $insertTemp($link, $p4, 'Ringing', 6, date('Y-m-d H:i:s', time() - 50 * 3600));

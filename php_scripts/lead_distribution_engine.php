@@ -712,16 +712,16 @@ function claimLeadBatch(
         $allocatedLeads = [];
         $allocatedPhones = [];
 
-        $allocatedP1 = queryWaterfallP1($link, $userId, $batchSize, $allocatedPhones);
-        foreach ($allocatedP1 as $lead) {
+        $allocatedP0 = queryWaterfallP0($link, $userId, $batchSize, $allocatedPhones);
+        foreach ($allocatedP0 as $lead) {
             $allocatedLeads[] = $lead;
             $allocatedPhones[] = $lead['phone_number_10'];
         }
 
         if (count($allocatedLeads) < $batchSize) {
             $needed = $batchSize - count($allocatedLeads);
-            $allocatedP0 = queryWaterfallP0($link, $userId, $needed, $allocatedPhones);
-            foreach ($allocatedP0 as $lead) {
+            $allocatedP1 = queryWaterfallP1($link, $userId, $needed, $allocatedPhones);
+            foreach ($allocatedP1 as $lead) {
                 $allocatedLeads[] = $lead;
                 $allocatedPhones[] = $lead['phone_number_10'];
             }
@@ -1103,19 +1103,17 @@ function isPhoneEligibleForRetry(mysqli $link, string $cleanPhone, int $currentU
     $now = time();
     $twelveHoursAgo = $now - 43200;
     $fortyEightHoursAgo = $now - 172800;
+    $monthStartTs = strtotime(date('Y-m-01 00:00:00', $now));
 
     $latestAnyTs = strtotime((string)($history[0]['attempt_at'] ?? ''));
     if ($latestAnyTs !== false && $latestAnyTs >= $twelveHoursAgo) {
         return false;
     }
 
-    if ($tier !== 'P2') {
-        return true;
-    }
-
     $unansweredStatuses = cnRetryUnansweredStatuses();
     $unanswered = [];
     $unansweredLast48h = 0;
+    $unansweredThisMonth = 0;
     $previousCallers = [];
     $latestUnansweredTs = null;
 
@@ -1132,6 +1130,9 @@ function isPhoneEligibleForRetry(mysqli $link, string $cleanPhone, int $currentU
                 if ($ts >= $fortyEightHoursAgo) {
                     $unansweredLast48h++;
                 }
+                if ($monthStartTs !== false && $ts >= $monthStartTs) {
+                    $unansweredThisMonth++;
+                }
             }
             $uid = (int)($row['user_id'] ?? 0);
             if ($uid > 0) {
@@ -1140,11 +1141,19 @@ function isPhoneEligibleForRetry(mysqli $link, string $cleanPhone, int $currentU
         }
     }
 
-    if (count($unanswered) >= 6) {
+    if ($unansweredThisMonth >= 3) {
         return false;
     }
 
     if ($unansweredLast48h >= 3) {
+        return false;
+    }
+
+    if ($tier !== 'P2') {
+        return true;
+    }
+
+    if (count($unanswered) >= 6) {
         return false;
     }
 
