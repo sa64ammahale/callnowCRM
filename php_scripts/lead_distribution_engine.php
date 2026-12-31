@@ -61,6 +61,17 @@ function hasLeadEngineColumn(mysqli $link, string $table, string $column): bool 
     return $colCache[$key];
 }
 
+function leadEnginePhoneSql(mysqli $link, string $source, string $alias = ''): string
+{
+    $table = tn($source === 'TEMP' ? 'TBL_TEMP' : 'TBL_MAIN');
+    $mobile = $source === 'TEMP' ? 'CUST_MOBILE' : 'MAINDATABASE_MOBILE';
+    $prefix = $alias === '' ? '' : $alias . '.';
+    if (hasLeadEngineColumn($link, $table, 'CLEAN_MOBILE')) {
+        return $prefix . 'CLEAN_MOBILE';
+    }
+    return "RIGHT(REGEXP_REPLACE({$prefix}{$mobile}, '[^0-9]', ''), 10)";
+}
+
 function ensureLeadEngineColumn(mysqli $link, string $table, string $column, string $definition): void {
     if (!hasLeadEngineColumn($link, $table, $column)) {
         @mysqli_query($link, "ALTER TABLE `$table` ADD COLUMN `$column` $definition");
@@ -69,8 +80,25 @@ function ensureLeadEngineColumn(mysqli $link, string $table, string $column, str
 
 function ensureLeadEngineSchema(mysqli $link): void {
     static $ensured = false;
-    if ($ensured) return;
+    $marker = 'lead_distribution_schema_ready_20261231';
+    if ($ensured || crmSchemaMarked($link, $marker)) {
+        $ensured = true;
+        return;
+    }
 
+    $reportMode = (new mysqli_driver())->report_mode;
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    try {
+        installLeadEngineSchema($link);
+        crmMarkSchema($link, $marker);
+        $ensured = true;
+    } finally {
+        mysqli_report($reportMode);
+    }
+}
+
+function installLeadEngineSchema(mysqli $link): void
+{
     mysqli_query($link, "CREATE TABLE IF NOT EXISTS `lead_batches` (
         `id` INT AUTO_INCREMENT PRIMARY KEY,
         `batch_uuid` VARCHAR(64) NOT NULL,
@@ -134,10 +162,13 @@ function ensureLeadEngineSchema(mysqli $link): void {
         KEY `idx_res_dialing_reconciliation` (`state`, `dialing_started_at`, `reconciliation_needed`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
-    @mysqli_query($link, "ALTER TABLE `lead_reservations` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
-    @mysqli_query($link, "ALTER TABLE `lead_reservations` MODIFY COLUMN `state` ENUM('RESERVED', 'DIALING', 'COMPLETED', 'EXPIRED', 'RELEASED', 'SKIPPED') NOT NULL DEFAULT 'RESERVED'");
-    @mysqli_query($link, "ALTER TABLE `lead_reservations` ADD INDEX `idx_res_caller_skip` (`phone_number_10`, `telecaller_id`, `state`, `reserved_at`)");
-    @mysqli_query($link, "ALTER TABLE `lead_batches` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
+    $state = $link->query("SHOW COLUMNS FROM `lead_reservations` LIKE 'state'")->fetch_assoc();
+    if (strpos((string)$state['Type'], "'SKIPPED'") === false) {
+        $link->query("ALTER TABLE `lead_reservations` MODIFY COLUMN `state` ENUM('RESERVED', 'DIALING', 'COMPLETED', 'EXPIRED', 'RELEASED', 'SKIPPED') NOT NULL DEFAULT 'RESERVED'");
+    }
+    if ($link->query("SHOW INDEX FROM `lead_reservations` WHERE Key_name = 'idx_res_caller_skip'")->num_rows === 0) {
+        $link->query("ALTER TABLE `lead_reservations` ADD INDEX `idx_res_caller_skip` (`phone_number_10`, `telecaller_id`, `state`, `reserved_at`)");
+    }
     ensureLeadEngineColumn($link, 'users', 'session_epoch', 'INT NOT NULL DEFAULT 1');
     ensureLeadEngineColumn($link, tn('TBL_TEMP'), 'CALL_COUNT', 'INT NOT NULL DEFAULT 0');
     ensureLeadEngineColumn($link, tn('TBL_TEMP'), 'BATCH_ASSIGNED_AT', 'DATETIME NULL');
@@ -160,23 +191,23 @@ function ensureLeadEngineSchema(mysqli $link): void {
     ensureLeadEngineColumn($link, 'lead_reservations', 'priority_tier', "ENUM('P0', 'P1', 'P2', 'P3') NOT NULL DEFAULT 'P0'");
     ensureLeadEngineColumn($link, 'lead_reservations', 'followup_id', 'INT DEFAULT NULL');
     ensureLeadEngineColumn($link, 'lead_reservations', 'active_lead_key', "VARCHAR(32) GENERATED ALWAYS AS (CASE WHEN `state` IN ('RESERVED', 'DIALING') THEN CONCAT(`source`, ':', `lead_id`) ELSE NULL END) VIRTUAL");
-    @mysqli_query($link, "UPDATE `lead_reservations` lr INNER JOIN (SELECT `source`, `lead_id`, MAX(`id`) AS keep_id FROM `lead_reservations` WHERE `state` IN ('RESERVED', 'DIALING') GROUP BY `source`, `lead_id` HAVING COUNT(*) > 1) d ON d.`source` = lr.`source` AND d.`lead_id` = lr.`lead_id` SET lr.`state` = 'RELEASED' WHERE lr.`state` IN ('RESERVED', 'DIALING') AND lr.`id` <> d.keep_id");
-    @mysqli_query($link, "ALTER TABLE `lead_reservations` ADD UNIQUE KEY `uniq_active_lead` (`active_lead_key`)");
-
-    $ensured = true;
+    if ($link->query("SHOW INDEX FROM `lead_reservations` WHERE Key_name = 'uniq_active_lead'")->num_rows === 0) {
+        @mysqli_query($link, "UPDATE `lead_reservations` lr INNER JOIN (SELECT `source`, `lead_id`, MAX(`id`) AS keep_id FROM `lead_reservations` WHERE `state` IN ('RESERVED', 'DIALING') GROUP BY `source`, `lead_id` HAVING COUNT(*) > 1) d ON d.`source` = lr.`source` AND d.`lead_id` = lr.`lead_id` SET lr.`state` = 'RELEASED' WHERE lr.`state` IN ('RESERVED', 'DIALING') AND lr.`id` <> d.keep_id");
+        @mysqli_query($link, "ALTER TABLE `lead_reservations` ADD UNIQUE KEY `uniq_active_lead` (`active_lead_key`)");
+    }
 }
 
 function sweepExpiredReservations(mysqli $link): void {
     ensureLeadEngineSchema($link);
 
-    $link->query("UPDATE " . tn('TBL_TEMP') . " t
-        INNER JOIN lead_reservations lr ON lr.phone_number_10 = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)
+    $link->query("UPDATE lead_reservations lr
+        STRAIGHT_JOIN " . tn('TBL_TEMP') . " t ON " . leadEnginePhoneSql($link, 'TEMP', 't') . " = lr.phone_number_10 COLLATE utf8mb4_general_ci
         SET t.BATCH_ASSIGNED_AT = NULL, t.CALL_DIALED_TELECALLER = NULL
         WHERE ((lr.state = 'RESERVED' AND lr.expires_at <= NOW()) OR (lr.state = 'DIALING' AND lr.expires_at <= DATE_SUB(NOW(), INTERVAL 1 HOUR)))
           AND (t.CALL_DIALED_STATUS IS NULL OR t.CALL_DIALED_STATUS = '' OR t.CALL_DIALED_STATUS = 'Not Called' OR t.CALL_DIALED_STATUS = 'Pending')");
 
-    $link->query("UPDATE " . tn('TBL_MAIN') . " m
-        INNER JOIN lead_reservations lr ON lr.phone_number_10 = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)
+    $link->query("UPDATE lead_reservations lr
+        STRAIGHT_JOIN " . tn('TBL_MAIN') . " m ON " . leadEnginePhoneSql($link, 'MAIN', 'm') . " = lr.phone_number_10 COLLATE utf8mb4_general_ci
         SET m.BATCH_ASSIGNED_AT = NULL, m.MAINDATABASE_CALL_DIALED_USER = NULL
         WHERE ((lr.state = 'RESERVED' AND lr.expires_at <= NOW()) OR (lr.state = 'DIALING' AND lr.expires_at <= DATE_SUB(NOW(), INTERVAL 1 HOUR)))
           AND (m.MAINDATABASE_CALL_DIALED_STATUS IS NULL OR m.MAINDATABASE_CALL_DIALED_STATUS = '' OR m.MAINDATABASE_CALL_DIALED_STATUS = 'Not Called' OR m.MAINDATABASE_CALL_DIALED_STATUS = 'Pending')");
@@ -416,9 +447,13 @@ function renewBucketHeartbeat(mysqli $link, int $userId, string $batchUuid, stri
         return ['error' => 'BATCH_NOT_FOUND', 'code' => 404, 'message' => 'Batch not found for caller'];
     }
 
+    if ($batch['status'] !== 'ACTIVE' || strtotime($batch['expires_at']) <= time()) {
+        return ['error' => 'BATCH_EXPIRED', 'code' => 409, 'message' => 'Batch lease has expired'];
+    }
+
     $newExpiresAt = date('Y-m-d H:i:s', time() + 7200);
 
-    $upBatch = $link->prepare("UPDATE lead_batches SET expires_at = ?, status = 'ACTIVE' WHERE id = ?");
+    $upBatch = $link->prepare("UPDATE lead_batches SET expires_at = ? WHERE id = ? AND status = 'ACTIVE' AND expires_at > NOW()");
     $upBatch->bind_param('si', $newExpiresAt, $batch['id']);
     $upBatch->execute();
     $upBatch->close();
@@ -426,10 +461,12 @@ function renewBucketHeartbeat(mysqli $link, int $userId, string $batchUuid, stri
     $renewedCount = 0;
     if (!empty($reservationTokens)) {
         $placeholders = implode(',', array_fill(0, count($reservationTokens), '?'));
-        $types = 's' . str_repeat('s', count($reservationTokens));
-        $params = array_merge([$newExpiresAt], $reservationTokens);
+        $types = 'sii' . str_repeat('s', count($reservationTokens));
+        $params = array_merge([$newExpiresAt, (int)$batch['id'], $userId], $reservationTokens);
 
-        $sql = "UPDATE lead_reservations SET expires_at = ?, last_heartbeat_at = NOW() WHERE state = 'RESERVED' AND reservation_token IN ($placeholders)";
+        $sql = "UPDATE lead_reservations SET expires_at = ?, last_heartbeat_at = NOW()
+            WHERE batch_id = ? AND telecaller_id = ? AND state = 'RESERVED' AND expires_at > NOW()
+              AND reservation_token IN ($placeholders)";
         $upRes = $link->prepare($sql);
         $upRes->bind_param($types, ...$params);
         $upRes->execute();
@@ -464,16 +501,21 @@ function releaseBatchQueue(mysqli $link, int $userId, string $batchUuid): array 
     $releasedCount = $upRes->affected_rows;
     $upRes->close();
 
-    $batchIdInt = (int)$batch['id'];
-    $link->query("UPDATE " . tn('TBL_TEMP') . " t
-        INNER JOIN lead_reservations lr ON lr.phone_number_10 = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10) AND lr.batch_id = $batchIdInt
-        SET t.BATCH_ASSIGNED_AT = NULL, t.CALL_DIALED_TELECALLER = NULL
-        WHERE lr.state = 'RELEASED' AND t.LAST_DIALED_DATE_TIME IS NULL AND (t.CALL_DIALED_STATUS IS NULL OR t.CALL_DIALED_STATUS = '' OR t.CALL_DIALED_STATUS = 'Not Called' OR t.CALL_DIALED_STATUS = 'Pending')");
-
-    $link->query("UPDATE " . tn('TBL_MAIN') . " m
-        INNER JOIN lead_reservations lr ON lr.phone_number_10 = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10) AND lr.batch_id = $batchIdInt
-        SET m.BATCH_ASSIGNED_AT = NULL, m.MAINDATABASE_CALL_DIALED_USER = NULL
-        WHERE lr.state = 'RELEASED' AND m.LAST_DIALED_DATE_TIME IS NULL AND (m.MAINDATABASE_CALL_DIALED_STATUS IS NULL OR m.MAINDATABASE_CALL_DIALED_STATUS = '' OR m.MAINDATABASE_CALL_DIALED_STATUS = 'Not Called' OR m.MAINDATABASE_CALL_DIALED_STATUS = 'Pending')");
+    foreach (['TEMP', 'MAIN'] as $source) {
+        $isTemp = $source === 'TEMP';
+        $table = tn($isTemp ? 'TBL_TEMP' : 'TBL_MAIN');
+        $callerColumn = $isTemp ? 'CALL_DIALED_TELECALLER' : 'MAINDATABASE_CALL_DIALED_USER';
+        $statusColumn = $isTemp ? 'CALL_DIALED_STATUS' : 'MAINDATABASE_CALL_DIALED_STATUS';
+        $phoneExpr = leadEnginePhoneSql($link, $source, 'c');
+        $clear = $link->prepare("UPDATE lead_reservations lr
+            STRAIGHT_JOIN {$table} c ON {$phoneExpr} = lr.phone_number_10 COLLATE utf8mb4_general_ci
+            SET c.BATCH_ASSIGNED_AT = NULL, c.{$callerColumn} = NULL
+            WHERE lr.batch_id = ? AND lr.state = 'RELEASED' AND c.{$callerColumn} = lr.telecaller_id
+              AND c.LAST_DIALED_DATE_TIME IS NULL AND (c.{$statusColumn} IS NULL OR c.{$statusColumn} IN ('', 'Not Called', 'Pending'))");
+        $clear->bind_param('i', $batch['id']);
+        $clear->execute();
+        $clear->close();
+    }
 
     $upBatch = $link->prepare("UPDATE lead_batches SET status = 'RELEASED' WHERE id = ?");
     $upBatch->bind_param('i', $batch['id']);
@@ -537,7 +579,43 @@ function claimLeadBatch(
     bool $isPrefetch = false,
     bool $forceFresh = false
 ): array {
-    ensureLeadEngineSchema($link);
+    if (!acquireTenantAllocLock($link, 8)) {
+        return ['error' => 'SERVICE_UNAVAILABLE', 'code' => 503, 'message' => 'Server busy allocating leads, please retry'];
+    }
+
+    $reportMode = (new mysqli_driver())->report_mode;
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    try {
+        ensureLeadEngineSchema($link);
+        $link->begin_transaction();
+        $result = allocateLeadBatch($link, $userId, $companyCode, $deviceId, $sessionEpoch, $claimRequestId, $batchSize, $isPrefetch, $forceFresh);
+        $link->commit();
+    } catch (Throwable $error) {
+        $link->rollback();
+        throw $error;
+    } finally {
+        mysqli_report($reportMode);
+        releaseTenantAllocLock($link);
+    }
+
+    if (!empty($result['leads'])) {
+        $result['leads'] = formatClaimLeadPayloads($link, $result['leads']);
+    }
+    return $result;
+}
+
+function allocateLeadBatch(
+    mysqli $link,
+    int $userId,
+    string $companyCode,
+    string $deviceId,
+    int $sessionEpoch,
+    string $claimRequestId,
+    int $batchSize,
+    bool $isPrefetch,
+    bool $forceFresh
+): array {
+    sweepExpiredReservations($link);
     if ($batchSize < 1) $batchSize = 15;
     if ($batchSize > 30) $batchSize = 30;
 
@@ -569,12 +647,7 @@ function claimLeadBatch(
             $savedRows = [];
         }
 
-        $leadsPayload = [];
-        foreach ($savedRows as $r) {
-            $leadsPayload[] = formatLeadForClaimPayload($link, $r);
-        }
-
-        if (!empty($leadsPayload)) {
+        if (!empty($savedRows)) {
             return [
             'success' => true,
             'batch_uuid' => $existingBatch['batch_uuid'],
@@ -584,8 +657,8 @@ function claimLeadBatch(
             'heartbeat_interval_seconds' => 600,
             'prefetch_threshold' => 3,
             'session_epoch' => $sessionEpoch,
-            'total_allocated' => count($leadsPayload),
-            'leads' => $leadsPayload
+            'total_allocated' => count($savedRows),
+            'leads' => $savedRows
             ];
         }
     }
@@ -630,59 +703,51 @@ function claimLeadBatch(
         }
     }
 
-    if (!acquireTenantAllocLock($link, 5)) {
-        return ['error' => 'SERVICE_UNAVAILABLE', 'code' => 503, 'message' => 'Server busy allocating leads, please retry'];
+    if ($forceFresh) {
+        releaseAllActiveBatchesForUser($link, $userId);
     }
 
-    try {
-        sweepExpiredReservations($link);
+    if (!$isPrefetch && !$forceFresh) {
+        $actBatchStmt = $link->prepare("SELECT id, batch_uuid, request_hash, expires_at, status FROM lead_batches WHERE company_code = ? AND telecaller_id = ? AND status = 'ACTIVE' AND expires_at > NOW() ORDER BY id DESC LIMIT 1");
+        if ($actBatchStmt) {
+            $actBatchStmt->bind_param('si', $companyCode, $userId);
+            $actBatchStmt->execute();
+            $activeBatch = $actBatchStmt->get_result()->fetch_assoc();
+            $actBatchStmt->close();
 
-        if ($forceFresh) {
-            releaseAllActiveBatchesForUser($link, $userId);
-        }
+            if ($activeBatch) {
+                $actResStmt = $link->prepare("SELECT reservation_token, priority_tier, source, lead_id, phone_number_10, followup_id FROM lead_reservations WHERE batch_id = ? AND telecaller_id = ? AND state IN ('RESERVED', 'DIALING') ORDER BY id ASC");
+                if ($actResStmt) {
+                    $actResStmt->bind_param('ii', $activeBatch['id'], $userId);
+                    $actResStmt->execute();
+                    $savedRows = $actResStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                    $actResStmt->close();
 
-        if (!$isPrefetch && !$forceFresh) {
-            $actBatchStmt = $link->prepare("SELECT id, batch_uuid, request_hash, expires_at, status FROM lead_batches WHERE company_code = ? AND telecaller_id = ? AND status = 'ACTIVE' AND expires_at > NOW() ORDER BY id DESC LIMIT 1");
-            if ($actBatchStmt) {
-                $actBatchStmt->bind_param('si', $companyCode, $userId);
-                $actBatchStmt->execute();
-                $activeBatch = $actBatchStmt->get_result()->fetch_assoc();
-                $actBatchStmt->close();
-
-                if ($activeBatch) {
-                    $actResStmt = $link->prepare("SELECT reservation_token, priority_tier, source, lead_id, phone_number_10, followup_id FROM lead_reservations WHERE batch_id = ? AND telecaller_id = ? AND state IN ('RESERVED', 'DIALING') ORDER BY id ASC");
-                    if ($actResStmt) {
-                        $actResStmt->bind_param('ii', $activeBatch['id'], $userId);
-                        $actResStmt->execute();
-                        $savedRows = $actResStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-                        $actResStmt->close();
-
-                        if (!empty($savedRows)) {
-                            $leadsPayload = [];
-                            foreach ($savedRows as $r) {
-                                $savedPhone = (string)($r['phone_number_10'] ?? '');
-                                if ($savedPhone !== '' && phoneBelongsToCrmLead($link, $savedPhone)) {
-                                    $drop = $link->prepare("UPDATE lead_reservations SET state = 'RELEASED' WHERE reservation_token = ? AND state IN ('RESERVED', 'DIALING')");
-                                    if ($drop) {
-                                        $token = (string)($r['reservation_token'] ?? '');
-                                        $drop->bind_param('s', $token);
-                                        $drop->execute();
-                                        $drop->close();
-                                    }
-                                    continue;
+                    if (!empty($savedRows)) {
+                        $leadsPayload = [];
+                        $converted = batchLoadConvertedPhones($link, array_column($savedRows, 'phone_number_10'));
+                        foreach ($savedRows as $r) {
+                            if (isset($converted[$r['phone_number_10']])) {
+                                $drop = $link->prepare("UPDATE lead_reservations SET state = 'RELEASED' WHERE reservation_token = ? AND state IN ('RESERVED', 'DIALING')");
+                                if ($drop) {
+                                    $token = (string)($r['reservation_token'] ?? '');
+                                    $drop->bind_param('s', $token);
+                                    $drop->execute();
+                                    $drop->close();
                                 }
-                                $leadsPayload[] = formatLeadForClaimPayload($link, $r);
+                                continue;
                             }
-                            if ($leadsPayload === []) {
-                                $upComp = $link->prepare("UPDATE lead_batches SET status = 'COMPLETED' WHERE id = ?");
-                                if ($upComp) {
-                                    $doneBatchId = (int)$activeBatch['id'];
-                                    $upComp->bind_param('i', $doneBatchId);
-                                    $upComp->execute();
-                                    $upComp->close();
-                                }
-                            } else {
-                            releaseTenantAllocLock($link);
+                            $leadsPayload[] = $r;
+                        }
+                        if ($leadsPayload === []) {
+                            $upComp = $link->prepare("UPDATE lead_batches SET status = 'COMPLETED' WHERE id = ?");
+                            if ($upComp) {
+                                $doneBatchId = (int)$activeBatch['id'];
+                                $upComp->bind_param('i', $doneBatchId);
+                                $upComp->execute();
+                                $upComp->close();
+                            }
+                        } else {
                             return [
                                 'success' => true,
                                 'batch_uuid' => $activeBatch['batch_uuid'],
@@ -695,257 +760,224 @@ function claimLeadBatch(
                                 'total_allocated' => count($leadsPayload),
                                 'leads' => $leadsPayload
                             ];
-                            }
-                        } else {
-                            $upComp = $link->prepare("UPDATE lead_batches SET status = 'COMPLETED' WHERE id = ?");
-                            if ($upComp) {
-                                $upComp->bind_param('i', $activeBatch['id']);
-                                $upComp->execute();
-                                $upComp->close();
-                            }
+                        }
+                    } else {
+                        $upComp = $link->prepare("UPDATE lead_batches SET status = 'COMPLETED' WHERE id = ?");
+                        if ($upComp) {
+                            $upComp->bind_param('i', $activeBatch['id']);
+                            $upComp->execute();
+                            $upComp->close();
                         }
                     }
                 }
             }
         }
+    }
 
-        $allocatedLeads = [];
-        $allocatedPhones = [];
+    $allocatedLeads = [];
+    $allocatedPhones = [];
 
-        $allocatedP0 = queryWaterfallP0($link, $userId, $batchSize, $allocatedPhones);
-        foreach ($allocatedP0 as $lead) {
+    $allocatedP0 = queryWaterfallP0($link, $userId, $batchSize, $allocatedPhones);
+    foreach ($allocatedP0 as $lead) {
+        $allocatedLeads[] = $lead;
+        $allocatedPhones[] = $lead['phone_number_10'];
+    }
+
+    if (count($allocatedLeads) < $batchSize) {
+        $needed = $batchSize - count($allocatedLeads);
+        $allocatedP1 = queryWaterfallP1($link, $userId, $needed, $allocatedPhones);
+        foreach ($allocatedP1 as $lead) {
             $allocatedLeads[] = $lead;
             $allocatedPhones[] = $lead['phone_number_10'];
         }
+    }
 
-        if (count($allocatedLeads) < $batchSize) {
-            $needed = $batchSize - count($allocatedLeads);
-            $allocatedP1 = queryWaterfallP1($link, $userId, $needed, $allocatedPhones);
-            foreach ($allocatedP1 as $lead) {
-                $allocatedLeads[] = $lead;
-                $allocatedPhones[] = $lead['phone_number_10'];
-            }
+    if (count($allocatedLeads) < $batchSize) {
+        $needed = $batchSize - count($allocatedLeads);
+        $allocatedP2 = queryWaterfallP2($link, $userId, $needed, $allocatedPhones);
+        foreach ($allocatedP2 as $lead) {
+            $allocatedLeads[] = $lead;
+            $allocatedPhones[] = $lead['phone_number_10'];
         }
+    }
 
-        if (count($allocatedLeads) < $batchSize) {
-            $needed = $batchSize - count($allocatedLeads);
-            $allocatedP2 = queryWaterfallP2($link, $userId, $needed, $allocatedPhones);
-            foreach ($allocatedP2 as $lead) {
-                $allocatedLeads[] = $lead;
-                $allocatedPhones[] = $lead['phone_number_10'];
-            }
+    if (count($allocatedLeads) < $batchSize) {
+        $needed = $batchSize - count($allocatedLeads);
+        $allocatedP3 = queryWaterfallP3($link, $userId, $needed, $allocatedPhones);
+        foreach ($allocatedP3 as $lead) {
+            $allocatedLeads[] = $lead;
+            $allocatedPhones[] = $lead['phone_number_10'];
         }
+    }
 
-        if (count($allocatedLeads) < $batchSize) {
-            $needed = $batchSize - count($allocatedLeads);
-            $allocatedP3 = queryWaterfallP3($link, $userId, $needed, $allocatedPhones);
-            foreach ($allocatedP3 as $lead) {
-                $allocatedLeads[] = $lead;
-                $allocatedPhones[] = $lead['phone_number_10'];
-            }
-        }
-
-        $totalAllocated = count($allocatedLeads);
-        if ($totalAllocated === 0) {
-            return [
-                'success' => true,
-                'batch_uuid' => '',
-                'bucket_id' => '',
-                'lease_duration_seconds' => 0,
-                'expires_at' => date('Y-m-d H:i:s'),
-                'heartbeat_interval_seconds' => 600,
-                'prefetch_threshold' => 0,
-                'session_epoch' => $sessionEpoch,
-                'total_allocated' => 0,
-                'leads' => [],
-                'message' => 'No pending leads available in queue'
-            ];
-        }
-
-        $batchUuid = cnGenerateUuid();
-        $expiresAt = date('Y-m-d H:i:s', time() + 7200);
-
-        $batchCols = ['batch_uuid', 'claim_request_id', 'company_code', 'telecaller_id', 'device_id', 'status', 'expires_at'];
-        $batchPlaceholders = ['?', '?', '?', '?', '?', "'ACTIVE'", '?'];
-        $batchTypes = 'sssiss';
-        $batchParams = [$batchUuid, $claimRequestId, $companyCode, $userId, $deviceId, $expiresAt];
-
-        if (hasLeadEngineColumn($link, 'lead_batches', 'created_at')) {
-            $batchCols[] = 'created_at';
-            $batchPlaceholders[] = 'NOW()';
-        } elseif (hasLeadEngineColumn($link, 'lead_batches', 'allocated_at')) {
-            $batchCols[] = 'allocated_at';
-            $batchPlaceholders[] = 'NOW()';
-        }
-
-        if (hasLeadEngineColumn($link, 'lead_batches', 'session_epoch')) {
-            $batchCols[] = 'session_epoch';
-            $batchPlaceholders[] = '?';
-            $batchTypes .= 'i';
-            $batchParams[] = $sessionEpoch;
-        }
-        if (hasLeadEngineColumn($link, 'lead_batches', 'allocated_count')) {
-            $batchCols[] = 'allocated_count';
-            $batchPlaceholders[] = '?';
-            $batchTypes .= 'i';
-            $batchParams[] = $totalAllocated;
-        }
-        if (hasLeadEngineColumn($link, 'lead_batches', 'lease_duration_seconds')) {
-            $batchCols[] = 'lease_duration_seconds';
-            $batchPlaceholders[] = '7200';
-        }
-        if (hasLeadEngineColumn($link, 'lead_batches', 'request_params_json')) {
-            $batchCols[] = 'request_params_json';
-            $batchPlaceholders[] = '?';
-            $batchTypes .= 's';
-            $batchParams[] = $canonicalParams;
-        }
-        if (hasLeadEngineColumn($link, 'lead_batches', 'request_hash')) {
-            $batchCols[] = 'request_hash';
-            $batchPlaceholders[] = '?';
-            $batchTypes .= 's';
-            $batchParams[] = $requestHash;
-        }
-
-        $batchSql = "INSERT INTO lead_batches (" . implode(', ', $batchCols) . ") VALUES (" . implode(', ', $batchPlaceholders) . ")";
-        $insBatch = $link->prepare($batchSql);
-        if (!$insBatch) {
-            throw new Exception("Failed to prepare insert into lead_batches: " . $link->error . " (SQL: $batchSql)");
-        }
-        $insBatch->bind_param($batchTypes, ...$batchParams);
-        $insBatch->execute();
-        $batchId = (int)$insBatch->insert_id;
-        $insBatch->close();
-
-        $leadsPayload = [];
-        foreach ($allocatedLeads as $lead) {
-            $resToken = 'res_' . cnGenerateUuid();
-            $source = $lead['source'];
-            $leadId = (int)$lead['lead_id'];
-            $phone10 = $lead['phone_number_10'];
-            $tier = $lead['priority_tier'];
-            $followupId = isset($lead['followup_id']) ? (int)$lead['followup_id'] : null;
-
-            $resCols = ['batch_id', 'batch_uuid', 'reservation_token', 'company_code', 'telecaller_id', 'device_id', 'source', 'lead_id', 'phone_number_10', 'state', 'reserved_at', 'expires_at'];
-            $resPlaceholders = ['?', '?', '?', '?', '?', '?', '?', '?', '?', "'RESERVED'", 'NOW()', '?'];
-            $resTypes = 'isssississ';
-            $resParams = [$batchId, $batchUuid, $resToken, $companyCode, $userId, $deviceId, $source, $leadId, $phone10, $expiresAt];
-
-            if (hasLeadEngineColumn($link, 'lead_reservations', 'session_epoch')) {
-                $resCols[] = 'session_epoch';
-                $resPlaceholders[] = '?';
-                $resTypes .= 'i';
-                $resParams[] = $sessionEpoch;
-            }
-            if (hasLeadEngineColumn($link, 'lead_reservations', 'priority_tier')) {
-                $resCols[] = 'priority_tier';
-                $resPlaceholders[] = '?';
-                $resTypes .= 's';
-                $resParams[] = $tier;
-            }
-            if (hasLeadEngineColumn($link, 'lead_reservations', 'followup_id')) {
-                $resCols[] = 'followup_id';
-                $resPlaceholders[] = '?';
-                $resTypes .= 'i';
-                $resParams[] = $followupId;
-            }
-
-            $resSql = "INSERT INTO lead_reservations (" . implode(', ', $resCols) . ") VALUES (" . implode(', ', $resPlaceholders) . ")";
-            $insRes = $link->prepare($resSql);
-            if (!$insRes) {
-                throw new Exception("Failed to prepare insert into lead_reservations: " . $link->error . " (SQL: $resSql)");
-            }
-            $insRes->bind_param($resTypes, ...$resParams);
-            $insRes->execute();
-            $insRes->close();
-
-            if ($source === 'TEMP') {
-                $upT = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET BATCH_ASSIGNED_AT = NOW(), CALL_DIALED_TELECALLER = ? WHERE ID = ?");
-                if ($upT) {
-                    $upT->bind_param('ii', $userId, $leadId);
-                    $upT->execute();
-                    $upT->close();
-                }
-            } else {
-                $upM = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET BATCH_ASSIGNED_AT = NOW(), MAINDATABASE_CALL_DIALED_USER = ? WHERE ID = ?");
-                if ($upM) {
-                    $upM->bind_param('ii', $userId, $leadId);
-                    $upM->execute();
-                    $upM->close();
-                }
-            }
-
-            if (!empty($phone10)) {
-                $upAllT = $link->prepare("UPDATE " . tn('TBL_TEMP') . " SET BATCH_ASSIGNED_AT = NOW(), CALL_DIALED_TELECALLER = ? WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ? AND (CALL_DIALED_STATUS IS NULL OR CALL_DIALED_STATUS = '' OR CALL_DIALED_STATUS = 'Not Called' OR CALL_DIALED_STATUS = 'Pending')");
-                if ($upAllT) {
-                    $upAllT->bind_param('is', $userId, $phone10);
-                    $upAllT->execute();
-                    $upAllT->close();
-                }
-                $upAllM = $link->prepare("UPDATE " . tn('TBL_MAIN') . " SET BATCH_ASSIGNED_AT = NOW(), MAINDATABASE_CALL_DIALED_USER = ? WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ? AND (MAINDATABASE_CALL_DIALED_STATUS IS NULL OR MAINDATABASE_CALL_DIALED_STATUS = '' OR MAINDATABASE_CALL_DIALED_STATUS = 'Not Called' OR MAINDATABASE_CALL_DIALED_STATUS = 'Pending')");
-                if ($upAllM) {
-                    $upAllM->bind_param('is', $userId, $phone10);
-                    $upAllM->execute();
-                    $upAllM->close();
-                }
-            }
-
-            $lead['reservation_token'] = $resToken;
-            $leadsPayload[] = formatLeadForClaimPayload($link, $lead);
-        }
-
+    $totalAllocated = count($allocatedLeads);
+    if ($totalAllocated === 0) {
         return [
             'success' => true,
-            'batch_uuid' => $batchUuid,
-            'bucket_id' => $batchUuid,
-            'lease_duration_seconds' => 7200,
-            'expires_at' => $expiresAt,
+            'batch_uuid' => '',
+            'bucket_id' => '',
+            'lease_duration_seconds' => 0,
+            'expires_at' => date('Y-m-d H:i:s'),
             'heartbeat_interval_seconds' => 600,
-            'prefetch_threshold' => 3,
+            'prefetch_threshold' => 0,
             'session_epoch' => $sessionEpoch,
-            'total_allocated' => $totalAllocated,
-            'leads' => $leadsPayload
+            'total_allocated' => 0,
+            'leads' => [],
+            'message' => 'No pending leads available in queue'
         ];
-    } finally {
-        releaseTenantAllocLock($link);
     }
+
+    $batchUuid = cnGenerateUuid();
+    $expiresAt = date('Y-m-d H:i:s', time() + 7200);
+
+    $batchCols = ['batch_uuid', 'claim_request_id', 'company_code', 'telecaller_id', 'device_id', 'status', 'expires_at'];
+    $batchPlaceholders = ['?', '?', '?', '?', '?', "'ACTIVE'", '?'];
+    $batchTypes = 'sssiss';
+    $batchParams = [$batchUuid, $claimRequestId, $companyCode, $userId, $deviceId, $expiresAt];
+
+    if (hasLeadEngineColumn($link, 'lead_batches', 'created_at')) {
+        $batchCols[] = 'created_at';
+        $batchPlaceholders[] = 'NOW()';
+    } elseif (hasLeadEngineColumn($link, 'lead_batches', 'allocated_at')) {
+        $batchCols[] = 'allocated_at';
+        $batchPlaceholders[] = 'NOW()';
+    }
+
+    if (hasLeadEngineColumn($link, 'lead_batches', 'session_epoch')) {
+        $batchCols[] = 'session_epoch';
+        $batchPlaceholders[] = '?';
+        $batchTypes .= 'i';
+        $batchParams[] = $sessionEpoch;
+    }
+    if (hasLeadEngineColumn($link, 'lead_batches', 'allocated_count')) {
+        $batchCols[] = 'allocated_count';
+        $batchPlaceholders[] = '?';
+        $batchTypes .= 'i';
+        $batchParams[] = $totalAllocated;
+    }
+    if (hasLeadEngineColumn($link, 'lead_batches', 'lease_duration_seconds')) {
+        $batchCols[] = 'lease_duration_seconds';
+        $batchPlaceholders[] = '7200';
+    }
+    if (hasLeadEngineColumn($link, 'lead_batches', 'request_params_json')) {
+        $batchCols[] = 'request_params_json';
+        $batchPlaceholders[] = '?';
+        $batchTypes .= 's';
+        $batchParams[] = $canonicalParams;
+    }
+    if (hasLeadEngineColumn($link, 'lead_batches', 'request_hash')) {
+        $batchCols[] = 'request_hash';
+        $batchPlaceholders[] = '?';
+        $batchTypes .= 's';
+        $batchParams[] = $requestHash;
+    }
+
+    $batchSql = "INSERT INTO lead_batches (" . implode(', ', $batchCols) . ") VALUES (" . implode(', ', $batchPlaceholders) . ")";
+    $insBatch = $link->prepare($batchSql);
+    if (!$insBatch) {
+        throw new Exception("Failed to prepare insert into lead_batches: " . $link->error . " (SQL: $batchSql)");
+    }
+    $insBatch->bind_param($batchTypes, ...$batchParams);
+    $insBatch->execute();
+    $batchId = (int)$insBatch->insert_id;
+    $insBatch->close();
+
+    $reservationParams = [];
+    foreach ($allocatedLeads as &$lead) {
+        $lead['reservation_token'] = 'res_' . cnGenerateUuid();
+        array_push(
+            $reservationParams,
+            $batchId,
+            $batchUuid,
+            $lead['reservation_token'],
+            $companyCode,
+            $userId,
+            $deviceId,
+            $lead['source'],
+            $lead['lead_id'],
+            $lead['phone_number_10'],
+            $expiresAt,
+            $sessionEpoch,
+            $lead['priority_tier'],
+            $lead['followup_id'] ?? null
+        );
+    }
+    unset($lead);
+
+    $valueList = implode(', ', array_fill(0, $totalAllocated, "(?, ?, ?, ?, ?, ?, ?, ?, ?, 'RESERVED', NOW(), ?, ?, ?, ?)"));
+    $insRes = $link->prepare("INSERT INTO lead_reservations
+        (batch_id, batch_uuid, reservation_token, company_code, telecaller_id, device_id, source, lead_id,
+         phone_number_10, state, reserved_at, expires_at, session_epoch, priority_tier, followup_id)
+        VALUES {$valueList}");
+    $insRes->bind_param(str_repeat('isssississisi', $totalAllocated), ...$reservationParams);
+    $insRes->execute();
+    $insRes->close();
+
+    foreach (['TEMP', 'MAIN'] as $source) {
+        $isTemp = $source === 'TEMP';
+        $table = tn($isTemp ? 'TBL_TEMP' : 'TBL_MAIN');
+        $callerColumn = $isTemp ? 'CALL_DIALED_TELECALLER' : 'MAINDATABASE_CALL_DIALED_USER';
+        $statusColumn = $isTemp ? 'CALL_DIALED_STATUS' : 'MAINDATABASE_CALL_DIALED_STATUS';
+
+        $stmt = $link->prepare("UPDATE lead_reservations lr
+            STRAIGHT_JOIN {$table} c ON c.ID = lr.lead_id
+            SET c.BATCH_ASSIGNED_AT = lr.reserved_at, c.{$callerColumn} = lr.telecaller_id
+            WHERE lr.batch_id = ? AND lr.source = ?");
+        $stmt->bind_param('is', $batchId, $source);
+        $stmt->execute();
+        $stmt->close();
+
+        $phoneExpr = leadEnginePhoneSql($link, $source, 'c');
+        $stmt = $link->prepare("UPDATE lead_reservations lr
+            STRAIGHT_JOIN {$table} c ON {$phoneExpr} = lr.phone_number_10 COLLATE utf8mb4_general_ci
+            SET c.BATCH_ASSIGNED_AT = lr.reserved_at, c.{$callerColumn} = lr.telecaller_id
+            WHERE lr.batch_id = ? AND (c.{$statusColumn} IS NULL OR c.{$statusColumn} IN ('', 'Not Called', 'Pending'))");
+        $stmt->bind_param('i', $batchId);
+        $stmt->execute();
+        $stmt->close();
+    }
+
+    return [
+        'success' => true,
+        'batch_uuid' => $batchUuid,
+        'bucket_id' => $batchUuid,
+        'lease_duration_seconds' => 7200,
+        'expires_at' => $expiresAt,
+        'heartbeat_interval_seconds' => 600,
+        'prefetch_threshold' => 3,
+        'session_epoch' => $sessionEpoch,
+        'total_allocated' => $totalAllocated,
+        'leads' => $allocatedLeads
+    ];
 }
 
-function crmConvertedPhoneSql(string $phoneExpr): string
+function batchLoadConvertedPhones(mysqli $link, array $phones): array
 {
-    $leads = tn('TBL_LEADS');
-    $main = tn('TBL_MAIN');
-    return "NOT EXISTS (
-        SELECT 1 FROM {$leads} ld
-        WHERE ld.MOBILE IS NOT NULL AND TRIM(ld.MOBILE) <> ''
-          AND RIGHT(REGEXP_REPLACE(ld.MOBILE, '[^0-9]', ''), 10) = {$phoneExpr}
-    ) AND NOT EXISTS (
-        SELECT 1 FROM {$leads} ld
-        INNER JOIN {$main} mx ON mx.ID = ld.cust_id
-        WHERE mx.MAINDATABASE_MOBILE IS NOT NULL AND TRIM(mx.MAINDATABASE_MOBILE) <> ''
-          AND RIGHT(REGEXP_REPLACE(mx.MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = {$phoneExpr}
-    )";
+    if ($phones === []) {
+        return [];
+    }
+    $phones = array_values(array_unique($phones));
+    $placeholders = implode(',', array_fill(0, count($phones), '?'));
+    $leadPhone = "RIGHT(REGEXP_REPLACE(ld.MOBILE, '[^0-9]', ''), 10)";
+    $mainPhone = leadEnginePhoneSql($link, 'MAIN', 'm');
+    $stmt = $link->prepare("SELECT {$leadPhone} AS phone FROM " . tn('TBL_LEADS') . " ld
+        WHERE {$leadPhone} IN ({$placeholders})
+        UNION
+        SELECT {$mainPhone} FROM " . tn('TBL_LEADS') . " ld
+        JOIN " . tn('TBL_MAIN') . " m ON m.ID = ld.cust_id
+        WHERE {$mainPhone} IN ({$placeholders})");
+    $params = array_merge($phones, $phones);
+    $stmt->bind_param(str_repeat('s', count($params)), ...$params);
+    $stmt->execute();
+    $converted = array_fill_keys(array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'phone'), true);
+    $stmt->close();
+    return $converted;
 }
 
 function phoneBelongsToCrmLead(mysqli $link, string $rawPhone): bool
 {
     $phone = normalize_indian_phone($rawPhone, true);
-    if (!$phone) {
-        return false;
-    }
-    $sql = "SELECT 1 FROM " . tn('TBL_LEADS') . " ld
-        LEFT JOIN " . tn('TBL_MAIN') . " mx ON mx.ID = ld.cust_id
-        WHERE RIGHT(REGEXP_REPLACE(COALESCE(NULLIF(ld.MOBILE, ''), mx.MAINDATABASE_MOBILE, ''), '[^0-9]', ''), 10) = ?
-        LIMIT 1";
-    $stmt = $link->prepare($sql);
-    if (!$stmt) {
-        return false;
-    }
-    $stmt->bind_param('s', $phone);
-    $stmt->execute();
-    $found = $stmt->get_result()->fetch_row() !== null;
-    $stmt->close();
-    return $found;
+    return $phone !== null && isset(batchLoadConvertedPhones($link, [$phone])[$phone]);
 }
 
 function withdrawPhoneFromCallingQueue(mysqli $link, string $rawPhone): void
@@ -977,45 +1009,53 @@ function withdrawPhoneFromCallingQueue(mysqli $link, string $rawPhone): void
 
 function queryWaterfallP1(mysqli $link, int $userId, int $limit, array $excludedPhones): array {
     $candidates = [];
-    $sql = "SELECT f.id AS followup_id, f.lead_id, f.client_contact_id, f.contact_source, f.followup_at, f.note
-            FROM lead_followups f
-            WHERE f.status = 'OPEN' AND f.followup_at <= NOW() AND (f.user_id = ? OR f.user_id IS NULL)
-              AND (f.lead_id IS NULL OR f.lead_id = 0)
-            ORDER BY f.followup_at ASC, f.id ASC
-            LIMIT 50";
-    $stmt = $link->prepare($sql);
-    if (!$stmt) {
-        error_log("Failed to prepare queryWaterfallP1: " . $link->error);
-        return [];
-    }
-    $stmt->bind_param('i', $userId);
-    $stmt->execute();
-    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $excluded = array_fill_keys($excludedPhones, true);
+    $cursorAt = null;
+    $cursorId = 0;
+    $pageSize = 50;
+    $stmt = $link->prepare("SELECT f.id, f.client_contact_id, f.contact_source, f.followup_at
+        FROM lead_followups f
+        WHERE f.status = 'OPEN' AND f.followup_at <= NOW() AND (f.user_id = ? OR f.user_id IS NULL)
+          AND (f.lead_id IS NULL OR f.lead_id = 0)
+          AND (? IS NULL OR f.followup_at > ? OR (f.followup_at = ? AND f.id > ?))
+        ORDER BY f.followup_at, f.id LIMIT ?");
+    $stmt->bind_param('isssii', $userId, $cursorAt, $cursorAt, $cursorAt, $cursorId, $pageSize);
+
+    do {
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $page = [];
+        foreach ($rows as $row) {
+            $cursorAt = $row['followup_at'];
+            $cursorId = (int)$row['id'];
+            $source = strtoupper((string)$row['contact_source']) === 'TEMP' ? 'TEMP' : 'MAIN';
+            $leadId = (int)$row['client_contact_id'];
+            $phone = $leadId > 0 ? normalize_indian_phone(fetchLeadPhone($link, $source, $leadId), true) : null;
+            if ($phone === null || isset($excluded[$phone]) || isset($page[$phone])) {
+                continue;
+            }
+            $page[$phone] = [
+                'source' => $source,
+                'lead_id' => $leadId,
+                'phone_number_10' => $phone,
+                'priority_tier' => 'P1',
+                'followup_id' => $cursorId,
+            ];
+        }
+
+        $phones = array_keys($page);
+        $blocked = batchCheckPhonesUnavailable($link, $phones, $userId) + batchLoadConvertedPhones($link, $phones);
+        foreach (array_diff_key($page, $blocked) as $phone => $candidate) {
+            $candidates[] = $candidate;
+            $excluded[$phone] = true;
+            if (count($candidates) >= $limit) {
+                $stmt->close();
+                return $candidates;
+            }
+        }
+    } while (count($rows) === $pageSize);
+
     $stmt->close();
-
-    foreach ($rows as $r) {
-        if (count($candidates) >= $limit) break;
-        $source = strtoupper((string)($r['contact_source'] ?? 'MAIN')) === 'TEMP' ? 'TEMP' : 'MAIN';
-        $leadId = (int)($r['client_contact_id'] ?: $r['lead_id']);
-        if ($leadId <= 0) continue;
-
-        $phone = fetchLeadPhone($link, $source, $leadId);
-        $cleanPhone = normalize_indian_phone($phone, true);
-        if (!$cleanPhone) continue;
-        if (phoneBelongsToCrmLead($link, $cleanPhone)) continue;
-
-        if (in_array($cleanPhone, $excludedPhones, true)) continue;
-        if (isPhoneReservedOrDnd($link, $cleanPhone, $userId)) continue;
-
-        $candidates[] = [
-            'source' => $source,
-            'lead_id' => $leadId,
-            'phone_number_10' => $cleanPhone,
-            'priority_tier' => 'P1',
-            'followup_id' => (int)$r['followup_id']
-        ];
-        $excludedPhones[] = $cleanPhone;
-    }
     return $candidates;
 }
 
@@ -1029,7 +1069,7 @@ function getPhoneCallLogHistory(mysqli $link, string $cleanPhone, int $days = 90
     }
 
     $tempIds = [];
-    $qTemp = $link->prepare("SELECT ID FROM " . tn('TBL_TEMP') . " WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ?");
+    $qTemp = $link->prepare("SELECT ID FROM " . tn('TBL_TEMP') . " WHERE " . leadEnginePhoneSql($link, 'TEMP') . " = ?");
     if ($qTemp) {
         $qTemp->bind_param('s', $cleanPhone);
         $qTemp->execute();
@@ -1041,7 +1081,7 @@ function getPhoneCallLogHistory(mysqli $link, string $cleanPhone, int $days = 90
     }
 
     $mainIds = [];
-    $qMain = $link->prepare("SELECT ID FROM " . tn('TBL_MAIN') . " WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ?");
+    $qMain = $link->prepare("SELECT ID FROM " . tn('TBL_MAIN') . " WHERE " . leadEnginePhoneSql($link, 'MAIN') . " = ?");
     if ($qMain) {
         $qMain->bind_param('s', $cleanPhone);
         $qMain->execute();
@@ -1112,7 +1152,7 @@ function batchLoadPhoneCallLogHistory(mysqli $link, array $cleanPhones, int $day
     $phoneTypes = str_repeat('s', count($phones));
 
     $tempIdToPhone = [];
-    $qTemp = $link->prepare("SELECT ID, RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) AS phone10 FROM " . tn('TBL_TEMP') . " WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) IN ($placeholders)");
+    $qTemp = $link->prepare("SELECT ID, " . leadEnginePhoneSql($link, 'TEMP') . " AS phone10 FROM " . tn('TBL_TEMP') . " WHERE " . leadEnginePhoneSql($link, 'TEMP') . " IN ($placeholders)");
     if ($qTemp) {
         $qTemp->bind_param($phoneTypes, ...$phones);
         $qTemp->execute();
@@ -1128,7 +1168,7 @@ function batchLoadPhoneCallLogHistory(mysqli $link, array $cleanPhones, int $day
     }
 
     $mainIdToPhone = [];
-    $qMain = $link->prepare("SELECT ID, RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) AS phone10 FROM " . tn('TBL_MAIN') . " WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) IN ($placeholders)");
+    $qMain = $link->prepare("SELECT ID, " . leadEnginePhoneSql($link, 'MAIN') . " AS phone10 FROM " . tn('TBL_MAIN') . " WHERE " . leadEnginePhoneSql($link, 'MAIN') . " IN ($placeholders)");
     if ($qMain) {
         $qMain->bind_param($phoneTypes, ...$phones);
         $qMain->execute();
@@ -1212,7 +1252,7 @@ function batchCheckPhonesUnavailable(mysqli $link, array $cleanPhones, int $curr
     $phoneTypes = str_repeat('s', count($phones));
     $unavailable = [];
 
-    $dndQ = $link->prepare("SELECT DISTINCT phone_number COLLATE utf8mb4_general_ci AS phone10 FROM " . tn('TBL_DND_REGISTRY') . " WHERE phone_number COLLATE utf8mb4_general_ci IN ($placeholders)");
+    $dndQ = $link->prepare("SELECT DISTINCT phone_number COLLATE utf8mb4_general_ci AS phone10 FROM " . tn('TBL_DND_REGISTRY') . " WHERE phone_number IN ($placeholders)");
     if ($dndQ) {
         $dndQ->bind_param($phoneTypes, ...$phones);
         $dndQ->execute();
@@ -1234,7 +1274,7 @@ function batchCheckPhonesUnavailable(mysqli $link, array $cleanPhones, int $curr
         $resParams[] = $currentUserId;
         $resParams[] = $currentUserId;
     }
-    $resQ = $link->prepare("SELECT DISTINCT phone_number_10 COLLATE utf8mb4_general_ci AS phone10 FROM lead_reservations WHERE phone_number_10 COLLATE utf8mb4_general_ci IN ($placeholders) AND ($resConds)");
+    $resQ = $link->prepare("SELECT DISTINCT phone_number_10 COLLATE utf8mb4_general_ci AS phone10 FROM lead_reservations WHERE phone_number_10 IN ($placeholders) AND ($resConds)");
     if ($resQ) {
         $resQ->bind_param($resTypes, ...$resParams);
         $resQ->execute();
@@ -1245,7 +1285,7 @@ function batchCheckPhonesUnavailable(mysqli $link, array $cleanPhones, int $curr
         $resQ->close();
     }
 
-    $mainQ = $link->prepare("SELECT DISTINCT RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) AS phone10 FROM " . tn('TBL_MAIN') . " WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) IN ($placeholders) AND ((LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 12 HOUR) OR (BATCH_ASSIGNED_AT IS NOT NULL AND BATCH_ASSIGNED_AT > NOW() - INTERVAL 120 MINUTE))");
+    $mainQ = $link->prepare("SELECT DISTINCT " . leadEnginePhoneSql($link, 'MAIN') . " AS phone10 FROM " . tn('TBL_MAIN') . " WHERE " . leadEnginePhoneSql($link, 'MAIN') . " IN ($placeholders) AND ((LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 12 HOUR) OR (BATCH_ASSIGNED_AT IS NOT NULL AND BATCH_ASSIGNED_AT > NOW() - INTERVAL 120 MINUTE))");
     if ($mainQ) {
         $mainQ->bind_param($phoneTypes, ...$phones);
         $mainQ->execute();
@@ -1256,7 +1296,7 @@ function batchCheckPhonesUnavailable(mysqli $link, array $cleanPhones, int $curr
         $mainQ->close();
     }
 
-    $tempQ = $link->prepare("SELECT DISTINCT RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) AS phone10 FROM " . tn('TBL_TEMP') . " WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) IN ($placeholders) AND ((LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 12 HOUR) OR (BATCH_ASSIGNED_AT IS NOT NULL AND BATCH_ASSIGNED_AT > NOW() - INTERVAL 120 MINUTE))");
+    $tempQ = $link->prepare("SELECT DISTINCT " . leadEnginePhoneSql($link, 'TEMP') . " AS phone10 FROM " . tn('TBL_TEMP') . " WHERE " . leadEnginePhoneSql($link, 'TEMP') . " IN ($placeholders) AND ((LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 12 HOUR) OR (BATCH_ASSIGNED_AT IS NOT NULL AND BATCH_ASSIGNED_AT > NOW() - INTERVAL 120 MINUTE))");
     if ($tempQ) {
         $tempQ->bind_param($phoneTypes, ...$phones);
         $tempQ->execute();
@@ -1358,395 +1398,109 @@ function isPhoneEligibleForRetry(mysqli $link, string $cleanPhone, int $currentU
 }
 
 function queryWaterfallP0(mysqli $link, int $userId, int $limit, array $excludedPhones): array {
-    $candidates = [];
-    $fetchLimit = max(150, $limit * 10);
-
-    $hasTempCallCount = hasLeadEngineColumn($link, tn('TBL_TEMP'), 'CALL_COUNT');
-    $callCountClause = $hasTempCallCount ? " AND t.CALL_COUNT = 0" : "";
-    $sqlTemp = "SELECT t.ID, t.CUST_MOBILE FROM " . tn('TBL_TEMP') . " t
-        WHERE (t.CALL_DIALED_STATUS IS NULL OR t.CALL_DIALED_STATUS = '' OR t.CALL_DIALED_STATUS = 'Not Called' OR t.CALL_DIALED_STATUS = 'Pending')
-          AND t.LAST_DIALED_DATE_TIME IS NULL" . $callCountClause . "
-          AND (t.BATCH_ASSIGNED_AT IS NULL OR t.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
-          AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = t.ID AND f.contact_source = 'TEMP')
-          AND NOT EXISTS (
-              SELECT 1 FROM lead_reservations lr 
-              WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)
-                AND (lr.state IN ('RESERVED', 'DIALING') OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR)) OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY))))
-          )
-          AND NOT EXISTS (
-              SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
-              WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
-          )
-          AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)") . "
-        ORDER BY t.TEMP_UPLOAD_DATETIME ASC, t.ID ASC
-        LIMIT ?";
-    $stmtT = $link->prepare($sqlTemp);
-    if ($stmtT) {
-        $stmtT->bind_param('ii', $userId, $fetchLimit);
-        $stmtT->execute();
-        $tRows = $stmtT->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmtT->close();
-    } else {
-        error_log("Failed to prepare queryWaterfallP0 Temp: " . $link->error);
-        $tRows = [];
-    }
-
-    $tNormalized = [];
-    foreach ($tRows as $r) {
-        $cleanPhone = normalize_indian_phone((string)$r['CUST_MOBILE'], true);
-        if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
-        $tNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
-    }
-    $tUnavailable = batchCheckPhonesUnavailable($link, array_column($tNormalized, 'phone'), $userId);
-    foreach ($tNormalized as $item) {
-        if (count($candidates) >= $limit) break;
-        $cleanPhone = $item['phone'];
-        if (in_array($cleanPhone, $excludedPhones, true)) continue;
-        if (!empty($tUnavailable[$cleanPhone])) continue;
-
-        $candidates[] = [
-            'source' => 'TEMP',
-            'lead_id' => $item['id'],
-            'phone_number_10' => $cleanPhone,
-            'priority_tier' => 'P0'
-        ];
-        $excludedPhones[] = $cleanPhone;
-    }
-
-    if (count($candidates) < $limit) {
-        $needed = $limit - count($candidates);
-        $fetchLimitM = max(150, $needed * 10);
-        $hasMainCallCount = hasLeadEngineColumn($link, tn('TBL_MAIN'), 'CALL_COUNT');
-        $callCountClauseM = $hasMainCallCount ? " AND m.CALL_COUNT = 0" : "";
-        $sqlMain = "SELECT m.ID, m.MAINDATABASE_MOBILE FROM " . tn('TBL_MAIN') . " m
-            WHERE (m.MAINDATABASE_CALL_DIALED_STATUS IS NULL OR m.MAINDATABASE_CALL_DIALED_STATUS = '' OR m.MAINDATABASE_CALL_DIALED_STATUS = 'Not Called' OR m.MAINDATABASE_CALL_DIALED_STATUS = 'Pending')
-              AND m.LAST_DIALED_DATE_TIME IS NULL" . $callCountClauseM . "
-          AND (m.BATCH_ASSIGNED_AT IS NULL OR m.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
-              AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = m.ID AND f.contact_source = 'MAIN')
-              AND NOT EXISTS (
-                  SELECT 1 FROM lead_reservations lr 
-                  WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)
-                    AND (lr.state IN ('RESERVED', 'DIALING') OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR)) OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY))))
-              )
-              AND NOT EXISTS (
-                  SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
-                  WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
-              )
-              AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)") . "
-            ORDER BY m.MAINDATABASE_UPLOAD_DATETIME ASC, m.ID ASC
-            LIMIT ?";
-        $stmtM = $link->prepare($sqlMain);
-        if ($stmtM) {
-            $stmtM->bind_param('ii', $userId, $fetchLimitM);
-            $stmtM->execute();
-            $mRows = $stmtM->get_result()->fetch_all(MYSQLI_ASSOC);
-            $stmtM->close();
-        } else {
-            error_log("Failed to prepare queryWaterfallP0 Main: " . $link->error);
-            $mRows = [];
-        }
-
-        $mNormalized = [];
-        foreach ($mRows as $r) {
-            $cleanPhone = normalize_indian_phone((string)$r['MAINDATABASE_MOBILE'], true);
-            if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
-            $mNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
-        }
-        $mUnavailable = batchCheckPhonesUnavailable($link, array_column($mNormalized, 'phone'), $userId);
-        foreach ($mNormalized as $item) {
-            if (count($candidates) >= $limit) break;
-            $cleanPhone = $item['phone'];
-            if (in_array($cleanPhone, $excludedPhones, true)) continue;
-            if (!empty($mUnavailable[$cleanPhone])) continue;
-
-            $candidates[] = [
-                'source' => 'MAIN',
-                'lead_id' => $item['id'],
-                'phone_number_10' => $cleanPhone,
-                'priority_tier' => 'P0'
-            ];
-            $excludedPhones[] = $cleanPhone;
-        }
-    }
-
-    return $candidates;
+    return queryContactWaterfallTier($link, $userId, $limit, $excludedPhones, 'P0');
 }
 
 function queryWaterfallP2(mysqli $link, int $userId, int $limit, array $excludedPhones): array {
-    $candidates = [];
-    $fetchLimit = max(150, $limit * 10);
-
-    $hasTempCallCount = hasLeadEngineColumn($link, tn('TBL_TEMP'), 'CALL_COUNT');
-    $callCountClause = $hasTempCallCount ? " AND t.CALL_COUNT >= 1" : "";
-    $sqlTemp = "SELECT t.ID, t.CUST_MOBILE FROM " . tn('TBL_TEMP') . " t
-        WHERE t.LAST_DIALED_DATE_TIME IS NOT NULL
-          AND t.LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 90 DAY
-          AND t.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 12 HOUR" . $callCountClause . "
-          AND t.CALL_DIALED_STATUS IN ('Ringing', 'Busy', 'Switch Off', 'Not Reachable', 'Call Later', 'Callback / Busy')
-          AND (t.BATCH_ASSIGNED_AT IS NULL OR t.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
-          AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = t.ID AND f.contact_source = 'TEMP')
-          AND NOT EXISTS (
-              SELECT 1 FROM lead_reservations lr
-              WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)
-                AND (
-                    lr.state IN ('RESERVED', 'DIALING')
-                    OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR))
-                    OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
-                )
-          )
-          AND NOT EXISTS (
-              SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
-              WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
-          )
-          AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)") . "
-        ORDER BY t.LAST_DIALED_DATE_TIME ASC, t.ID ASC
-        LIMIT ?";
-    $stmtT = $link->prepare($sqlTemp);
-    if ($stmtT) {
-        $stmtT->bind_param('ii', $userId, $fetchLimit);
-        $stmtT->execute();
-        $tRows = $stmtT->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmtT->close();
-    } else {
-        error_log("Failed to prepare queryWaterfallP2 Temp: " . $link->error);
-        $tRows = [];
-    }
-
-    $tNormalized = [];
-    foreach ($tRows as $r) {
-        $cleanPhone = normalize_indian_phone((string)$r['CUST_MOBILE'], true);
-        if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
-        $tNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
-    }
-    $tUnavailable = batchCheckPhonesUnavailable($link, array_column($tNormalized, 'phone'), $userId);
-    $tAvailablePhones = [];
-    foreach ($tNormalized as $item) {
-        if (empty($tUnavailable[$item['phone']])) {
-            $tAvailablePhones[] = $item['phone'];
-        }
-    }
-    $tHistories = batchLoadPhoneCallLogHistory($link, $tAvailablePhones, 90);
-    foreach ($tNormalized as $item) {
-        if (count($candidates) >= $limit) break;
-        $cleanPhone = $item['phone'];
-        if (in_array($cleanPhone, $excludedPhones, true)) continue;
-        if (!empty($tUnavailable[$cleanPhone])) continue;
-        if (!isPhoneEligibleFromHistory($tHistories[$cleanPhone] ?? [], $userId, 'P2')) continue;
-
-        $candidates[] = [
-            'source' => 'TEMP',
-            'lead_id' => $item['id'],
-            'phone_number_10' => $cleanPhone,
-            'priority_tier' => 'P2'
-        ];
-        $excludedPhones[] = $cleanPhone;
-    }
-
-    if (count($candidates) < $limit) {
-        $needed = $limit - count($candidates);
-        $fetchLimitM = max(150, $needed * 10);
-        $hasMainCallCount = hasLeadEngineColumn($link, tn('TBL_MAIN'), 'CALL_COUNT');
-        $callCountClauseM = $hasMainCallCount ? " AND m.CALL_COUNT >= 1" : "";
-        $sqlMain = "SELECT m.ID, m.MAINDATABASE_MOBILE FROM " . tn('TBL_MAIN') . " m
-            WHERE m.LAST_DIALED_DATE_TIME IS NOT NULL
-              AND m.LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 90 DAY
-              AND m.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 12 HOUR" . $callCountClauseM . "
-              AND m.MAINDATABASE_CALL_DIALED_STATUS IN ('Ringing', 'Busy', 'Switch Off', 'Not Reachable', 'Call Later', 'Callback / Busy')
-              AND (m.BATCH_ASSIGNED_AT IS NULL OR m.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
-              AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = m.ID AND f.contact_source = 'MAIN')
-              AND NOT EXISTS (
-                  SELECT 1 FROM lead_reservations lr
-                  WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)
-                    AND (
-                        lr.state IN ('RESERVED', 'DIALING')
-                        OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR))
-                        OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
-                    )
-              )
-              AND NOT EXISTS (
-                  SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
-                  WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
-              )
-              AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)") . "
-            ORDER BY m.LAST_DIALED_DATE_TIME ASC, m.ID ASC
-            LIMIT ?";
-        $stmtM = $link->prepare($sqlMain);
-        if ($stmtM) {
-            $stmtM->bind_param('ii', $userId, $fetchLimitM);
-            $stmtM->execute();
-            $mRows = $stmtM->get_result()->fetch_all(MYSQLI_ASSOC);
-            $stmtM->close();
-        } else {
-            error_log("Failed to prepare queryWaterfallP2 Main: " . $link->error);
-            $mRows = [];
-        }
-
-        $mNormalized = [];
-        foreach ($mRows as $r) {
-            $cleanPhone = normalize_indian_phone((string)$r['MAINDATABASE_MOBILE'], true);
-            if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
-            $mNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
-        }
-        $mUnavailable = batchCheckPhonesUnavailable($link, array_column($mNormalized, 'phone'), $userId);
-        $mAvailablePhones = [];
-        foreach ($mNormalized as $item) {
-            if (empty($mUnavailable[$item['phone']])) {
-                $mAvailablePhones[] = $item['phone'];
-            }
-        }
-        $mHistories = batchLoadPhoneCallLogHistory($link, $mAvailablePhones, 90);
-        foreach ($mNormalized as $item) {
-            if (count($candidates) >= $limit) break;
-            $cleanPhone = $item['phone'];
-            if (in_array($cleanPhone, $excludedPhones, true)) continue;
-            if (!empty($mUnavailable[$cleanPhone])) continue;
-            if (!isPhoneEligibleFromHistory($mHistories[$cleanPhone] ?? [], $userId, 'P2')) continue;
-
-            $candidates[] = [
-                'source' => 'MAIN',
-                'lead_id' => $item['id'],
-                'phone_number_10' => $cleanPhone,
-                'priority_tier' => 'P2'
-            ];
-            $excludedPhones[] = $cleanPhone;
-        }
-    }
-
-    return $candidates;
+    return queryContactWaterfallTier($link, $userId, $limit, $excludedPhones, 'P2');
 }
 
 function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excludedPhones): array {
+    return queryContactWaterfallTier($link, $userId, $limit, $excludedPhones, 'P3');
+}
+
+function queryContactWaterfallTier(mysqli $link, int $userId, int $limit, array $excludedPhones, string $tier): array
+{
     $candidates = [];
-    $fetchLimit = max(150, $limit * 10);
+    $excluded = array_fill_keys($excludedPhones, true);
+    $pageSize = $tier === 'P0' ? max(40, $limit * 3) : max(150, $limit * 10);
 
-    $sqlTemp = "SELECT t.ID, t.CUST_MOBILE FROM " . tn('TBL_TEMP') . " t
-        WHERE t.LAST_DIALED_DATE_TIME IS NOT NULL
-          AND t.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 90 DAY
-          AND (t.CALL_DIALED_STATUS IS NULL OR t.CALL_DIALED_STATUS NOT IN ('Lead', 'Interested', 'Enquiry', 'Sanctioned', 'Disbursed', 'Login', 'Do Not Call', 'DND', 'Wrong Number', 'Not Interested', 'Lost', 'Rejected'))
-          AND (t.BATCH_ASSIGNED_AT IS NULL OR t.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
-          AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = t.ID AND f.contact_source = 'TEMP')
-          AND NOT EXISTS (
-              SELECT 1 FROM lead_reservations lr
-              WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)
-                AND (
-                    lr.state IN ('RESERVED', 'DIALING')
-                    OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR))
-                    OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
-                )
-          )
-          AND NOT EXISTS (
-              SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
-              WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
-          )
-          AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(t.CUST_MOBILE, '[^0-9]', ''), 10)") . "
-        ORDER BY t.LAST_DIALED_DATE_TIME ASC, t.ID ASC
-        LIMIT ?";
-    $stmtT = $link->prepare($sqlTemp);
-    if ($stmtT) {
-        $stmtT->bind_param('ii', $userId, $fetchLimit);
-        $stmtT->execute();
-        $tRows = $stmtT->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmtT->close();
-    } else {
-        error_log("Failed to prepare queryWaterfallP3 Temp: " . $link->error);
-        $tRows = [];
-    }
+    foreach (['TEMP', 'MAIN'] as $source) {
+        $isTemp = $source === 'TEMP';
+        $table = tn($isTemp ? 'TBL_TEMP' : 'TBL_MAIN');
+        $mobile = $isTemp ? 'CUST_MOBILE' : 'MAINDATABASE_MOBILE';
+        $status = $isTemp ? 'CALL_DIALED_STATUS' : 'MAINDATABASE_CALL_DIALED_STATUS';
+        $orderColumn = 'LAST_DIALED_DATE_TIME';
+        $hasCount = hasLeadEngineColumn($link, $table, 'CALL_COUNT');
 
-    $tNormalized = [];
-    foreach ($tRows as $r) {
-        $cleanPhone = normalize_indian_phone((string)$r['CUST_MOBILE'], true);
-        if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
-        $tNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
-    }
-    $tUnavailable = batchCheckPhonesUnavailable($link, array_column($tNormalized, 'phone'), $userId);
-    $tAvailablePhones = [];
-    foreach ($tNormalized as $item) {
-        if (empty($tUnavailable[$item['phone']])) {
-            $tAvailablePhones[] = $item['phone'];
-        }
-    }
-    $tHistories = batchLoadPhoneCallLogHistory($link, $tAvailablePhones, 90);
-    foreach ($tNormalized as $item) {
-        if (count($candidates) >= $limit) break;
-        $cleanPhone = $item['phone'];
-        if (in_array($cleanPhone, $excludedPhones, true)) continue;
-        if (!empty($tUnavailable[$cleanPhone])) continue;
-        if (!isPhoneEligibleFromHistory($tHistories[$cleanPhone] ?? [], $userId, 'P3')) continue;
-
-        $candidates[] = [
-            'source' => 'TEMP',
-            'lead_id' => $item['id'],
-            'phone_number_10' => $cleanPhone,
-            'priority_tier' => 'P3'
-        ];
-        $excludedPhones[] = $cleanPhone;
-    }
-
-    if (count($candidates) < $limit) {
-        $needed = $limit - count($candidates);
-        $fetchLimitM = max(150, $needed * 10);
-        $sqlMain = "SELECT m.ID, m.MAINDATABASE_MOBILE FROM " . tn('TBL_MAIN') . " m
-            WHERE m.LAST_DIALED_DATE_TIME IS NOT NULL
-              AND m.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 90 DAY
-              AND (m.MAINDATABASE_CALL_DIALED_STATUS IS NULL OR m.MAINDATABASE_CALL_DIALED_STATUS NOT IN ('Lead', 'Interested', 'Enquiry', 'Sanctioned', 'Disbursed', 'Login', 'Do Not Call', 'DND', 'Wrong Number', 'Not Interested', 'Lost', 'Rejected'))
-              AND (m.BATCH_ASSIGNED_AT IS NULL OR m.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
-              AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = m.ID AND f.contact_source = 'MAIN')
-              AND NOT EXISTS (
-                  SELECT 1 FROM lead_reservations lr
-                  WHERE lr.phone_number_10 = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)
-                    AND (
-                        lr.state IN ('RESERVED', 'DIALING')
-                        OR (lr.state = 'COMPLETED' AND (lr.dialing_started_at >= NOW() - INTERVAL 12 HOUR OR lr.completed_at >= NOW() - INTERVAL 12 HOUR))
-                        OR (lr.telecaller_id = ? AND (lr.reserved_at >= NOW() - INTERVAL 24 HOUR OR (lr.state = 'SKIPPED' AND lr.reserved_at >= NOW() - INTERVAL 90 DAY)))
-                    )
-              )
-              AND NOT EXISTS (
-                  SELECT 1 FROM " . tn('TBL_DND_REGISTRY') . " dr 
-                  WHERE dr.phone_number COLLATE utf8mb4_general_ci = RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10) COLLATE utf8mb4_general_ci
-              )
-              AND " . crmConvertedPhoneSql("RIGHT(REGEXP_REPLACE(m.MAINDATABASE_MOBILE, '[^0-9]', ''), 10)") . "
-            ORDER BY m.LAST_DIALED_DATE_TIME ASC, m.ID ASC
-            LIMIT ?";
-        $stmtM = $link->prepare($sqlMain);
-        if ($stmtM) {
-            $stmtM->bind_param('ii', $userId, $fetchLimitM);
-            $stmtM->execute();
-            $mRows = $stmtM->get_result()->fetch_all(MYSQLI_ASSOC);
-            $stmtM->close();
+        if ($tier === 'P0') {
+            $orderColumn = $isTemp ? 'TEMP_UPLOAD_DATETIME' : 'MAINDATABASE_UPLOAD_DATETIME';
+            $tierFilter = "c.LAST_DIALED_DATE_TIME IS NULL
+                AND (c.{$status} IS NULL OR c.{$status} IN ('', 'Not Called', 'Pending'))"
+                . ($hasCount ? " AND c.CALL_COUNT = 0" : "");
+        } elseif ($tier === 'P2') {
+            $tierFilter = "c.LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 90 DAY
+                AND c.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 12 HOUR
+                AND c.{$status} IN ('Ringing', 'Busy', 'Switch Off', 'Not Reachable', 'Call Later', 'Callback / Busy')"
+                . ($hasCount ? " AND c.CALL_COUNT >= 1" : "");
         } else {
-            error_log("Failed to prepare queryWaterfallP3 Main: " . $link->error);
-            $mRows = [];
+            $tierFilter = "c.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 90 DAY
+                AND (c.{$status} IS NULL OR c.{$status} NOT IN ('Lead', 'Interested', 'Enquiry', 'Sanctioned', 'Disbursed', 'Login', 'Do Not Call', 'DND', 'Wrong Number', 'Not Interested', 'Lost', 'Rejected'))";
         }
 
-        $mNormalized = [];
-        foreach ($mRows as $r) {
-            $cleanPhone = normalize_indian_phone((string)$r['MAINDATABASE_MOBILE'], true);
-            if (!$cleanPhone || in_array($cleanPhone, $excludedPhones, true)) continue;
-            $mNormalized[] = ['id' => (int)$r['ID'], 'phone' => $cleanPhone];
-        }
-        $mUnavailable = batchCheckPhonesUnavailable($link, array_column($mNormalized, 'phone'), $userId);
-        $mAvailablePhones = [];
-        foreach ($mNormalized as $item) {
-            if (empty($mUnavailable[$item['phone']])) {
-                $mAvailablePhones[] = $item['phone'];
+        $cursor = null;
+        do {
+            $cursorFilter = '';
+            $params = [$source];
+            $types = 's';
+            if ($cursor !== null) {
+                $cursorId = (int)$cursor['ID'];
+                $cursorDate = $cursor['queue_order'];
+                if ($cursorDate === null) {
+                    $cursorFilter = "AND ((c.{$orderColumn} IS NULL AND c.ID > ?) OR c.{$orderColumn} IS NOT NULL)";
+                    $params[] = $cursorId;
+                    $types .= 'i';
+                } else {
+                    $cursorFilter = "AND (c.{$orderColumn} > ? OR (c.{$orderColumn} = ? AND c.ID > ?))";
+                    array_push($params, $cursorDate, $cursorDate, $cursorId);
+                    $types .= 'ssi';
+                }
             }
-        }
-        $mHistories = batchLoadPhoneCallLogHistory($link, $mAvailablePhones, 90);
-        foreach ($mNormalized as $item) {
-            if (count($candidates) >= $limit) break;
-            $cleanPhone = $item['phone'];
-            if (in_array($cleanPhone, $excludedPhones, true)) continue;
-            if (!empty($mUnavailable[$cleanPhone])) continue;
-            if (!isPhoneEligibleFromHistory($mHistories[$cleanPhone] ?? [], $userId, 'P3')) continue;
+            $params[] = $pageSize;
 
-            $candidates[] = [
-                'source' => 'MAIN',
-                'lead_id' => $item['id'],
-                'phone_number_10' => $cleanPhone,
-                'priority_tier' => 'P3'
-            ];
-            $excludedPhones[] = $cleanPhone;
-        }
+            $stmt = $link->prepare("SELECT c.ID, c.{$mobile} AS mobile, c.{$orderColumn} AS queue_order
+                FROM {$table} c
+                WHERE {$tierFilter}
+                  AND (c.BATCH_ASSIGNED_AT IS NULL OR c.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
+                  AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = c.ID AND f.contact_source = ?)
+                  {$cursorFilter}
+                ORDER BY c.{$orderColumn}, c.ID
+                LIMIT ?");
+            $stmt->bind_param($types . 'i', ...$params);
+            $stmt->execute();
+            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+            $cursor = end($rows);
+
+            $page = [];
+            foreach ($rows as $row) {
+                $phone = normalize_indian_phone((string)$row['mobile'], true);
+                if ($phone !== null && !isset($excluded[$phone])) {
+                    $page[$phone] ??= (int)$row['ID'];
+                }
+            }
+
+            $phones = array_keys($page);
+            $blocked = batchCheckPhonesUnavailable($link, $phones, $userId) + batchLoadConvertedPhones($link, $phones);
+            $available = array_diff_key($page, $blocked);
+            $histories = $tier === 'P0' ? [] : batchLoadPhoneCallLogHistory($link, array_keys($available));
+
+            foreach ($available as $phone => $leadId) {
+                if ($tier !== 'P0' && !isPhoneEligibleFromHistory($histories[$phone] ?? [], $userId, $tier)) {
+                    continue;
+                }
+                $candidates[] = [
+                    'source' => $source,
+                    'lead_id' => $leadId,
+                    'phone_number_10' => (string)$phone,
+                    'priority_tier' => $tier,
+                ];
+                $excluded[$phone] = true;
+                if (count($candidates) >= $limit) {
+                    return $candidates;
+                }
+            }
+        } while (count($rows) === $pageSize);
     }
 
     return $candidates;
@@ -1767,143 +1521,72 @@ function fetchLeadPhone(mysqli $link, string $source, int $leadId): ?string {
 }
 
 function isPhoneReservedOrDnd(mysqli $link, string $cleanPhone, int $currentUserId = 0): bool {
-    if (empty($cleanPhone)) return true;
-
-    $dndQ = $link->prepare("SELECT id FROM " . tn('TBL_DND_REGISTRY') . " WHERE phone_number COLLATE utf8mb4_general_ci = ? LIMIT 1");
-    if ($dndQ) {
-        $dndQ->bind_param('s', $cleanPhone);
-        $dndQ->execute();
-        $isDnd = ($dndQ->get_result()->fetch_assoc() !== null);
-        $dndQ->close();
-        if ($isDnd) return true;
-    }
-
-    $resQ = $link->prepare("SELECT id FROM lead_reservations WHERE phone_number_10 COLLATE utf8mb4_general_ci = ? AND state IN ('RESERVED', 'DIALING') AND (state = 'DIALING' OR expires_at > NOW()) LIMIT 1");
-    if ($resQ) {
-        $resQ->bind_param('s', $cleanPhone);
-        $resQ->execute();
-        $isReserved = ($resQ->get_result()->fetch_assoc() !== null);
-        $resQ->close();
-        if ($isReserved) return true;
-    }
-
-    $resRecentQ = $link->prepare("SELECT id FROM lead_reservations WHERE phone_number_10 COLLATE utf8mb4_general_ci = ? AND state IN ('COMPLETED', 'DIALING') AND (dialing_started_at >= NOW() - INTERVAL 12 HOUR OR completed_at >= NOW() - INTERVAL 12 HOUR) LIMIT 1");
-    if ($resRecentQ) {
-        $resRecentQ->bind_param('s', $cleanPhone);
-        $resRecentQ->execute();
-        $isRecentlyDialedRes = ($resRecentQ->get_result()->fetch_assoc() !== null);
-        $resRecentQ->close();
-        if ($isRecentlyDialedRes) return true;
-    }
-
-    $mainDialQ = $link->prepare("SELECT ID FROM " . tn('TBL_MAIN') . " WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ? AND LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 12 HOUR LIMIT 1");
-    if ($mainDialQ) {
-        $mainDialQ->bind_param('s', $cleanPhone);
-        $mainDialQ->execute();
-        $isMainDialed = ($mainDialQ->get_result()->fetch_assoc() !== null);
-        $mainDialQ->close();
-        if ($isMainDialed) return true;
-    }
-
-    $tempDialQ = $link->prepare("SELECT ID FROM " . tn('TBL_TEMP') . " WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ? AND LAST_DIALED_DATE_TIME IS NOT NULL AND LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 12 HOUR LIMIT 1");
-    if ($tempDialQ) {
-        $tempDialQ->bind_param('s', $cleanPhone);
-        $tempDialQ->execute();
-        $isTempDialed = ($tempDialQ->get_result()->fetch_assoc() !== null);
-        $tempDialQ->close();
-        if ($isTempDialed) return true;
-    }
-
-    $mainAssignedQ = $link->prepare("SELECT ID FROM " . tn('TBL_MAIN') . " WHERE RIGHT(REGEXP_REPLACE(MAINDATABASE_MOBILE, '[^0-9]', ''), 10) = ? AND BATCH_ASSIGNED_AT IS NOT NULL AND BATCH_ASSIGNED_AT > NOW() - INTERVAL 120 MINUTE LIMIT 1");
-    if ($mainAssignedQ) {
-        $mainAssignedQ->bind_param('s', $cleanPhone);
-        $mainAssignedQ->execute();
-        $isAssignedMain = ($mainAssignedQ->get_result()->fetch_assoc() !== null);
-        $mainAssignedQ->close();
-        if ($isAssignedMain) return true;
-    }
-
-    $tempAssignedQ = $link->prepare("SELECT ID FROM " . tn('TBL_TEMP') . " WHERE RIGHT(REGEXP_REPLACE(CUST_MOBILE, '[^0-9]', ''), 10) = ? AND BATCH_ASSIGNED_AT IS NOT NULL AND BATCH_ASSIGNED_AT > NOW() - INTERVAL 120 MINUTE LIMIT 1");
-    if ($tempAssignedQ) {
-        $tempAssignedQ->bind_param('s', $cleanPhone);
-        $tempAssignedQ->execute();
-        $isAssignedTemp = ($tempAssignedQ->get_result()->fetch_assoc() !== null);
-        $tempAssignedQ->close();
-        if ($isAssignedTemp) return true;
-    }
-
-    if ($currentUserId > 0) {
-        $skipQ = $link->prepare("SELECT id FROM lead_reservations WHERE phone_number_10 COLLATE utf8mb4_general_ci = ? AND telecaller_id = ? AND state = 'SKIPPED' AND reserved_at >= NOW() - INTERVAL 90 DAY LIMIT 1");
-        if ($skipQ) {
-            $skipQ->bind_param('si', $cleanPhone, $currentUserId);
-            $skipQ->execute();
-            $isSkipped = ($skipQ->get_result()->fetch_assoc() !== null);
-            $skipQ->close();
-            if ($isSkipped) return true;
-        }
-
-        $userRepeatQ = $link->prepare("SELECT id FROM lead_reservations WHERE phone_number_10 COLLATE utf8mb4_general_ci = ? AND telecaller_id = ? AND reserved_at >= NOW() - INTERVAL 24 HOUR LIMIT 1");
-        if ($userRepeatQ) {
-            $userRepeatQ->bind_param('si', $cleanPhone, $currentUserId);
-            $userRepeatQ->execute();
-            $isRepeatForUser = ($userRepeatQ->get_result()->fetch_assoc() !== null);
-            $userRepeatQ->close();
-            if ($isRepeatForUser) return true;
-        }
-    }
-
-    return false;
+    return $cleanPhone === '' || isset(batchCheckPhonesUnavailable($link, [$cleanPhone], $currentUserId)[$cleanPhone]);
 }
 
-function formatLeadForClaimPayload(mysqli $link, array $lead): array {
-    $source = $lead['source'];
-    $leadId = (int)$lead['lead_id'];
-    $name = '';
-    $company = '';
-    $package = '';
-    $otherInfo = '';
-    $lastStatus = 'Not Called';
-    $scheduledTime = null;
-    $callCount = 0;
-    $lastCallTime = null;
-    $uploadTime = null;
-
-    if ($source === 'TEMP') {
-        $q = $link->prepare("SELECT CUST_NAME, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO, CALL_DIALED_STATUS, CALL_COUNT, LAST_DIALED_DATE_TIME, TEMP_UPLOAD_DATETIME FROM " . tn('TBL_TEMP') . " WHERE ID = ? LIMIT 1");
-    } else {
-        $q = $link->prepare("SELECT MAINDATABASE_NAME, MAINDATABASE_COMPANY, MAINDATABASE_PACKAGE, MAINDATABASE_OTHER_INFO, MAINDATABASE_CALL_DIALED_STATUS, CALL_COUNT, LAST_DIALED_DATE_TIME, MAINDATABASE_UPLOAD_DATETIME FROM " . tn('TBL_MAIN') . " WHERE ID = ? LIMIT 1");
-    }
-
-    if ($q) {
-        $q->bind_param('i', $leadId);
-        $q->execute();
-        $row = $q->get_result()->fetch_assoc();
-        $q->close();
-        if ($row) {
-            $name = (string)($source === 'TEMP' ? $row['CUST_NAME'] : $row['MAINDATABASE_NAME']);
-            $company = (string)($source === 'TEMP' ? $row['CUST_COMPANY'] : $row['MAINDATABASE_COMPANY']);
-            $package = (string)($source === 'TEMP' ? $row['CUST_PACKAGE'] : $row['MAINDATABASE_PACKAGE']);
-            $otherInfo = (string)($source === 'TEMP' ? $row['CUST_OTHER_INFO'] : $row['MAINDATABASE_OTHER_INFO']);
-            $lastStatus = (string)($source === 'TEMP' ? ($row['CALL_DIALED_STATUS'] ?: 'Not Called') : ($row['MAINDATABASE_CALL_DIALED_STATUS'] ?: 'Not Called'));
-            $callCount = (int)($row['CALL_COUNT'] ?? 0);
-            $lastCallTime = $row['LAST_DIALED_DATE_TIME'] ?? null;
-            $uploadTime = $source === 'TEMP' ? ($row['TEMP_UPLOAD_DATETIME'] ?? null) : ($row['MAINDATABASE_UPLOAD_DATETIME'] ?? null);
-        }
-    }
-
-    if (!empty($lead['followup_id'])) {
-        $fId = (int)$lead['followup_id'];
-        $fq = $link->prepare("SELECT followup_at FROM lead_followups WHERE id = ? LIMIT 1");
-        if ($fq) {
-            $fq->bind_param('i', $fId);
-            $fq->execute();
-            $fRow = $fq->get_result()->fetch_assoc();
-            $fq->close();
-            if ($fRow && !empty($fRow['followup_at'])) {
-                $scheduledTime = (string)$fRow['followup_at'];
+function formatClaimLeadPayloads(mysqli $link, array $leads): array
+{
+    $contacts = [];
+    foreach (['TEMP', 'MAIN'] as $source) {
+        $ids = [];
+        foreach ($leads as $lead) {
+            if ($lead['source'] === $source) {
+                $ids[] = (int)$lead['lead_id'];
             }
         }
+        if ($ids === []) {
+            continue;
+        }
+
+        $table = tn($source === 'TEMP' ? 'TBL_TEMP' : 'TBL_MAIN');
+        $columns = $source === 'TEMP'
+            ? 'CUST_NAME AS name, CUST_COMPANY AS company, CUST_PACKAGE AS package, CUST_OTHER_INFO AS other_info,
+               CALL_DIALED_STATUS AS call_status, TEMP_UPLOAD_DATETIME AS upload_time'
+            : 'MAINDATABASE_NAME AS name, MAINDATABASE_COMPANY AS company, MAINDATABASE_PACKAGE AS package,
+               MAINDATABASE_OTHER_INFO AS other_info, MAINDATABASE_CALL_DIALED_STATUS AS call_status,
+               MAINDATABASE_UPLOAD_DATETIME AS upload_time';
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $link->prepare("SELECT ID, {$columns}, CALL_COUNT, LAST_DIALED_DATE_TIME FROM {$table} WHERE ID IN ({$placeholders})");
+        $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        $stmt->execute();
+        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $contact) {
+            $contacts[$source][$contact['ID']] = $contact;
+        }
+        $stmt->close();
     }
+
+    $followups = [];
+    $ids = array_values(array_filter(array_column($leads, 'followup_id')));
+    if ($ids !== []) {
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $link->prepare("SELECT id, followup_at FROM lead_followups WHERE id IN ({$placeholders})");
+        $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        $stmt->execute();
+        $followups = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'followup_at', 'id');
+        $stmt->close();
+    }
+
+    return array_map(
+        static fn (array $lead): array => formatLeadForClaimPayload(
+            $lead,
+            $contacts[$lead['source']][$lead['lead_id']] ?? [],
+            $followups[$lead['followup_id'] ?? 0] ?? null
+        ),
+        $leads
+    );
+}
+
+function formatLeadForClaimPayload(array $lead, array $contact, ?string $scheduledTime): array {
+    $source = $lead['source'];
+    $leadId = (int)$lead['lead_id'];
+    $name = (string)($contact['name'] ?? '');
+    $company = (string)($contact['company'] ?? '');
+    $package = (string)($contact['package'] ?? '');
+    $otherInfo = (string)($contact['other_info'] ?? '');
+    $lastStatus = (string)(($contact['call_status'] ?? '') ?: 'Not Called');
+    $callCount = (int)($contact['CALL_COUNT'] ?? 0);
+    $lastCallTime = $contact['LAST_DIALED_DATE_TIME'] ?? null;
+    $uploadTime = $contact['upload_time'] ?? null;
 
     $rawPhone = $lead['phone_number_10'];
     $tier = $lead['priority_tier'];

@@ -560,6 +560,9 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
             noticeCheckAfterEmptyBatch($link);
         }
         if (!empty($res['error'])) {
+            if (($res['code'] ?? 0) === 503) {
+                header('Retry-After: 1');
+            }
             apiError($res['code'] ?? 400, $res['message'] ?? 'Error claiming batch');
         }
         apiSuccess($res);
@@ -608,11 +611,20 @@ if ($relativePath === '/dashboard' || $relativePath === '/dashboard/') {
 
 } elseif ($relativePath === '/calling/heartbeat' || $relativePath === '/calling/heartbeat/' || preg_match('#^/call-buckets/([^/]+)/renew$#', $relativePath, $renewMatches)) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') apiError(405, 'Method not allowed');
-    $input = apiReadJson();
+    $input = apiReadJson(['reservation_tokens']);
     $batchUuid = !empty($renewMatches[1]) ? trim((string)$renewMatches[1]) : trim((string)($input['batch_uuid'] ?? ($input['bucket_uuid'] ?? ($input['bucket_id'] ?? ''))));
     $deviceId = trim((string)($input['device_id'] ?? 'device_unknown'));
     $sessionEpoch = max(1, (int)($input['session_epoch'] ?? 1));
-    $reservationTokens = isset($input['reservation_tokens']) && is_array($input['reservation_tokens']) ? $input['reservation_tokens'] : [];
+    $reservationTokens = $input['reservation_tokens'] ?? [];
+    if (!is_array($reservationTokens) || count($reservationTokens) > 30) {
+        apiError(400, 'reservation_tokens must contain up to 30 tokens');
+    }
+    foreach ($reservationTokens as $token) {
+        if (!is_string($token) || $token === '' || strlen($token) > 64) {
+            apiError(400, 'Invalid reservation token');
+        }
+    }
+    $reservationTokens = array_values(array_unique($reservationTokens));
 
     if (empty($batchUuid)) {
         apiError(400, 'batch_uuid is required');

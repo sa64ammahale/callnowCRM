@@ -171,6 +171,36 @@ try {
     perf_test_assert($batchElapsedMs < 2000, "Batched lookup too slow: {$batchElapsedMs}ms", $link);
     perf_test_assert($wfElapsedMs < 3000, "queryWaterfallP2 too slow: {$wfElapsedMs}ms", $link);
 
+    $blockedDate = '2000-01-01 00:00:00';
+    $staging = $link->prepare("INSERT INTO " . tn('TBL_TEMP') . "
+        (CUST_NAME, CUST_MOBILE, CALL_DIALED_STATUS, CALL_COUNT, TEMP_UPLOAD_DATETIME)
+        VALUES ('Perf Test', ?, 'Not Called', 0, ?)");
+    $staging->bind_param('ss', $phone, $blockedDate);
+    $invalidIds = [];
+    for ($i = 0; $i < 51; $i++) {
+        $phone = sprintf('555950%04d', $i);
+        $staging->execute();
+        $invalidIds[] = (int)$staging->insert_id;
+    }
+    $phone = '9997799401';
+    $staging->execute();
+    $eligibleId = (int)$staging->insert_id;
+    $staging->close();
+
+    $fresh = queryWaterfallP0($link, $officerB, 1, []);
+    perf_test_assert(($fresh[0]['phone_number_10'] ?? '') === $phone, 'P0 must scan past its first page of invalid numbers', $link);
+
+    $followup = $link->prepare("INSERT INTO lead_followups (client_contact_id, contact_source, user_id, followup_at)
+        VALUES (?, 'TEMP', ?, ?)");
+    $followup->bind_param('iis', $contactId, $officerB, $blockedDate);
+    foreach (array_merge($invalidIds, [$eligibleId]) as $contactId) {
+        $followup->execute();
+    }
+    $followup->close();
+
+    $due = queryWaterfallP1($link, $officerB, 1, []);
+    perf_test_assert(($due[0]['phone_number_10'] ?? '') === $phone, 'P1 must scan past its first page of invalid follow-ups', $link);
+
     $link->rollback();
     echo sprintf(
         "PASS: Batched retry eligibility and queryWaterfallP2 passed (40 candidates, batch=%.1fms, waterfall=%.1fms, returned=%d).\n",
