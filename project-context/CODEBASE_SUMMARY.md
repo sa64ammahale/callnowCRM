@@ -1,5 +1,9 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Lead sheet export totals (2027-01-01)
+
+- Excel and CSV exports use the same decimal loan amounts as the lead sheet summary, including legacy amounts with currency symbols or Indian digit grouping. Excel receives numeric cells, and missing amounts remain blank.
+
 ## InCredit Calling Desk batch claims (2026-12-31)
 
 - The previous allocator returned HTTP 503 for 20 of 22 concurrent claims on a local InCredit copy with about 58,000 Main records. New claims now page through candidates in priority order, use the existing normalized mobile indexes for phone lookups and assignment, and commit reservations and contact assignment in one transaction under the tenant allocation lock. Contact details are loaded in bulk after releasing the lock. All 22 authenticated callers received a batch of 15 on the first request in the final isolated run, with 330 distinct dial-ready numbers, no Do Not Call matches, and a maximum response time of 2.7 seconds. In a separate run with competing CPU load, eight callers received their batch after one retry.

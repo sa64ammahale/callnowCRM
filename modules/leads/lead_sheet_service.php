@@ -488,6 +488,10 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
     $recordsFiltered = (int)($filteredRows[0]['cnt'] ?? 0);
 
     $sheetDate = "DATE(" . leadSheetDateExpression('l') . ")";
+    $loanAmountExpr = leadLoanAmountExpr('l');
+    $loanAmountSelect = !empty($params['include_loan_amount_numeric'])
+        ? "CASE WHEN TRIM(l.loan_amount) <> '' THEN {$loanAmountExpr} END AS loan_amount_numeric,"
+        : '';
     $orderMap = [
         'login_date' => $sheetDate,
         'customer_name' => "COALESCE(NULLIF(m.MAINDATABASE_NAME, ''), NULLIF(l.NAME, ''), '')",
@@ -495,7 +499,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
         'company_name' => "COALESCE(NULLIF(m.MAINDATABASE_COMPANY, ''), NULLIF(l.COMPANY_NAME, ''), '')",
         'net_salary' => 'l.net_salary',
         'salary_account' => 'l.salary_account',
-        'loan_amount' => leadLoanAmountExpr('l'),
+        'loan_amount' => $loanAmountExpr,
         'loan_tenure' => 'l.loan_tenure',
         'promo_code' => 'l.promo_code',
         'tsa_display' => 'u.NAME',
@@ -537,6 +541,7 @@ function fetchLeadSheetDataset(mysqli $link, array $params): array
             COALESCE(l.net_salary, '') AS net_salary,
             COALESCE(l.salary_account, '') AS salary_account,
             COALESCE(l.loan_amount, '') AS loan_amount,
+            {$loanAmountSelect}
             COALESCE(l.loan_tenure, '') AS loan_tenure,
             COALESCE(l.promo_code, '') AS promo_code,
             COALESCE(u.NAME, '') AS officer_name,

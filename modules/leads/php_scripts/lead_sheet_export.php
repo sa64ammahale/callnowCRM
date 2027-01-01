@@ -54,6 +54,7 @@ $dataset = fetchLeadSheetDataset($link, [
     'team_id' => $input['team_id'] ?? '',
     'connector_id' => $input['connector_id'] ?? '',
     'loan_type' => $input['loan_type'] ?? '',
+    'include_loan_amount_numeric' => true,
     'start' => 0,
     'length' => -1,
     'order_col' => $orderCol,
@@ -146,6 +147,7 @@ $resolveCellValue = static function (array $row, array $col) use ($canViewPhone)
         'login_bank_name' => 'bank_name',
         'status' => 'status_label',
         'login_date' => 'sheet_date',
+        'loan_amount' => 'loan_amount_numeric',
     ];
     $targetKey = $fieldMap[$k] ?? $k;
     return (string)($row[$targetKey] ?? '');
@@ -190,7 +192,7 @@ if (!headers_sent()) {
     header('Expires: 0');
 }
 
-echo '<html><head><meta charset="UTF-8"></head><body><table border="1">';
+echo '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table border="1">';
 echo '<thead><tr>';
 foreach ($exportCols as $col) {
     echo '<th>' . htmlspecialchars($col['label'], ENT_QUOTES, 'UTF-8') . '</th>';
@@ -199,7 +201,11 @@ echo '</tr></thead><tbody>';
 foreach ($rows as $row) {
     echo '<tr>';
     foreach ($exportCols as $col) {
-        echo '<td>' . htmlspecialchars($resolveCellValue($row, $col), ENT_QUOTES, 'UTF-8') . '</td>';
+        $value = htmlspecialchars($resolveCellValue($row, $col), ENT_QUOTES, 'UTF-8');
+        $numberAttribute = $col['is_system'] === 1 && $col['key'] === 'loan_amount' && $value !== ''
+            ? ' x:num="' . $value . '"'
+            : '';
+        echo '<td' . $numberAttribute . '>' . $value . '</td>';
     }
     echo '</tr>';
 }
