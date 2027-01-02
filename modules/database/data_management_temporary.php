@@ -2,6 +2,8 @@
 require_once __DIR__ . '/../../php_scripts/auth.php';
 requirePermission('manage_database');
 require_once __DIR__ . '/../../php_scripts/contact_staging.php';
+require_once __DIR__ . '/../../php_scripts/hierarchy_engine.php';
+require_once __DIR__ . '/../../php_scripts/lead_distribution_engine.php';
 
 $DEFAULT_PER_PAGE = 1000;
 $MAX_PER_PAGE = 1000;
@@ -330,9 +332,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     respond_json(['error' => 'Unknown action']);
 }
 
+$tblTemp = tn('TBL_TEMP');
+$tblCallLogs = tn('TBL_CALL_LOGS');
 $totalCount = 0;
-$tc = mysqli_query($link, "SELECT COUNT(*) FROM " . tn('TBL_TEMP'));
+$tc = mysqli_query($link, "SELECT COUNT(*) FROM $tblTemp");
 if ($tc) $totalCount = (int)mysqli_fetch_row($tc)[0];
+
+$tempUserId = (int)USER_ID;
+$tempUserRole = USER_ROLE;
+$tempUserTeamId = defined('USER_TEAM_ID') ? (int)USER_TEAM_ID : null;
+$normTempRole = getNormalizedRole($tempUserRole);
+if ($normTempRole === 'Super Admin' || $tempUserId === 1) {
+    $tempContactScope = "1=1";
+} elseif ($normTempRole === 'Officer') {
+    $tempContactScope = "t.CALL_DIALED_TELECALLER = " . $tempUserId;
+} else {
+    $tempAccessibleIds = getAuthorizedUserIds($link, $tempUserId, $tempUserRole, $tempUserTeamId);
+    if (empty($tempAccessibleIds)) {
+        $tempAccessibleIds = [$tempUserId];
+    }
+    $tempIdList = implode(',', array_map('intval', $tempAccessibleIds));
+    if (in_array($normTempRole, ['Admin', 'Manager'], true)) {
+        $tempContactScope = "(t.CALL_DIALED_TELECALLER IN ($tempIdList) OR t.CALL_DIALED_TELECALLER IS NULL OR t.CALL_DIALED_TELECALLER = 0)";
+    } else {
+        $tempContactScope = "t.CALL_DIALED_TELECALLER IN ($tempIdList)";
+    }
+}
+
+$tempUnused = 0;
+try {
+    $tempFreshCondition = freshCallingContactSql($link, 'TEMP', 't');
+    $tempFreshPhone = leadEnginePhoneSql($link, 'TEMP', 't');
+    $freshTempStmt = $link->prepare("
+        SELECT COUNT(*) as c
+        FROM $tblTemp t
+        WHERE $tempFreshCondition
+          AND $tempFreshPhone REGEXP '^[6-9][0-9]{9}$'
+          AND NOT EXISTS (SELECT 1 FROM $tblCallLogs cl WHERE cl.record_id = t.ID AND cl.source = 'TEMP')
+          AND $tempContactScope
+    ");
+    if ($freshTempStmt) {
+        $freshTempStmt->execute();
+        $tempUnused = (int)($freshTempStmt->get_result()->fetch_assoc()['c'] ?? 0);
+        $freshTempStmt->close();
+    }
+} catch (\Throwable $e) {
+    $tempUnused = 0;
+}
 $statusCounts = [];
 $sc = mysqli_query($link, "SELECT CALL_DIALED_STATUS, COUNT(*) as cnt FROM " . tn('TBL_TEMP') . " GROUP BY CALL_DIALED_STATUS ORDER BY cnt DESC");
 if ($sc) while ($s = mysqli_fetch_assoc($sc)) $statusCounts[] = $s;
@@ -419,15 +465,20 @@ include __DIR__ . '/../../php_scripts/header.php';
                 <div class="metric-card-subtitle text-muted">Awaiting transfer</div>
             </div>
         </div>
-        <?php foreach (array_slice($statusCounts, 0, 2) as $s): ?>
-            <div class="col-sm-6 col-md-3">
-                <div class="metric-card">
-                    <div class="metric-card-title"><?= htmlspecialchars($s['CALL_DIALED_STATUS'] ?: 'Unknown') ?></div>
-                    <div class="metric-card-value text-dark"><?= number_format((int)$s['cnt']) ?></div>
-                    <div class="metric-card-subtitle text-muted">Staged disposition</div>
-                </div>
+        <div class="col-sm-6 col-md-3">
+            <div class="metric-card">
+                <div class="metric-card-title" title="Never-called Temporary Database contacts with valid 10-digit mobile and no call history. Matches Dashboard Fresh Pending (Temp).">Fresh / Not Called</div>
+                <div class="metric-card-value text-info"><?= number_format($tempUnused) ?></div>
+                <div class="metric-card-subtitle text-muted">Never called, valid mobile</div>
             </div>
-        <?php endforeach; ?>
+        </div>
+        <div class="col-sm-6 col-md-3">
+            <div class="metric-card">
+                <div class="metric-card-title"><?= htmlspecialchars($statusCounts[0]['CALL_DIALED_STATUS'] ?? 'Top Disposition') ?></div>
+                <div class="metric-card-value text-dark"><?= number_format((int)($statusCounts[0]['cnt'] ?? 0)) ?></div>
+                <div class="metric-card-subtitle text-muted">Staged disposition</div>
+            </div>
+        </div>
         <div class="col-sm-6 col-md-3">
             <div class="metric-card">
                 <div class="metric-card-title">Status Classes</div>

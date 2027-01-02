@@ -2,9 +2,37 @@
 require_once __DIR__ . '/../../php_scripts/auth.php';
 requirePermission('manage_database');
 require_once __DIR__ . '/../../php_scripts/contact_staging.php';
+require_once __DIR__ . '/../../php_scripts/hierarchy_engine.php';
+require_once __DIR__ . '/../../php_scripts/lead_distribution_engine.php';
 
-$total_records = mysqli_fetch_assoc(mysqli_query($link, "SELECT COUNT(*) as total FROM " . tn('TBL_MAIN')))['total'] ?? 0;
-$unused = mysqli_fetch_assoc(mysqli_query($link, "SELECT COUNT(*) as c FROM " . tn('TBL_MAIN') . " WHERE MAINDATABASE_CALL_DIALED_STATUS = 'Not Called'"))['c'] ?? 0;
+$tblMain = tn('TBL_MAIN');
+$tblCallLogs = tn('TBL_CALL_LOGS');
+$mainUserId = (int)USER_ID;
+$mainUserRole = USER_ROLE;
+$mainUserTeamId = defined('USER_TEAM_ID') ? (int)USER_TEAM_ID : null;
+$mainContactScope = getHierarchyContactFilterSQL($link, $mainUserId, $mainUserRole, 'm', $mainUserTeamId);
+
+$total_records = mysqli_fetch_assoc(mysqli_query($link, "SELECT COUNT(*) as total FROM $tblMain"))['total'] ?? 0;
+$unused = 0;
+try {
+    $freshCondition = freshCallingContactSql($link, 'MAIN', 'm');
+    $freshPhone = leadEnginePhoneSql($link, 'MAIN', 'm');
+    $freshStmt = $link->prepare("
+        SELECT COUNT(*) as c
+        FROM $tblMain m
+        WHERE $freshCondition
+          AND $freshPhone REGEXP '^[6-9][0-9]{9}$'
+          AND NOT EXISTS (SELECT 1 FROM $tblCallLogs cl WHERE cl.record_id = m.ID AND cl.source = 'MAIN')
+          AND $mainContactScope
+    ");
+    if ($freshStmt) {
+        $freshStmt->execute();
+        $unused = (int)($freshStmt->get_result()->fetch_assoc()['c'] ?? 0);
+        $freshStmt->close();
+    }
+} catch (\Throwable $e) {
+    $unused = 0;
+}
 
 $statusCounts = [];
 $sc = mysqli_query($link, "SELECT MAINDATABASE_CALL_DIALED_STATUS, COUNT(*) as cnt FROM " . tn('TBL_MAIN') . " GROUP BY MAINDATABASE_CALL_DIALED_STATUS ORDER BY cnt DESC");
@@ -187,9 +215,9 @@ include __DIR__ . '/../../php_scripts/header.php';
         </div>
         <div class="col-sm-6 col-md-3">
             <div class="metric-card">
-                <div class="metric-card-title">Fresh / Not Called</div>
+                <div class="metric-card-title" title="Never-called Main Database contacts with valid 10-digit mobile and no call history. Matches Dashboard Fresh Pending (Main).">Fresh / Not Called</div>
                 <div class="metric-card-value text-info"><?= number_format($unused) ?></div>
-                <div class="metric-card-subtitle text-muted">Ready for allocation</div>
+                <div class="metric-card-subtitle text-muted">Never called, valid mobile</div>
             </div>
         </div>
         <div class="col-sm-6 col-md-3">
