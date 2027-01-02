@@ -1,5 +1,11 @@
 # CallNow CRM V5.00 — Codebase Context Summary
 
+## Fresh Pending and Calling Desk priority (2027-01-02)
+
+- Fresh Pending counts valid, never-called Main Database rows in the dashboard's existing hierarchy scope. The dashboard and allocator share the fresh status, call count and dial timestamp rules. Both exclude rows with source-matched call logs. Missing counts and legacy zero timestamps are accepted when there is no other evidence of a call. Calling Desk also applies its existing availability checks.
+- A new claim checks for fresh contacts before resuming a batch containing only idle retries. The original batch and tokens keep their existing lease. An exact claim replay, a batch with fresh contacts or due follow-ups, and a batch with a call in progress still resume. Fresh claims use Temporary before Main. The allocator checks call logs on each candidate page using the existing contact/source index.
+- Isolated regression tests covered fresh priority, call history, legacy metadata, Do Not Call, duplicate phones, follow-ups, retry rules and active call continuity. Across two synthetic 58,019-record runs, 22 concurrent claims each received 15 distinct fresh numbers, with a maximum claim time of 2.4 seconds and no Do Not Call matches. The exact live eligibility count was unavailable.
+
 ## Lead sheet export totals (2027-01-01)
 
 - Excel and CSV exports use the same decimal loan amounts as the lead sheet summary, including legacy amounts with currency symbols or Indian digit grouping. Excel receives numeric cells, and missing amounts remain blank.

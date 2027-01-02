@@ -707,6 +707,7 @@ function allocateLeadBatch(
         releaseAllActiveBatchesForUser($link, $userId);
     }
 
+    $allocatedP0 = null;
     if (!$isPrefetch && !$forceFresh) {
         $actBatchStmt = $link->prepare("SELECT id, batch_uuid, request_hash, expires_at, status FROM lead_batches WHERE company_code = ? AND telecaller_id = ? AND status = 'ACTIVE' AND expires_at > NOW() ORDER BY id DESC LIMIT 1");
         if ($actBatchStmt) {
@@ -716,7 +717,7 @@ function allocateLeadBatch(
             $actBatchStmt->close();
 
             if ($activeBatch) {
-                $actResStmt = $link->prepare("SELECT reservation_token, priority_tier, source, lead_id, phone_number_10, followup_id FROM lead_reservations WHERE batch_id = ? AND telecaller_id = ? AND state IN ('RESERVED', 'DIALING') ORDER BY id ASC");
+                $actResStmt = $link->prepare("SELECT reservation_token, priority_tier, source, lead_id, phone_number_10, followup_id, state FROM lead_reservations WHERE batch_id = ? AND telecaller_id = ? AND state IN ('RESERVED', 'DIALING') ORDER BY id ASC");
                 if ($actResStmt) {
                     $actResStmt->bind_param('ii', $activeBatch['id'], $userId);
                     $actResStmt->execute();
@@ -748,18 +749,26 @@ function allocateLeadBatch(
                                 $upComp->close();
                             }
                         } else {
-                            return [
-                                'success' => true,
-                                'batch_uuid' => $activeBatch['batch_uuid'],
-                                'bucket_id' => $activeBatch['batch_uuid'],
-                                'lease_duration_seconds' => 7200,
-                                'expires_at' => $activeBatch['expires_at'],
-                                'heartbeat_interval_seconds' => 600,
-                                'prefetch_threshold' => 3,
-                                'session_epoch' => $sessionEpoch,
-                                'total_allocated' => count($leadsPayload),
-                                'leads' => $leadsPayload
-                            ];
+                            $hasFreshFollowupOrDialing = array_filter($leadsPayload, static fn (array $row): bool =>
+                                $row['state'] === 'DIALING' || in_array($row['priority_tier'], ['P0', 'P1'], true)
+                            );
+                            if ($hasFreshFollowupOrDialing === []) {
+                                $allocatedP0 = queryWaterfallP0($link, $userId, $batchSize, []);
+                            }
+                            if (!$allocatedP0) {
+                                return [
+                                    'success' => true,
+                                    'batch_uuid' => $activeBatch['batch_uuid'],
+                                    'bucket_id' => $activeBatch['batch_uuid'],
+                                    'lease_duration_seconds' => 7200,
+                                    'expires_at' => $activeBatch['expires_at'],
+                                    'heartbeat_interval_seconds' => 600,
+                                    'prefetch_threshold' => 3,
+                                    'session_epoch' => $sessionEpoch,
+                                    'total_allocated' => count($leadsPayload),
+                                    'leads' => $leadsPayload
+                                ];
+                            }
                         }
                     } else {
                         $upComp = $link->prepare("UPDATE lead_batches SET status = 'COMPLETED' WHERE id = ?");
@@ -777,7 +786,7 @@ function allocateLeadBatch(
     $allocatedLeads = [];
     $allocatedPhones = [];
 
-    $allocatedP0 = queryWaterfallP0($link, $userId, $batchSize, $allocatedPhones);
+    $allocatedP0 ??= queryWaterfallP0($link, $userId, $batchSize, []);
     foreach ($allocatedP0 as $lead) {
         $allocatedLeads[] = $lead;
         $allocatedPhones[] = $lead['phone_number_10'];
@@ -1409,11 +1418,29 @@ function queryWaterfallP3(mysqli $link, int $userId, int $limit, array $excluded
     return queryContactWaterfallTier($link, $userId, $limit, $excludedPhones, 'P3');
 }
 
+function freshCallingContactSql(mysqli $link, string $source, string $alias): string
+{
+    $isTemp = $source === 'TEMP';
+    $table = tn($isTemp ? 'TBL_TEMP' : 'TBL_MAIN');
+    $status = $isTemp ? 'CALL_DIALED_STATUS' : 'MAINDATABASE_CALL_DIALED_STATUS';
+    $legacyDialTime = $isTemp ? 'TEMP_LAST_CALLED_AT' : 'MAINDATABASE_CALL_DIAL_TIME';
+    $filter = "({$alias}.{$status} IS NULL OR {$alias}.{$status} IN ('', 'Not Called', 'Pending'))
+        AND ({$alias}.LAST_DIALED_DATE_TIME IS NULL OR {$alias}.LAST_DIALED_DATE_TIME < '1000-01-01')";
+    if (hasLeadEngineColumn($link, $table, 'CALL_COUNT')) {
+        $filter .= " AND ({$alias}.CALL_COUNT IS NULL OR {$alias}.CALL_COUNT = 0)";
+    }
+    if (hasLeadEngineColumn($link, $table, $legacyDialTime)) {
+        $filter .= " AND ({$alias}.{$legacyDialTime} IS NULL OR {$alias}.{$legacyDialTime} < '1000-01-01')";
+    }
+    return $filter;
+}
+
 function queryContactWaterfallTier(mysqli $link, int $userId, int $limit, array $excludedPhones, string $tier): array
 {
     $candidates = [];
     $excluded = array_fill_keys($excludedPhones, true);
     $pageSize = $tier === 'P0' ? max(40, $limit * 3) : max(150, $limit * 10);
+    $callLogs = tn('TBL_CALL_LOGS');
 
     foreach (['TEMP', 'MAIN'] as $source) {
         $isTemp = $source === 'TEMP';
@@ -1421,18 +1448,15 @@ function queryContactWaterfallTier(mysqli $link, int $userId, int $limit, array 
         $mobile = $isTemp ? 'CUST_MOBILE' : 'MAINDATABASE_MOBILE';
         $status = $isTemp ? 'CALL_DIALED_STATUS' : 'MAINDATABASE_CALL_DIALED_STATUS';
         $orderColumn = 'LAST_DIALED_DATE_TIME';
-        $hasCount = hasLeadEngineColumn($link, $table, 'CALL_COUNT');
 
         if ($tier === 'P0') {
             $orderColumn = $isTemp ? 'TEMP_UPLOAD_DATETIME' : 'MAINDATABASE_UPLOAD_DATETIME';
-            $tierFilter = "c.LAST_DIALED_DATE_TIME IS NULL
-                AND (c.{$status} IS NULL OR c.{$status} IN ('', 'Not Called', 'Pending'))"
-                . ($hasCount ? " AND c.CALL_COUNT = 0" : "");
+            $tierFilter = freshCallingContactSql($link, $source, 'c');
         } elseif ($tier === 'P2') {
             $tierFilter = "c.LAST_DIALED_DATE_TIME >= NOW() - INTERVAL 90 DAY
                 AND c.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 12 HOUR
                 AND c.{$status} IN ('Ringing', 'Busy', 'Switch Off', 'Not Reachable', 'Call Later', 'Callback / Busy')"
-                . ($hasCount ? " AND c.CALL_COUNT >= 1" : "");
+                . (hasLeadEngineColumn($link, $table, 'CALL_COUNT') ? " AND c.CALL_COUNT >= 1" : "");
         } else {
             $tierFilter = "c.LAST_DIALED_DATE_TIME < NOW() - INTERVAL 90 DAY
                 AND (c.{$status} IS NULL OR c.{$status} NOT IN ('Lead', 'Interested', 'Enquiry', 'Sanctioned', 'Disbursed', 'Login', 'Do Not Call', 'DND', 'Wrong Number', 'Not Interested', 'Lost', 'Rejected'))";
@@ -1458,14 +1482,24 @@ function queryContactWaterfallTier(mysqli $link, int $userId, int $limit, array 
             }
             $params[] = $pageSize;
 
-            $stmt = $link->prepare("SELECT c.ID, c.{$mobile} AS mobile, c.{$orderColumn} AS queue_order
+            $pageSql = "SELECT c.ID, c.{$mobile} AS mobile, c.{$orderColumn} AS queue_order
                 FROM {$table} c
                 WHERE {$tierFilter}
                   AND (c.BATCH_ASSIGNED_AT IS NULL OR c.BATCH_ASSIGNED_AT < NOW() - INTERVAL 120 MINUTE)
                   AND NOT EXISTS (SELECT 1 FROM lead_followups f WHERE f.status = 'OPEN' AND f.client_contact_id = c.ID AND f.contact_source = ?)
                   {$cursorFilter}
                 ORDER BY c.{$orderColumn}, c.ID
-                LIMIT ?");
+                LIMIT ?";
+            if ($tier === 'P0') {
+                $pageSql = "SELECT page.*, EXISTS (
+                    SELECT 1 FROM {$callLogs} cl WHERE cl.record_id = page.ID AND cl.source = ?
+                ) AS has_call_log
+                FROM ({$pageSql}) page
+                ORDER BY page.queue_order, page.ID";
+                array_unshift($params, $source);
+                $types = 's' . $types;
+            }
+            $stmt = $link->prepare($pageSql);
             $stmt->bind_param($types . 'i', ...$params);
             $stmt->execute();
             $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -1474,6 +1508,9 @@ function queryContactWaterfallTier(mysqli $link, int $userId, int $limit, array 
 
             $page = [];
             foreach ($rows as $row) {
+                if (!empty($row['has_call_log'])) {
+                    continue;
+                }
                 $phone = normalize_indian_phone((string)$row['mobile'], true);
                 if ($phone !== null && !isset($excluded[$phone])) {
                     $page[$phone] ??= (int)$row['ID'];

@@ -2,6 +2,7 @@
 require_once "php_scripts/auth.php";
 require_once __DIR__ . '/php_scripts/super_admin.php';
 require_once "php_scripts/hierarchy_engine.php";
+require_once __DIR__ . '/php_scripts/lead_distribution_engine.php';
 
 $accountPlanStatus = getAccountPlanStatus($link);
 
@@ -92,20 +93,22 @@ $total_numbers = (int)($row4['total'] ?? 0);
 
 $unused_numbers = 0;
 try {
-    $res5 = mysqli_query($link, "
-        SELECT COUNT(*) as unused 
+    $freshCondition = freshCallingContactSql($link, 'MAIN', 'm');
+    $freshPhone = leadEnginePhoneSql($link, 'MAIN', 'm');
+    $stmt = $link->prepare("
+        SELECT COUNT(*) as unused
         FROM $tblMain m
-        WHERE (MAINDATABASE_CALL_DIALED_STATUS = 'Not Called' 
-           OR MAINDATABASE_CALL_DIALED_STATUS IS NULL 
-           OR MAINDATABASE_CALL_DIALED_STATUS = '' 
-           OR MAINDATABASE_CALL_DIAL_TIME IS NULL)
+        WHERE $freshCondition
+          AND $freshPhone REGEXP '^[6-9][0-9]{9}$'
+          AND NOT EXISTS (SELECT 1 FROM $tblCallLogs cl WHERE cl.record_id = m.ID AND cl.source = 'MAIN')
           AND $dashContactScope
     ");
-    $row5 = $res5 ? mysqli_fetch_assoc($res5) : ['unused' => 0];
+    $stmt->execute();
+    $unused_numbers = (int)$stmt->get_result()->fetch_assoc()['unused'];
+    $stmt->close();
 } catch (\Throwable $e) { 
-    $row5 = ['unused' => 0]; 
+    $unused_numbers = 0;
 }
-$unused_numbers = (int)($row5['unused'] ?? 0);
 $pending_pct = $total_numbers > 0 ? round(($unused_numbers / $total_numbers) * 100, 1) : 0;
 
 $dashLeadScope = getHierarchyLeadFilterSQL($link, $userId, $userRole, 'l', $userTeamId);
@@ -409,7 +412,7 @@ $maxHourlyCall = max(1, max($hourlyCalls));
                     <i class="bi bi-clock-history"></i>
                 </div>
                 <div class="dash-kpi-content">
-                    <div class="dash-kpi-label">FRESH PENDING</div>
+                    <div class="dash-kpi-label" title="Never-called Main Database contacts. Calling availability depends on reservations, follow-ups, converted leads and Do Not Call checks.">FRESH PENDING</div>
                     <div class="dash-kpi-value"><?= fmt($unused_numbers) ?></div>
                     <div class="dash-kpi-pill"><?= $pending_pct ?>% remain</div>
                 </div>
