@@ -16,6 +16,7 @@ if (!function_exists('fmt')) {
 }
 
 $tblMain = tn('TBL_MAIN');
+$tblTemp = tn('TBL_TEMP');
 $tblCallLogs = tn('TBL_CALL_LOGS');
 $userRole = USER_ROLE;
 $userId = (int)USER_ID;
@@ -109,7 +110,57 @@ try {
 } catch (\Throwable $e) { 
     $unused_numbers = 0;
 }
-$pending_pct = $total_numbers > 0 ? round(($unused_numbers / $total_numbers) * 100, 1) : 0;
+$main_pending_pct = $total_numbers > 0 ? round(($unused_numbers / $total_numbers) * 100, 1) : 0;
+
+$normDashRole = getNormalizedRole($userRole);
+if ($normDashRole === 'Super Admin' || $userId === 1) {
+    $dashTempScope = "1=1";
+} elseif ($normDashRole === 'Officer') {
+    $dashTempScope = "t.CALL_DIALED_TELECALLER = " . (int)$userId;
+} else {
+    $accessibleIds = getAuthorizedUserIds($link, $userId, $userRole, $userTeamId);
+    if (empty($accessibleIds)) {
+        $accessibleIds = [$userId];
+    }
+    $tempIdList = implode(',', array_map('intval', $accessibleIds));
+    if (in_array($normDashRole, ['Admin', 'Manager'], true)) {
+        $dashTempScope = "(t.CALL_DIALED_TELECALLER IN ($tempIdList) OR t.CALL_DIALED_TELECALLER IS NULL OR t.CALL_DIALED_TELECALLER = 0)";
+    } else {
+        $dashTempScope = "t.CALL_DIALED_TELECALLER IN ($tempIdList)";
+    }
+}
+
+$temp_total_numbers = 0;
+try {
+    $resTempTotal = mysqli_query($link, "SELECT COUNT(*) as total FROM $tblTemp t WHERE $dashTempScope");
+    $rowTempTotal = $resTempTotal ? mysqli_fetch_assoc($resTempTotal) : ['total' => 0];
+    $temp_total_numbers = (int)($rowTempTotal['total'] ?? 0);
+} catch (\Throwable $e) {
+    $temp_total_numbers = 0;
+}
+
+$temp_unused_numbers = 0;
+try {
+    $tempFreshCondition = freshCallingContactSql($link, 'TEMP', 't');
+    $tempFreshPhone = leadEnginePhoneSql($link, 'TEMP', 't');
+    $stmtTemp = $link->prepare("
+        SELECT COUNT(*) as unused
+        FROM $tblTemp t
+        WHERE $tempFreshCondition
+          AND $tempFreshPhone REGEXP '^[6-9][0-9]{9}$'
+          AND NOT EXISTS (SELECT 1 FROM $tblCallLogs cl WHERE cl.record_id = t.ID AND cl.source = 'TEMP')
+          AND $dashTempScope
+    ");
+    $stmtTemp->execute();
+    $temp_unused_numbers = (int)$stmtTemp->get_result()->fetch_assoc()['unused'];
+    $stmtTemp->close();
+} catch (\Throwable $e) {
+    $temp_unused_numbers = 0;
+}
+
+$total_fresh_pending = $unused_numbers + $temp_unused_numbers;
+$total_all_numbers = $total_numbers + $temp_total_numbers;
+$pending_pct = $total_all_numbers > 0 ? round(($total_fresh_pending / $total_all_numbers) * 100, 1) : 0;
 
 $dashLeadScope = getHierarchyLeadFilterSQL($link, $userId, $userRole, 'l', $userTeamId);
 $total_pipeline_leads = 0;
@@ -159,7 +210,7 @@ $chartLabels = array_map(function($item) { return $item['day']; }, array_values(
 $chartDials = array_map(function($item) { return $item['dials']; }, array_values($trendDays));
 $chartConnected = array_map(function($item) { return $item['connected']; }, array_values($trendDays));
 
-$dispFresh = $unused_numbers;
+$dispFresh = $total_fresh_pending;
 $dispInterested = 0;
 $dispConnected = 0;
 $dispFollowup = 0;
@@ -412,9 +463,12 @@ $maxHourlyCall = max(1, max($hourlyCalls));
                     <i class="bi bi-clock-history"></i>
                 </div>
                 <div class="dash-kpi-content">
-                    <div class="dash-kpi-label" title="Never-called Main Database contacts. Calling availability depends on reservations, follow-ups, converted leads and Do Not Call checks.">FRESH PENDING</div>
-                    <div class="dash-kpi-value"><?= fmt($unused_numbers) ?></div>
-                    <div class="dash-kpi-pill"><?= $pending_pct ?>% remain</div>
+                    <div class="dash-kpi-label" title="Never-called Temporary and Main Database contacts. Calling availability depends on reservations, follow-ups, converted leads and Do Not Call checks.">FRESH PENDING</div>
+                    <div class="dash-kpi-value"><?= fmt($total_fresh_pending) ?></div>
+                    <div class="d-flex flex-wrap gap-1 mt-1">
+                        <span class="dash-kpi-pill" title="Pending in Temporary Database">Temp: <?= fmt($temp_unused_numbers) ?></span>
+                        <span class="dash-kpi-pill" title="Pending in Main Database (<?= $main_pending_pct ?>% of Main DB)">Main: <?= fmt($unused_numbers) ?></span>
+                    </div>
                 </div>
             </div>
             <svg class="dash-kpi-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none">
@@ -625,9 +679,10 @@ $maxHourlyCall = max(1, max($hourlyCalls));
             <div class="col-sm-6">
                 <div class="dash-fleet-box-2">
                     <div class="text-muted small text-uppercase fw-semibold mb-1" style="font-size:11px; letter-spacing:0.04em;">Calling Queue Capacity</div>
-                    <div class="d-flex align-items-baseline gap-2 mb-2">
-                        <span class="fs-4 fw-bold text-dark font-mono"><?= fmt($unused_numbers) ?></span>
+                    <div class="d-flex align-items-baseline gap-2 flex-wrap mb-2">
+                        <span class="fs-4 fw-bold text-dark font-mono"><?= fmt($total_fresh_pending) ?></span>
                         <span class="badge bg-secondary font-mono"><?= $pending_pct ?>% Pending Dialing</span>
+                        <span class="badge bg-light text-dark border font-mono">Temp: <?= fmt($temp_unused_numbers) ?> &bull; Main: <?= fmt($unused_numbers) ?></span>
                     </div>
                     <div class="progress" style="height:6px; border-radius:9999px; background:#EDE9FE;">
                         <div class="progress-bar" style="width:<?= min(100, 100 - $pending_pct) ?>%; background:var(--dash-primary-purple); border-radius:9999px;"></div>
