@@ -180,79 +180,146 @@ function stagingTransferDate(?string $value): ?string
     return checkdate($month, $day, $year) ? $value : null;
 }
 
-function transferStagedContact(mysqli $link, int $temporaryId, int $userId): string
+function stagingTransferQueries(mysqli $link): array
 {
     $temp = tn('TBL_TEMP');
     $main = tn('TBL_MAIN');
-    $phoneRow = stagingQuery($link, "SELECT CUST_MOBILE FROM $temp WHERE ID = ?", 'i', [$temporaryId])
+    $calls = tn('TBL_CALL_LOGS');
+    $conversions = tn('TBL_CONTACT_LEAD_CONVERSIONS');
+    $followups = tn('TBL_LEAD_FOLLOWUPS');
+    $leads = tn('TBL_LEADS');
+    $columns = stagingQuery($link, "SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?, ?, ?)
+            AND COLUMN_NAME IN ('source_call_id', 'updated_at')", 'sss', [$calls, $conversions, $followups]);
+    $optional = [];
+    foreach ($columns->get_result()->fetch_all(MYSQLI_ASSOC) as $column) {
+        $optional[$column['TABLE_NAME']][strtolower($column['COLUMN_NAME'])] = true;
+    }
+    $columns->close();
+    $conversionSource = isset($optional[$conversions]['source_call_id']) ? 'c.source_call_id' : 'NULL';
+    $keepCallTimestamp = isset($optional[$calls]['updated_at']) ? ', updated_at = updated_at' : '';
+
+    $queries = [
+        'read staged mobile' => "SELECT CUST_MOBILE FROM $temp WHERE ID = ?",
+        'lock staged contact' => "SELECT CUST_MOBILE, CUST_NAME, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO,
+            CALL_DIALED_STATUS, CALL_DIALED_TELECALLER, LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT
+            FROM $temp WHERE ID = ? FOR UPDATE",
+        'read transfer receipt' => 'SELECT created_main FROM temporary_contact_transfers WHERE temporary_id = ?',
+        'check calling reservation' => "SELECT id FROM lead_reservations
+            WHERE source = 'TEMP' AND lead_id = ? AND state IN ('RESERVED', 'DIALING')
+            AND ((state = 'RESERVED' AND expires_at > NOW()) OR (state = 'DIALING' AND expires_at > NOW() - INTERVAL 1 HOUR)) LIMIT 1",
+        'save Main contact' => "INSERT INTO $main
+            (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_PACKAGE,
+            MAINDATABASE_OTHER_INFO, MAINDATABASE_CALL_DIALED_STATUS, MAINDATABASE_CALL_DIALED_USER,
+            LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT, MAINDATABASE_UPLOAD_DATETIME)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE ID = ID",
+        'read Main contact ID' => "SELECT ID FROM $main WHERE MAINDATABASE_MOBILE = ? FOR UPDATE",
+        'link lead history' => "UPDATE $leads l SET l.cust_id = ? WHERE (l.cust_id IS NULL OR l.cust_id = 0)
+            AND (EXISTS (SELECT 1 FROM $calls c WHERE c.source = 'TEMP' AND c.record_id = ? AND c.lead_id = l.lead_id)
+            OR EXISTS (SELECT 1 FROM $conversions c WHERE c.contact_source = 'TEMP' AND c.client_contact_id = ?
+                AND c.lead_id = l.lead_id AND $conversionSource IS NULL))",
+        'link call history' => "UPDATE $calls SET record_id = ?, client_contact_id = ?, source = 'MAIN'$keepCallTimestamp
+            WHERE source = 'TEMP' AND record_id = ?",
+        'save transfer receipt' => 'INSERT INTO temporary_contact_transfers
+            (temporary_id, main_id, transferred_by, created_main) VALUES (?, ?, ?, ?)',
+        'remove staged contact' => "DELETE FROM $temp WHERE ID = ?",
+    ];
+    foreach (['link conversion history' => $conversions, 'link follow-up history' => $followups] as $step => $table) {
+        $sourceCall = isset($optional[$table]['source_call_id']) ? 'h.source_call_id' : 'NULL';
+        $queries[$step] = "UPDATE $table h LEFT JOIN $calls c ON c.id = $sourceCall
+            SET h.client_contact_id = ?, h.contact_source = 'MAIN' WHERE h.contact_source = 'TEMP'
+            AND ((c.source = 'TEMP' AND c.record_id = ?) OR ($sourceCall IS NULL AND h.client_contact_id = ?))";
+    }
+    return $queries;
+}
+
+function stagingCheckTransferQueries(mysqli $link, array $queries): ?string
+{
+    foreach ($queries as $step => $sql) {
+        try {
+            $stmt = $link->prepare($sql);
+            if (!$stmt) {
+                throw new RuntimeException($link->error, $link->errno);
+            }
+            $stmt->close();
+        } catch (Throwable $e) {
+            error_log("Temporary contact transfer check ($step): " . $e->getMessage());
+            return "Unable to $step (database error " . (int)$e->getCode() . ').';
+        }
+    }
+    return null;
+}
+
+function transferStagedContact(mysqli $link, int $temporaryId, int $userId, ?array $queries = null, ?string &$failure = null): string
+{
+    $queries ??= stagingTransferQueries($link);
+    $failure = null;
+    $phoneRow = stagingQuery($link, $queries['read staged mobile'], 'i', [$temporaryId])
         ->get_result()->fetch_assoc();
     $mobile = normalize_indian_phone($phoneRow['CUST_MOBILE'] ?? null);
     if ($phoneRow && $mobile === null) {
+        $failure = 'A staged contact has an invalid mobile number.';
         return 'failed';
     }
     $lock = stagingLock($link, $mobile ?? "transfer:$temporaryId");
+    $step = 'start transfer transaction';
     try {
-        $link->begin_transaction();
-        $row = stagingQuery($link, "SELECT CUST_MOBILE, CUST_NAME, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO,
-            CALL_DIALED_STATUS, CALL_DIALED_TELECALLER, LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT
-            FROM $temp WHERE ID = ? FOR UPDATE", 'i', [$temporaryId])
+        if (!$link->begin_transaction()) {
+            throw new RuntimeException($link->error, $link->errno);
+        }
+        $step = 'lock staged contact';
+        $row = stagingQuery($link, $queries[$step], 'i', [$temporaryId])
             ->get_result()->fetch_assoc();
         if (!$row) {
-            $previous = stagingQuery($link, 'SELECT created_main FROM temporary_contact_transfers WHERE temporary_id = ?',
+            $step = 'read transfer receipt';
+            $previous = stagingQuery($link, $queries[$step],
                 'i', [$temporaryId])->get_result()->fetch_assoc();
-            $link->commit();
+            $link->rollback();
             return $previous ? ((int)$previous['created_main'] ? 'created' : 'linked') : 'missing';
         }
         if (normalize_indian_phone($row['CUST_MOBILE']) !== $mobile || $mobile === null) {
             $link->rollback();
             return 'deferred';
         }
-        $active = stagingQuery($link, "SELECT id FROM lead_reservations
-            WHERE source = 'TEMP' AND lead_id = ? AND state IN ('RESERVED', 'DIALING')
-            AND ((state = 'RESERVED' AND expires_at > NOW()) OR (state = 'DIALING' AND expires_at > NOW() - INTERVAL 1 HOUR)) LIMIT 1", 'i', [$temporaryId])->get_result()->fetch_assoc();
+        $step = 'check calling reservation';
+        $active = stagingQuery($link, $queries[$step], 'i', [$temporaryId])->get_result()->fetch_assoc();
         if ($active) {
             $link->rollback();
             return 'deferred';
         }
-        $insert = stagingQuery($link, "INSERT INTO $main
-            (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_PACKAGE,
-            MAINDATABASE_OTHER_INFO, MAINDATABASE_CALL_DIALED_STATUS, MAINDATABASE_CALL_DIALED_USER,
-            LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT, MAINDATABASE_UPLOAD_DATETIME)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE ID = ID",
+        $step = 'save Main contact';
+        $insert = stagingQuery($link, $queries[$step],
             'ssssssissi', [$row['CUST_NAME'], $mobile, $row['CUST_COMPANY'], $row['CUST_PACKAGE'],
                 $row['CUST_OTHER_INFO'], $row['CALL_DIALED_STATUS'], $row['CALL_DIALED_TELECALLER'],
                 stagingTransferDate($row['LAST_DIALED_DATE_TIME']), stagingTransferDate($row['LAST_CONNECTED_PERIOD']),
                 $row['CALL_COUNT']]);
         $created = (int)($insert->insert_id > 0);
-        $mainId = (int)stagingQuery($link, "SELECT ID FROM $main WHERE MAINDATABASE_MOBILE = ? FOR UPDATE",
-            's', [$mobile])->get_result()->fetch_assoc()['ID'];
-        $calls = tn('TBL_CALL_LOGS');
-        $conversions = tn('TBL_CONTACT_LEAD_CONVERSIONS');
-        $followups = tn('TBL_LEAD_FOLLOWUPS');
-        $leads = tn('TBL_LEADS');
-        stagingQuery($link, "UPDATE $leads l SET l.cust_id = ? WHERE (l.cust_id IS NULL OR l.cust_id = 0)
-            AND (EXISTS (SELECT 1 FROM $calls c WHERE c.source = 'TEMP' AND c.record_id = ? AND c.lead_id = l.lead_id)
-            OR EXISTS (SELECT 1 FROM $conversions c WHERE c.contact_source = 'TEMP' AND c.client_contact_id = ?
-                AND c.lead_id = l.lead_id AND c.source_call_id IS NULL))",
-            'iii', [$mainId, $temporaryId, $temporaryId])->close();
-        foreach ([$conversions, $followups] as $historyTable) {
-            stagingQuery($link, "UPDATE $historyTable h LEFT JOIN $calls c ON c.id = h.source_call_id
-                SET h.client_contact_id = ?, h.contact_source = 'MAIN' WHERE h.contact_source = 'TEMP'
-                AND ((c.source = 'TEMP' AND c.record_id = ?) OR (h.source_call_id IS NULL AND h.client_contact_id = ?))",
+        $step = 'read Main contact ID';
+        $mainRow = stagingQuery($link, $queries[$step], 's', [$mobile])->get_result()->fetch_assoc();
+        if (!$mainRow) {
+            throw new RuntimeException('Main contact missing after save.');
+        }
+        $mainId = (int)$mainRow['ID'];
+        foreach (['link lead history', 'link conversion history', 'link follow-up history'] as $step) {
+            stagingQuery($link, $queries[$step],
                 'iii', [$mainId, $temporaryId, $temporaryId])->close();
         }
-        stagingQuery($link, "UPDATE $calls SET record_id = ?, client_contact_id = ?, source = 'MAIN',
-            updated_at = updated_at WHERE source = 'TEMP' AND record_id = ?",
-            'iii', [$mainId, $mainId, $temporaryId])->close();
-        stagingQuery($link, 'INSERT INTO temporary_contact_transfers
-            (temporary_id, main_id, transferred_by, created_main) VALUES (?, ?, ?, ?)',
-            'iiii', [$temporaryId, $mainId, $userId, $created])->close();
-        stagingQuery($link, "DELETE FROM $temp WHERE ID = ?", 'i', [$temporaryId])->close();
-        $link->commit();
+        $step = 'link call history';
+        stagingQuery($link, $queries[$step], 'iii', [$mainId, $mainId, $temporaryId])->close();
+        $step = 'save transfer receipt';
+        stagingQuery($link, $queries[$step], 'iiii', [$temporaryId, $mainId, $userId, $created])->close();
+        $step = 'remove staged contact';
+        stagingQuery($link, $queries[$step], 'i', [$temporaryId])->close();
+        $step = 'commit transfer transaction';
+        if (!$link->commit()) {
+            throw new RuntimeException($link->error, $link->errno);
+        }
         return $created ? 'created' : 'linked';
     } catch (Throwable $e) {
         $link->rollback();
-        error_log('Temporary contact transfer: ' . $e->getMessage());
+        $code = (int)$e->getCode();
+        $failure = "Unable to $step" . ($code > 0 ? " (database error $code)." : '.');
+        error_log("Temporary contact transfer: $step ($code): " . $e->getMessage());
         return 'failed';
     } finally {
         stagingUnlock($link, $lock);

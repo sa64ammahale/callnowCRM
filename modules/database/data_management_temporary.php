@@ -152,15 +152,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         } else respond_json(['error' => 'Truncate failed: ' . mysqli_error($link)]);
     }
 
-    if (in_array($action, ['transfer_selected', 'transfer_all'], true)) {
+    if (in_array($action, ['transfer_selected', 'transfer_all', 'transfer_check'], true)) {
         if (!isAdmin()) {
             http_response_code(403);
             respond_json(['error' => 'Admin access required']);
         }
-        ensureContactStagingSchema($link);
         $tempTable = tn('TBL_TEMP');
         $transferId = $_POST['transfer_id'] ?? '';
+        try {
+            if ($action !== 'transfer_check') {
+                ensureContactStagingSchema($link);
+            }
+            $queries = stagingTransferQueries($link);
+        } catch (Throwable $e) {
+            error_log('Temporary contact transfer setup: ' . $e->getMessage());
+            respond_json(['status' => 'error', 'error' => 'Unable to prepare the transfer tables.']);
+        }
+        if ($action !== 'transfer_all' || $transferId === '') {
+            $schemaError = stagingCheckTransferQueries($link, $queries);
+            if ($schemaError !== null) {
+                respond_json(['status' => 'error', 'error' => $schemaError]);
+            }
+        }
+        if ($action === 'transfer_check') {
+            respond_json(['status' => 'ready']);
+        }
         $counts = array_fill_keys(['created', 'linked', 'deferred', 'failed', 'missing'], 0);
+        $failure = null;
         if ($action === 'transfer_selected') {
             $ids = $_POST['ids'] ?? [];
             if (is_string($ids)) {
@@ -198,13 +216,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 'ii', [$progress['cursor'], $progress['upper_id']])->get_result();
             $ids = array_column($result->fetch_all(MYSQLI_ASSOC), 'ID');
             $counts = $progress['counts'];
+            $failure = $progress['failure'] ?? null;
         }
 
         foreach ($ids as $id) {
-            $counts[transferStagedContact($link, (int)$id, $current_user_id)]++;
+            $rowFailure = null;
+            try {
+                $outcome = transferStagedContact($link, (int)$id, $current_user_id, $queries, $rowFailure);
+            } catch (Throwable $e) {
+                error_log('Temporary contact transfer before completion: ' . $e->getMessage());
+                $outcome = 'failed';
+                $rowFailure = 'Unable to read or lock a staged contact.';
+            }
+            $counts[$outcome]++;
+            $failure ??= $rowFailure;
         }
 
         $message = "New Main: {$counts['created']} | History linked: {$counts['linked']} | Deferred: {$counts['deferred']} | Failed: {$counts['failed']} | Missing: {$counts['missing']}";
+        if ($failure !== null) {
+            $message .= ' ' . $failure;
+        }
         $result = ['success' => true, 'affected' => $counts['created'] + $counts['linked'], 'message' => $message] + $counts;
         if ($action === 'transfer_selected') {
             logActivity($link, $current_user_id, 'TRANSFER', $message, '', $tempTable);
@@ -220,6 +251,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $progress['cursor'] = (int)end($ids);
         $progress['processed'] += count($ids);
         $progress['counts'] = $counts;
+        $progress['failure'] = $failure;
         $_SESSION['contact_transfer'] = $progress;
         respond_json(['status' => 'running', 'percent' => min(99, (int)round(100 * $progress['processed'] / $progress['total'])),
             'message' => $message]);
@@ -881,15 +913,15 @@ $(document).ready(function() {
         const originalText = btn.html();
 
         $(modalEl).on('hidden.bs.modal', function() {
-            resultDiv.hide().removeClass('alert-success alert-danger').empty();
-            progressBar.css('width', '0%').removeClass('bg-success bg-danger').addClass('bg-primary');
+            resultDiv.hide().removeClass('alert-success alert-warning alert-danger').empty();
+            progressBar.css('width', '0%').removeClass('bg-success bg-warning bg-danger').addClass('bg-primary');
             percentText.text('0%');
             messageText.text('Initializing transfer...');
             btn.prop('disabled', false).html(originalText);
         });
 
         modal.show();
-        progressBar.css('width', '0%').removeClass('bg-success bg-danger').addClass('bg-primary');
+        progressBar.css('width', '0%').removeClass('bg-success bg-warning bg-danger').addClass('bg-primary');
         percentText.text('0%');
         messageText.text('Initializing transfer...');
         resultDiv.hide();
@@ -913,22 +945,21 @@ $(document).ready(function() {
                     csrf_token: CSRF_TOKEN
                 }, function(resp){
                     if (resp.status === 'complete') {
-                        progressBar.css('width', '100%').removeClass('bg-primary bg-danger').addClass('bg-success');
+                        const result = resp.result;
+                        const hasPending = result?.failed || result?.deferred;
+                        progressBar.css('width', '100%').removeClass('bg-primary bg-danger').addClass(hasPending ? 'bg-warning' : 'bg-success');
                         percentText.text('100%');
-                        messageText.text('Transfer complete!');
-                        resultDiv.show().addClass('alert-success').html(
-                            '<strong>Success!</strong> ' + (resp.result?.message || 'All records transferred.') +
-                            '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>'
-                        );
+                        messageText.text(hasPending ? 'Some records remain in Temporary' : 'Transfer complete');
+                        resultDiv.show().addClass(hasPending ? 'alert-warning' : 'alert-success')
+                            .text(result?.message || 'Transfer complete.')
+                            .append('<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
                         btn.prop('disabled', false).html(originalText);
                         table.ajax.reload();
-                    } else if (resp.status === 'error') {
-                        progressBar.css('width', resp.percent + '%').removeClass('bg-primary bg-success').addClass('bg-danger');
+                    } else if (resp.status === 'error' || resp.error) {
+                        progressBar.removeClass('bg-primary bg-success').addClass('bg-danger');
                         messageText.text('Transfer failed');
-                        resultDiv.show().addClass('alert-danger').html(
-                            '<strong>Error:</strong> ' + (resp.error || 'Unknown error') +
-                            '<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>'
-                        );
+                        resultDiv.show().addClass('alert-danger').text(resp.error || 'Unknown error')
+                            .append('<br><button class="btn btn-sm btn-secondary mt-2 close-modal-btn">Close</button>');
                         btn.prop('disabled', false).html(originalText);
                     } else {
                         progressBar.css('width', resp.percent + '%').removeClass('bg-success bg-danger').addClass('bg-primary');
