@@ -175,7 +175,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         }
         if ($action === 'transfer_check') {
-            respond_json(['status' => 'ready']);
+            $callTimestamp = crmShowColumn($link, tn('TBL_CALL_LOGS'), 'updated_at');
+            respond_json([
+                'status' => 'ready',
+                'preserves_call_timestamp' => strcasecmp($callTimestamp['Field'] ?? '', 'updated_at') === 0,
+            ]);
         }
         $counts = array_fill_keys(['created', 'linked', 'deferred', 'failed', 'missing'], 0);
         $failure = null;
