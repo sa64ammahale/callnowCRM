@@ -214,6 +214,24 @@ function stagingTransferQueries(mysqli $link): array
             LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT, MAINDATABASE_UPLOAD_DATETIME)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE ID = ID",
         'read Main contact ID' => "SELECT ID FROM $main WHERE MAINDATABASE_MOBILE = ? FOR UPDATE",
+        'sync Main call status' => "UPDATE $main
+            SET MAINDATABASE_CALL_DIALED_STATUS = ?,
+                MAINDATABASE_CALL_DIALED_USER = COALESCE(?, MAINDATABASE_CALL_DIALED_USER),
+                LAST_DIALED_DATE_TIME = COALESCE(?, LAST_DIALED_DATE_TIME),
+                LAST_CONNECTED_PERIOD = COALESCE(?, LAST_CONNECTED_PERIOD),
+                CALL_COUNT = GREATEST(COALESCE(CALL_COUNT, 0), COALESCE(?, 0))
+            WHERE ID = ?
+              AND UPPER(TRIM(COALESCE(MAINDATABASE_CALL_DIALED_STATUS, ''))) NOT IN ('DO NOT CALL', 'DND', 'DNC', 'DO NOT DISTURB')
+              AND (
+                    (
+                        (MAINDATABASE_CALL_DIALED_STATUS IS NULL OR TRIM(MAINDATABASE_CALL_DIALED_STATUS) IN ('', 'Not Called', 'Pending'))
+                        AND (LAST_DIALED_DATE_TIME IS NULL OR LAST_DIALED_DATE_TIME < '1000-01-01')
+                    )
+                    OR (
+                        ? IS NOT NULL
+                        AND (LAST_DIALED_DATE_TIME IS NULL OR LAST_DIALED_DATE_TIME < '1000-01-01' OR ? > LAST_DIALED_DATE_TIME)
+                    )
+              )",
         'link lead history' => "UPDATE $leads l SET l.cust_id = ? WHERE (l.cust_id IS NULL OR l.cust_id = 0)
             AND (EXISTS (SELECT 1 FROM $calls c WHERE c.source = 'TEMP' AND c.record_id = ? AND c.lead_id = l.lead_id)
             OR EXISTS (SELECT 1 FROM $conversions c WHERE c.contact_source = 'TEMP' AND c.client_contact_id = ?
@@ -300,6 +318,22 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId, ?arr
             throw new RuntimeException('Main contact missing after save.');
         }
         $mainId = (int)$mainRow['ID'];
+        $tempStatus = trim((string)($row['CALL_DIALED_STATUS'] ?? ''));
+        $tempLastDialed = stagingTransferDate($row['LAST_DIALED_DATE_TIME']);
+        $tempLastConnected = stagingTransferDate($row['LAST_CONNECTED_PERIOD']);
+        if (!$created && $tempStatus !== '' && !in_array(strtolower($tempStatus), ['not called', 'pending'], true)) {
+            $step = 'sync Main call status';
+            stagingQuery($link, $queries[$step], 'sissiiss', [
+                $tempStatus,
+                $row['CALL_DIALED_TELECALLER'],
+                $tempLastDialed,
+                $tempLastConnected,
+                $row['CALL_COUNT'],
+                $mainId,
+                $tempLastDialed,
+                $tempLastDialed,
+            ])->close();
+        }
         foreach (['link lead history', 'link conversion history', 'link follow-up history'] as $step) {
             stagingQuery($link, $queries[$step],
                 'iii', [$mainId, $temporaryId, $temporaryId])->close();
