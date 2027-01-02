@@ -163,7 +163,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $counts = array_fill_keys(['created', 'linked', 'deferred', 'failed', 'missing'], 0);
         if ($action === 'transfer_selected') {
             $ids = $_POST['ids'] ?? [];
-            $ids = is_array($ids) ? array_values(array_unique(array_filter(array_map('intval', $ids)))) : [];
+            if (is_string($ids)) {
+                $ids = json_decode($ids);
+            }
+            $ids = is_array($ids) ? $ids : [];
+            $ids = array_map(static function ($id) {
+                return is_int($id) || is_string($id)
+                    ? filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+                    : false;
+            }, $ids);
+            $ids = array_values(array_unique(array_filter($ids)));
             if (!$ids || count($ids) > $MAX_PER_PAGE) {
                 respond_json(['error' => 'Select between 1 and ' . $MAX_PER_PAGE . ' records.']);
             }
@@ -841,7 +850,7 @@ $(document).ready(function() {
         const originalText = btn.html();
         btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Transferring...');
         const ids = getSelectedIds();
-        $.post(location.href, { action:'transfer_selected', ids: ids, csrf_token: CSRF_TOKEN }, function(resp){
+        $.post(location.href, { action:'transfer_selected', ids: JSON.stringify(ids), csrf_token: CSRF_TOKEN }, function(resp){
             if (resp.success) {
                 showNotification('Transfer result', resp.message, resp.failed || resp.deferred ? 'warning' : 'success');
                 table.ajax.reload();

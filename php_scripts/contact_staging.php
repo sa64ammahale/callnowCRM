@@ -169,6 +169,17 @@ function stagingImportContact(mysqli $link, array $contact, string $target, ?boo
     }
 }
 
+function stagingTransferDate(?string $value): ?string
+{
+    if ($value === null) {
+        return null;
+    }
+    $year = (int)substr($value, 0, 4);
+    $month = (int)substr($value, 5, 2);
+    $day = (int)substr($value, 8, 2);
+    return checkdate($month, $day, $year) ? $value : null;
+}
+
 function transferStagedContact(mysqli $link, int $temporaryId, int $userId): string
 {
     $temp = tn('TBL_TEMP');
@@ -182,7 +193,9 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId): str
     $lock = stagingLock($link, $mobile ?? "transfer:$temporaryId");
     try {
         $link->begin_transaction();
-        $row = stagingQuery($link, "SELECT CUST_MOBILE FROM $temp WHERE ID = ? FOR UPDATE", 'i', [$temporaryId])
+        $row = stagingQuery($link, "SELECT CUST_MOBILE, CUST_NAME, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO,
+            CALL_DIALED_STATUS, CALL_DIALED_TELECALLER, LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT
+            FROM $temp WHERE ID = ? FOR UPDATE", 'i', [$temporaryId])
             ->get_result()->fetch_assoc();
         if (!$row) {
             $previous = stagingQuery($link, 'SELECT created_main FROM temporary_contact_transfers WHERE temporary_id = ?',
@@ -205,9 +218,11 @@ function transferStagedContact(mysqli $link, int $temporaryId, int $userId): str
             (MAINDATABASE_NAME, MAINDATABASE_MOBILE, MAINDATABASE_COMPANY, MAINDATABASE_PACKAGE,
             MAINDATABASE_OTHER_INFO, MAINDATABASE_CALL_DIALED_STATUS, MAINDATABASE_CALL_DIALED_USER,
             LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT, MAINDATABASE_UPLOAD_DATETIME)
-            SELECT CUST_NAME, ?, CUST_COMPANY, CUST_PACKAGE, CUST_OTHER_INFO, CALL_DIALED_STATUS,
-            CALL_DIALED_TELECALLER, LAST_DIALED_DATE_TIME, LAST_CONNECTED_PERIOD, CALL_COUNT, NOW()
-            FROM $temp WHERE $temp.ID = ? ON DUPLICATE KEY UPDATE ID = $main.ID", 'si', [$mobile, $temporaryId]);
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE ID = ID",
+            'ssssssissi', [$row['CUST_NAME'], $mobile, $row['CUST_COMPANY'], $row['CUST_PACKAGE'],
+                $row['CUST_OTHER_INFO'], $row['CALL_DIALED_STATUS'], $row['CALL_DIALED_TELECALLER'],
+                stagingTransferDate($row['LAST_DIALED_DATE_TIME']), stagingTransferDate($row['LAST_CONNECTED_PERIOD']),
+                $row['CALL_COUNT']]);
         $created = (int)($insert->insert_id > 0);
         $mainId = (int)stagingQuery($link, "SELECT ID FROM $main WHERE MAINDATABASE_MOBILE = ? FOR UPDATE",
             's', [$mobile])->get_result()->fetch_assoc()['ID'];
